@@ -11,6 +11,15 @@
 
 （暂无）
 
+## [0.2.25] - 2026-12-02
+
+### 适配
+- **荣耀钱包 11.0.4.300 适配**：新版钱包重命名了大量混淆类（H3 卡面替换主路径 `mv1#a` 等），原 hook 目标全部失配。新增 `WALLET_CLASS_ALIASES` 旧→新类名映射（mv1→kv1、hv1→gv1、z79→b99、la8→rb8、ia8→ob8、to6→op6、pi3→jj3、nn0→dn0、nh5→pi5、v8a/ml1/hp1→x9a/il1/ep1、ff0/rc3→ld3/ye0），`findWalletMethod` 旧名失败时按别名链查找、方法仍由运行期签名 predicate 选择，命中记 `hook alias mapped`。
+  设备验证（11.0.4.300）：新钱包进程 **0 条 hook target not found**，交通卡/车钥匙/门禁卡自定义卡面在卡包列表与详情页均生效。
+
+### 修复
+- **加载动画尺寸恢复**：Miuix `CircularProgressIndicator` 使用组件 `size` 参数——Home 状态卡 30dp（stroke 2.5dp）、右上角刷新 26dp（2dp）、关于页导出诊断 30dp（2.5dp），恢复旧版视觉大小同时保持居中不偏移、无裁剪。
+
 ## [0.2.24] - 2026-11-21
 
 ### 修复
