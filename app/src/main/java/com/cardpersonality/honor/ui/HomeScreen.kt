@@ -247,10 +247,10 @@ fun HomeScreen(
                     IconButton(onClick = { if (!loading) { manualRefresh = true; reloadKey++ } }) {
                         if (loading) {
                             Box(
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(26.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CircularProgressIndicator(size = 20.dp, strokeWidth = 2.dp)
+                                CircularProgressIndicator(size = 26.dp, strokeWidth = 2.dp)
                             }
                         } else {
                             Icon(MiuixIcons.Refresh, contentDescription = "刷新")
@@ -461,10 +461,10 @@ private fun StatusCard(
                 }
                 if (moduleConnected == null) {
                     Box(
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(30.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(size = 18.dp, strokeWidth = 2.dp)
+                        CircularProgressIndicator(size = 30.dp, strokeWidth = 2.5.dp)
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.End) {
@@ -1108,6 +1108,7 @@ private fun formatTime(millis: Long): String {
         ""
     }
 }
+
 
 
 

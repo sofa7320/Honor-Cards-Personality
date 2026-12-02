@@ -344,7 +344,7 @@ fun AboutScreen(
                         }
                         if (exporting) {
                             Spacer(Modifier.width(12.dp))
-                            CircularProgressIndicator(size = 20.dp, strokeWidth = 2.dp)
+                            CircularProgressIndicator(size = 30.dp, strokeWidth = 2.5.dp)
                         } else {
                             Spacer(Modifier.width(12.dp))
                             Icon(
@@ -557,6 +557,7 @@ private fun rememberLauncherIconBitmap(ctx: Context): ImageBitmap? {
         }.getOrNull()
     }
 }
+
 
 
 
