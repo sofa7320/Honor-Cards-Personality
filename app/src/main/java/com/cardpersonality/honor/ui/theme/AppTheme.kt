@@ -3,6 +3,8 @@ package com.cardpersonality.honor.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -14,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -111,6 +114,40 @@ val LocalAppAppearanceState = staticCompositionLocalOf<AppAppearanceState> {
 }
 
 /**
+ * Process-wide singleton holder for [AppAppearanceState] so subpage Activities
+ * (`ThemeSettingsActivity`, `OpenSourceActivity`, `EditorActivity`) and `MainActivity`
+ * share live Compose state immediately when appearance settings change.
+ */
+object AppAppearanceStore {
+    @Volatile
+    private var instance: AppAppearanceState? = null
+
+    fun get(ctx: Context): AppAppearanceState {
+        return instance ?: synchronized(this) {
+            instance ?: AppAppearanceState(ctx.applicationContext).also { instance = it }
+        }
+    }
+}
+
+/**
+ * Applies the initial window background color matching the active light/dark theme before
+ * `setContent` so Activity open/close and predictive-back transitions never flash white.
+ */
+fun applyInitialWindowBackground(activity: Activity) {
+    val state = AppAppearanceStore.get(activity)
+    val isDark = when (state.themeMode) {
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> {
+            val nightMask = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            nightMask == Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+    val argb = if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
+    activity.window?.setBackgroundDrawable(ColorDrawable(argb))
+}
+
+/**
  * Pure Miuix theme wrapper for 药做卡面.
  * Supports System / Light / Dark modes (strictly no Monet dynamic colors), global UI scaling,
  * and automatic system bar icon contrast synchronization.
@@ -118,7 +155,7 @@ val LocalAppAppearanceState = staticCompositionLocalOf<AppAppearanceState> {
 @Composable
 fun CardPersonalityTheme(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    val appearanceState = remember(ctx) { AppAppearanceState(ctx) }
+    val appearanceState = remember(ctx) { AppAppearanceStore.get(ctx) }
 
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, appearanceState.uiScale) {
@@ -134,19 +171,21 @@ fun CardPersonalityTheme(content: @Composable () -> Unit) {
         LocalDensity provides scaledDensity,
     ) {
         MiuixTheme(controller = controller) {
-            val isLight = MiuixTheme.colorScheme.surface.luminance() > 0.5f
-            SyncSystemBarContrast(isLight = isLight)
+            val surface = MiuixTheme.colorScheme.surface
+            val isLight = surface.luminance() > 0.5f
+            SyncSystemBarContrast(isLight = isLight, surfaceArgb = surface.toArgb())
             content()
         }
     }
 }
 
 @Composable
-private fun SyncSystemBarContrast(isLight: Boolean) {
+private fun SyncSystemBarContrast(isLight: Boolean, surfaceArgb: Int) {
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val activity = view.context.findActivity() ?: return@SideEffect
+            activity.window?.setBackgroundDrawable(ColorDrawable(surfaceArgb))
             val insetsController = WindowCompat.getInsetsController(activity.window, view)
             insetsController.isAppearanceLightStatusBars = isLight
             insetsController.isAppearanceLightNavigationBars = isLight

@@ -153,7 +153,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.squircle.squircleBackground
@@ -273,7 +272,6 @@ fun EditorScreen(
 ) {
     val scope = rememberCoroutineScope()
     val appearance = LocalAppAppearanceState.current
-    val navTransition = LocalNavTransitionScope.current
     val initial = remember(target.key) {
         FaceRepository.loadCard(ctx, target.key, target.walletPackage) ?: CardFaceConfig()
     }
@@ -468,10 +466,8 @@ fun EditorScreen(
     }
 
     LaunchedEffect(target.key, target.walletPackage, target.faceUrl) {
-        // Let any opening nav transition settle so background IO/IPC never hitches frame 1.
-        if (navTransition.isRunning) {
-            delay(220L)
-        }
+        // Let any opening Activity transition settle so background IO/IPC never hitches frame 1.
+        delay(220L)
         runCatching {
             withContext(Dispatchers.IO) {
                 FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
@@ -752,8 +748,10 @@ fun EditorScreen(
         }
     }
 
-    BackHandler(enabled = dirty || !appearance.predictiveBackEnabled) {
-        if (dirty) showExitDialog = true else onDone()
+    if (dirty || !appearance.predictiveBackEnabled) {
+        BackHandler(enabled = true) {
+            if (dirty) showExitDialog = true else onDone()
+        }
     }
 
     val surfaceColor = MiuixTheme.colorScheme.surface
@@ -1443,6 +1441,7 @@ private fun EditorModeTabStrip(
         transitionSpec = {
             (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 6 })
                 .togetherWith(fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 6 })
+                .using(SizeTransform(clip = false))
         },
         label = "editorModeTabStrip",
     ) { mode ->
