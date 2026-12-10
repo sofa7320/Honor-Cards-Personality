@@ -1,41 +1,26 @@
 package com.cardpersonality.honor.ui
 
 import android.content.Context
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import top.yukonga.miuix.kmp.icon.extended.Import
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,14 +30,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -63,19 +53,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.cardpersonality.honor.FaceImageLoader
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cardpersonality.honor.FaceGeometry
+import com.cardpersonality.honor.FaceImageLoader
 import com.cardpersonality.honor.FaceTypefaces
 import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardKey
@@ -85,6 +85,8 @@ import com.cardpersonality.honor.data.StickerKind
 import com.cardpersonality.honor.data.StickerSpec
 import com.cardpersonality.honor.ui.components.CardFacePreview
 import com.cardpersonality.honor.ui.components.EditorIcons
+import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
+import com.cardpersonality.honor.ui.components.PanelBottomSheet
 import com.cardpersonality.honor.ui.components.PanelDialog
 import com.cardpersonality.honor.ui.components.sameVisual
 import com.cardpersonality.honor.ui.util.EditorPrefs
@@ -95,31 +97,44 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.ColorPicker
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Image as ImageIcon
-import top.yukonga.miuix.kmp.icon.extended.Photos
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Reset
-import top.yukonga.miuix.kmp.icon.extended.RotateLeft
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.FitToScreen
+import top.yukonga.miuix.kmp.icon.symbol.FullScreen
+import top.yukonga.miuix.kmp.icon.symbol.Image as ImageIcon
+import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.Photos
+import top.yukonga.miuix.kmp.icon.symbol.Rename
+import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.RotateLeft
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
@@ -138,7 +153,7 @@ data class EditorTarget(
     val faceUrl: String? = null,
 )
 
-/** Which colour of which sticker the colour picker dialog is editing. */
+/** Which colour of which sticker the colour picker bottom sheet is editing. */
 private data class ColorPickerRequest(val stickerId: String, val target: String) {
     val label: String
         get() = when (target) {
@@ -159,14 +174,15 @@ private val STICKER_COLORS = listOf(
     0xFFE6E6E6.toInt(),
 )
 
-/** 24 preset colours for the custom colour dialog (includes STICKER_COLORS). */
-private val PRESET_COLORS = listOf(
-    0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFF8E8E93.toInt(), 0xFFC7C7CC.toInt(),
-    0xFF3482FF.toInt(), 0xFF0A84FF.toInt(), 0xFF30B0C7.toInt(), 0xFF32ADE6.toInt(),
-    0xFF34C759.toInt(), 0xFF30D158.toInt(), 0xFFA8E05F.toInt(), 0xFF66D4CF.toInt(),
-    0xFFFFCC00.toInt(), 0xFFFFD60A.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF8A00.toInt(),
-    0xFFE94634.toInt(), 0xFFFF453A.toInt(), 0xFFFF375F.toInt(), 0xFFFF2D55.toInt(),
-    0xFFAF52DE.toInt(), 0xFFBF5AF2.toInt(), 0xFF5E5CE6.toInt(), 0xFF64D2FF.toInt(),
+/** 7 rainbow preset colours (红、橙、黄、绿、青、蓝、紫) for the custom colour bottom sheet. */
+private val RAINBOW_PRESET_COLORS = listOf(
+    0xFFE94634.toInt(), // 红
+    0xFFFF8A00.toInt(), // 橙
+    0xFFFFCC00.toInt(), // 黄
+    0xFF34C759.toInt(), // 绿
+    0xFF30B0C7.toInt(), // 青
+    0xFF3482FF.toInt(), // 蓝
+    0xFFAF52DE.toInt(), // 紫
 )
 
 private fun colorToHex(color: Int): String =
@@ -188,7 +204,7 @@ private fun normalizeHexInput(text: String): String {
             ch in '０'..'９' -> out.append('0' + (ch - '０'))
             ch in 'Ａ'..'Ｆ' -> out.append('A' + (ch - 'Ａ'))
             ch in 'ａ'..'ｆ' -> out.append('a' + (ch - 'ａ'))
-            ch == '　' || ch.isWhitespace() -> Unit // drop spaces / full-width space
+            ch == '　' || ch.isWhitespace() -> Unit
             else -> out.append(ch)
         }
     }
@@ -198,7 +214,6 @@ private fun normalizeHexInput(text: String): String {
 private fun parseHexColor(text: String): Int? {
     var hex = normalizeHexInput(text).trim()
     hex = hex.removePrefix("#").removePrefix("0x").removePrefix("0X")
-    // 3-digit shorthand (#RGB -> #RRGGBB)
     if (hex.length == 3) {
         hex = buildString {
             for (ch in hex) {
@@ -249,13 +264,10 @@ fun EditorScreen(
     var imageImporting by remember { mutableStateOf(false) }
     var originalFacePath by remember(target.key) { mutableStateOf<String?>(null) }
     var faceUrlFallbackFailed by remember(target.key) { mutableStateOf(false) }
-    // Round 32: while the wallet has not rendered this card yet we show a neutral placeholder and
-    // retry the original-face recapture in the background (1.5 s x 10 = 15 s) + on ON_RESUME.
     var placeholderFacePath by remember(target.key) { mutableStateOf<String?>(null) }
-    var acquisitionTimedOut by remember(target.key) { mutableStateOf(false) }
+    var acquisitionTimedOut by remember { mutableStateOf(false) }
     var resumeRetryTick by remember { mutableIntStateOf(0) }
     var snapEnabled by remember { mutableStateOf(EditorPrefs.isSnapEnabled(ctx)) }
-    // Round 25: export quality (1x..10x) persisted globally and applied to all renders/exports.
     val initialExportScale = remember(target.key) {
         EditorPrefs.getExportScale(ctx).takeIf { it in 1..10 } ?: 4
     }
@@ -269,14 +281,12 @@ fun EditorScreen(
     var exportZipRunning by remember { mutableStateOf(false) }
     var importZipRunning by remember { mutableStateOf(false) }
     var renameStickerId by remember { mutableStateOf<String?>(null) }
+    var retainedRenameSticker by remember { mutableStateOf<StickerSpec?>(null) }
     var colorPickerRequest by remember { mutableStateOf<ColorPickerRequest?>(null) }
-    // Per-tab scroll state only (no transition animation — tabs switch instantly).
+    var retainedColorRequest by remember { mutableStateOf<ColorPickerRequest?>(null) }
     val tabScrolls = remember { mutableStateMapOf<Int, ScrollState>() }
     val contentScroll = tabScrolls.getOrPut(tab) { ScrollState(0) }
 
-    // Round 23: wallet-native custom faces (e.g. Honor access cards) must show up in the panel
-    // immediately. On editor open, invalidate + re-capture the wallet-original snapshot for cards
-    // the panel has not customized (2 s debounce lives in OriginalSnapshotRefresh).
     LaunchedEffect(target.key, target.walletPackage) {
         if (!hasStoredCustomFace) {
             withContext(Dispatchers.IO) {
@@ -289,22 +299,16 @@ fun EditorScreen(
         }
     }
 
-    /** Persist the auto-snap toggle (app-level setting, not part of the card config). */
     fun setSnapEnabled(value: Boolean) {
         if (snapEnabled == value) return
         snapEnabled = value
         EditorPrefs.setSnapEnabled(ctx, value)
     }
 
-    /** Applies [block] to the sticker with [id] inside the working config. */
     fun updateSticker(id: String, block: (StickerSpec) -> StickerSpec) {
         cfg = cfg.copy(stickers = cfg.stickers.map { if (it.id == id) block(it) else it })
     }
 
-    /**
-     * Ensures the editor has a base image (when the card is still showing the wallet's current face,
-     * that snapshot becomes the base) and then runs [action]. Used when adding new elements.
-     */
     fun ensureBaseImageThen(action: (String?) -> Unit) {
         if (cfg.imagePath != null) {
             action(null)
@@ -341,7 +345,6 @@ fun EditorScreen(
         }
     }
 
-    // Round 25 fix: a quality-only change must dirty the editor so Save re-renders/exports.
     val scaleDirty = exportScale != initialExportScale
     val dirty = scaleDirty || !cfg.sameVisual(baseline)
 
@@ -349,8 +352,6 @@ fun EditorScreen(
         if (saving) return
         saving = true
         scope.launch {
-            // Round 32: if the wallet face never arrived, persist the neutral placeholder as the
-            // base image so the saved face keeps its background instead of the bare gradient.
             val cfgToSave = if (cfg.imagePath == null && placeholderFacePath != null) {
                 cfg.copy(imagePath = placeholderFacePath)
             } else {
@@ -358,17 +359,13 @@ fun EditorScreen(
             }
             val saveOk = withContext(Dispatchers.IO) {
                 runCatching {
-                    // Round 25: render happens inside saveCard, so apply the chosen quality first.
                     com.cardpersonality.honor.FaceRenderer.setExportScale(exportScale)
                     FaceRepository.saveCard(ctx, target.key, cfgToSave, target.walletPackage)
-                    // Round 23: explicit OPPO URL-fallback PUT using the card's reported faceUrl.
                     runCatching {
                         com.cardpersonality.honor.ui.util.OppoFaceUrlPush.push(
                             ctx, target.key, target.walletPackage, target.faceUrl,
                         )
                     }
-                    // Round 26: verify the export actually rendered (background decode can fail on
-                    // huge images); never report success for an empty/failed card face.
                     if (cfgToSave.imagePath != null) {
                         val export = FaceRepository.exportFileFor(
                             ctx, target.key.type, target.key.id, target.walletPackage,
@@ -394,8 +391,7 @@ fun EditorScreen(
             if (thenExit) onDone()
         }
     }
-    // Wallet's current (unmodified) face for this card, used as a dimmed backdrop and as the
-    // "以当前卡面为底图" source when no custom image is configured.
+
     suspend fun loadWalletFace(): Pair<String?, Boolean> = withContext(Dispatchers.IO) {
         runCatching {
             val card = FaceRepository.cards(ctx)
@@ -408,9 +404,6 @@ fun EditorScreen(
             if (existing != null) {
                 existing.absolutePath to false
             } else {
-                // Round 24: wallet-native custom faces (e.g. access card cardPicUrl) may be
-                // reported before the module could capture a local snapshot. Download the URL
-                // directly for the editor background/preview.
                 val downloaded =
                     com.cardpersonality.honor.ui.util.FaceUrlFallback.ensureDownloaded(
                         ctx, target.key.type, target.key.id, target.faceUrl,
@@ -422,7 +415,6 @@ fun EditorScreen(
     }
 
     LaunchedEffect(target.key, target.walletPackage, target.faceUrl) {
-        // Round 32: ask the hook/provider for a fresh capture right away.
         runCatching {
             withContext(Dispatchers.IO) {
                 FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
@@ -443,7 +435,6 @@ fun EditorScreen(
         }
     }
 
-    // Retry recapture every ~1.5 s for 15 s, then stop (the user can still pick their own image).
     LaunchedEffect(target.key, target.walletPackage) {
         if (originalFacePath != null) return@LaunchedEffect
         repeat(10) {
@@ -466,12 +457,10 @@ fun EditorScreen(
         acquisitionTimedOut = true
     }
 
-    // Round 32: one more recapture attempt when the app returns to the foreground (e.g. the user
-    // visited the wallet card page and came back).
     val editorLifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(editorLifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) resumeRetryTick++
+            if (event == Lifecycle.Event.ON_RESUME) resumeRetryTick++
         }
         editorLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { editorLifecycleOwner.lifecycle.removeObserver(observer) }
@@ -490,6 +479,7 @@ fun EditorScreen(
             placeholderFacePath = null
         }
     }
+
     val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             imageImporting = true
@@ -556,7 +546,6 @@ fun EditorScreen(
         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
     )
 
-    // Custom font import (.ttf/.otf) for the currently selected text sticker.
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val stickerId = selectedSticker.value
@@ -592,7 +581,6 @@ fun EditorScreen(
         }
     }
 
-    /** Exports the current card customization as a ZIP into Download/honor_cards_personality. */
     fun exportCurrentCardZip() {
         if (exportZipRunning) return
         exportZipRunning = true
@@ -616,7 +604,6 @@ fun EditorScreen(
         }
     }
 
-    // ZIP import: replaces the current card configuration with an exported card package.
     val zipImportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !importZipRunning) {
             importZipRunning = true
@@ -695,7 +682,13 @@ fun EditorScreen(
                 subtitle = target.subtitle,
                 navigationIcon = {
                     IconButton(onClick = { if (dirty) showExitDialog = true else onDone() }) {
-                        Icon(MiuixIcons.Close, contentDescription = "取消")
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Back,
+                            contentDescription = "返回",
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
+                            weight = SymbolWeights.Medium,
+                        )
                     }
                 },
                 actions = {
@@ -716,14 +709,15 @@ fun EditorScreen(
         val previewImage = com.cardpersonality.honor.ui.util.rememberFaceImageBitmap(cfg.imagePath)
         val imageMissing = cfg.imagePath != null && previewImage == null
         val hasCurrentFace = originalFacePath != null
+        val faceSpec = FaceGeometry.specFor(target.walletPackage)
+
         Column(modifier = Modifier.fillMaxSize()) {
-            // Pinned (non-scrolling) preview header: only the tab bar + tab content scroll below.
-            Column(modifier = Modifier.padding(top = innerPadding.calculateTopPadding())) {
-                SmallTitle("卡面预览")
+            // Pinned preview + pinned TabRowWithContour above the scrolling tab body.
+            Column(modifier = Modifier.padding(top = innerPadding.calculateTopPadding() + 4.dp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                        .padding(horizontal = 20.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     PreviewWithSelection(
@@ -734,7 +728,11 @@ fun EditorScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 420.dp),
-                        backgroundImagePath = if (cfg.imagePath == null) (originalFacePath ?: placeholderFacePath) else null,
+                        backgroundImagePath = if (cfg.imagePath == null) {
+                            originalFacePath ?: placeholderFacePath
+                        } else {
+                            null
+                        },
                         snapEnabled = snapEnabled,
                         onCfgChange = { updated ->
                             cfg = updated
@@ -747,90 +745,101 @@ fun EditorScreen(
                     )
                     if (cfg.imagePath == null) {
                         Column(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .squircleBackground(Color(0xA812141A), 14.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(
-                                MiuixIcons.Photos,
+                            MiuixSymbolIcon(
+                                symbol = MiuixIcons.Symbol.Photos,
                                 contentDescription = null,
-                                tint = Color(0x99FFFFFF),
-                                modifier = Modifier.size(30.dp),
+                                tint = Color(0xEEFFFFFF),
+                                modifier = Modifier.size(26.dp),
                             )
                             Text(
                                 text = when {
                                     hasCurrentFace -> "钱包当前卡面"
-                                    acquisitionTimedOut -> "钱包暂未返回该卡卡面，可直接选择图片"
-                                    else -> "正在向钱包获取该卡卡面…（可直接选择图片）"
+                                    acquisitionTimedOut -> "钱包暂未返回该卡卡面"
+                                    else -> "正在向钱包获取该卡卡面…"
                                 },
-                                style = MiuixTheme.textStyles.body1,
-                                color = Color(0xCCFFFFFF),
+                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                                color = Color.White,
+                                textAlign = TextAlign.Center,
                             )
                             Text(
                                 text = if (hasCurrentFace) {
                                     "以当前卡面为底图，或在下方选择新图片"
                                 } else if (acquisitionTimedOut) {
-                                    "可先在下方「图片」中选择图片；稍后打开钱包卡包页渲染该卡，返回后会自动更新底图"
+                                    "可直接在下方选择图片；打开钱包渲染该卡后返回将自动更新"
                                 } else {
-                                    "已显示中性占位底图，可直接编辑/选择图片；获取到钱包卡面后会自动替换"
+                                    "已显示占位底图，可直接编辑或选择新图片"
                                 },
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = Color(0x99FFFFFF),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = Color(0xCCFFFFFF),
+                                textAlign = TextAlign.Center,
                             )
-                        }
-                        if (hasCurrentFace) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 6.dp),
-                            ) {
+                            if (hasCurrentFace) {
+                                Spacer(Modifier.height(2.dp))
                                 Button(
                                     onClick = { useCurrentFaceAsSource() },
                                     colors = ButtonDefaults.buttonColorsPrimary(),
+                                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 ) {
-                                    Text("以当前卡面为底图")
+                                    Text("以当前卡面为底图", style = MiuixTheme.textStyles.footnote1)
                                 }
                             }
                         }
                     } else if (imageMissing) {
                         Column(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .squircleBackground(Color(0xB812141A), 14.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            MiuixSymbolIcon(
+                                symbol = MiuixIcons.Symbol.Error1,
+                                contentDescription = null,
+                                tint = Color(0xFFFF8A80),
+                                modifier = Modifier.size(26.dp),
+                            )
                             Text(
                                 text = "卡面图片不可用",
-                                style = MiuixTheme.textStyles.body1,
-                                color = Color(0xCCFFFFFF),
+                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                                color = Color.White,
                             )
                             Text(
                                 text = "请在下方「图片」中重新选择",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = Color(0x99FFFFFF),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = Color(0xCCFFFFFF),
                             )
                         }
                     }
                 }
-                val faceSpec = FaceGeometry.specFor(target.walletPackage)
+
                 Text(
                     text = "圆角 ${faceSpec.cornerRadiusDp.toInt()}dp · 比例 " +
-                        "${faceSpec.designWidth.toInt()} : ${faceSpec.designHeight.toInt()} · 导出 " +
-                        "${faceSpec.designWidth.toInt() * exportScale} × " +
-                        "${faceSpec.designHeight.toInt() * exportScale}（${exportScale}x）",
+                        "${faceSpec.designWidth.toInt()}:${faceSpec.designHeight.toInt()} · 导出 " +
+                        "${faceSpec.designWidth.toInt() * exportScale}×" +
+                        "${faceSpec.designHeight.toInt() * exportScale} (${exportScale}x)",
                     style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                        .padding(top = 2.dp, bottom = 4.dp),
                     textAlign = TextAlign.Center,
                 )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(contentScroll)
-                    .padding(bottom = innerPadding.calculateBottomPadding() + 28.dp),
-            ) {
-                TabRow(
+
+                SelectionStatusBar(
+                    selectedState = selectedSticker,
+                    stickers = cfg.stickers,
+                    onClearSelection = { selectedSticker.value = null },
+                )
+
+                TabRowWithContour(
                     tabs = listOf("图片", "元素", "组件", "输出"),
                     selectedTabIndex = tab,
                     onTabSelected = { tab = it },
@@ -838,30 +847,30 @@ fun EditorScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                // Column (NOT Box): tab pages emit several top-level rows; a Box would stack all
-                // of them on top of each other and clip the lazy item's height.
-                // No explicit background here: the tab bar + content must sit directly on the page
-                // background (the dark Miuix "background" color is lighter than the page black and
-                // showed up as a stray gray rectangle under the preview).
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    when (tab) {
-                        0 -> ImageTab(
-                            ctx = ctx,
-                            cfg = cfg,
-                            imageImporting = imageImporting,
-                            hasCurrentFace = originalFacePath != null,
-                            hasStoredCustomFace = hasStoredCustomFace,
-                            snapEnabled = snapEnabled,
-                            onSnapChange = ::setSnapEnabled,
-                            exportZipRunning = exportZipRunning,
-                            importZipRunning = importZipRunning,
-                            onPickImage = ::pickSource,
-                            onUseCurrentFace = { useCurrentFaceAsSource() },
-                            onExportZip = { exportCurrentCardZip() },
-                            onImportZip = { pickCardZip() },
-                            onUseSample = {
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(contentScroll)
+                    .scrollEndHaptic()
+                    .padding(bottom = innerPadding.calculateBottomPadding() + 28.dp),
+            ) {
+                when (tab) {
+                    0 -> ImageTab(
+                        cfg = cfg,
+                        imageImporting = imageImporting,
+                        hasCurrentFace = originalFacePath != null,
+                        snapEnabled = snapEnabled,
+                        onSnapChange = ::setSnapEnabled,
+                        exportZipRunning = exportZipRunning,
+                        importZipRunning = importZipRunning,
+                        onPickImage = ::pickSource,
+                        onUseCurrentFace = { useCurrentFaceAsSource() },
+                        onExportZip = { exportCurrentCardZip() },
+                        onImportZip = { pickCardZip() },
+                        onUseSample = {
                             if (!imageImporting) {
                                 imageImporting = true
                                 scope.launch {
@@ -898,15 +907,20 @@ fun EditorScreen(
                         onAddText = { showAddText = true },
                         onAddImage = ::pickSticker,
                         onOpenFontPicker = { showFontPicker = true },
-                        onOpenCustomColor = { spec, target ->
-                            colorPickerRequest = ColorPickerRequest(spec.id, target)
+                        onOpenCustomColor = { spec, colorTarget ->
+                            val req = ColorPickerRequest(spec.id, colorTarget)
+                            retainedColorRequest = req
+                            colorPickerRequest = req
                         },
-                        onRequestRename = { renameStickerId = it },
+                        onRequestRename = { id ->
+                            retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                            renameStickerId = id
+                        },
                     )
                     3 -> OutputTab(
                         hasStoredCustomFace = hasStoredCustomFace,
                         exportScale = exportScale,
-                        faceSpec = FaceGeometry.specFor(target.walletPackage),
+                        faceSpec = faceSpec,
                         onExportScaleChange = { exportScale = it },
                         onRestoreOriginal = { showRestoreDialog = true },
                     )
@@ -917,182 +931,229 @@ fun EditorScreen(
                         onCfgChange = { cfg = it },
                     )
                 }
-                }
             }
         }
     }
 
-    if (showAddText) {
-        AddTextDialog(
-            onDismiss = { showAddText = false },
-            onConfirm = { text, color ->
-                ensureBaseImageThen { baseError ->
-                    if (baseError == null) {
-                        val spec = StickerSpec(
-                            id = newStickerId(),
-                            kind = StickerKind.TEXT,
-                            text = text,
-                            color = color,
-                            sizeDp = 24f,
-                            cx = 0.5f,
-                            cy = 0.35f,
-                        )
-                        cfg = cfg.copy(stickers = listOf(spec) + cfg.stickers)
-                        selectedSticker.value = spec.id
-                    }
-                    showAddText = false
+    // ---- Unconditionally mounted Miuix WindowDialogs & WindowBottomSheets ----
+
+    AddTextDialog(
+        show = showAddText,
+        onDismiss = { showAddText = false },
+        onConfirm = { text, color ->
+            ensureBaseImageThen { baseError ->
+                if (baseError == null) {
+                    val spec = StickerSpec(
+                        id = newStickerId(),
+                        kind = StickerKind.TEXT,
+                        text = text,
+                        color = color,
+                        sizeDp = 24f,
+                        cx = 0.5f,
+                        cy = 0.35f,
+                    )
+                    cfg = cfg.copy(stickers = listOf(spec) + cfg.stickers)
+                    selectedSticker.value = spec.id
                 }
+                showAddText = false
+            }
+        },
+    )
+
+    PanelDialog(
+        show = showExitDialog,
+        title = "您的修改尚未保存，确定离开吗？",
+        summary = "可以保存后离开，也可以放弃本次修改。",
+        onDismissRequest = { showExitDialog = false },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = { save(thenExit = true) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !saving,
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text(if (saving) "保存中…" else "保存并离开") }
+            Button(
+                onClick = {
+                    showExitDialog = false
+                    onDone()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !saving,
+            ) { Text("不保存并离开") }
+            Button(
+                onClick = { showExitDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("继续编辑") }
+        }
+    }
+
+    PanelDialog(
+        show = showRestoreDialog,
+        title = "恢复原始卡面？",
+        summary = "将删除本卡的自定义卡面与元素设置，钱包立即恢复钱包原始卡面。",
+        onDismissRequest = { showRestoreDialog = false },
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = { showRestoreDialog = false },
+                modifier = Modifier.weight(1f),
+            ) { Text("取消") }
+            Button(
+                onClick = {
+                    showRestoreDialog = false
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                FaceRepository.clearCard(ctx, target.key, target.walletPackage)
+                                FaceRepository.refreshOriginalSnapshots(
+                                    ctx, target.key.type, target.key.id,
+                                )
+                            }
+                        }
+                        val stillCustom = withContext(Dispatchers.IO) {
+                            FaceRepository.hasCustomFace(
+                                ctx, target.key.type, target.key.id, target.walletPackage,
+                            )
+                        }
+                        Toast.makeText(
+                            ctx,
+                            if (stillCustom) {
+                                "已删除本卡自定义，当前仍使用类型默认卡面"
+                            } else {
+                                "已恢复钱包原始卡面"
+                            },
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        onDone()
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) { Text("恢复") }
+        }
+    }
+
+    PanelBottomSheet(
+        show = showFontPicker,
+        title = "选择字体",
+        onDismissRequest = { showFontPicker = false },
+    ) {
+        FontPickerBottomSheetBody(
+            selectedState = selectedSticker,
+            cfg = cfg,
+            fontImporting = fontImporting,
+            onApplyFamily = { stickerId, family, customPath ->
+                updateSticker(stickerId) {
+                    it.copy(fontFamily = family, customFontPath = customPath)
+                }
+                showFontPicker = false
             },
+            onImport = { openFontImporter() },
+            onClose = { showFontPicker = false },
         )
     }
 
-    if (showExitDialog) {
-        PanelDialog(
-            title = "您的修改尚未保存，确定离开吗？",
-            summary = "可以保存后离开，也可以放弃本次修改。",
-            onDismissRequest = { showExitDialog = false },
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { save(thenExit = true) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !saving,
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) { Text(if (saving) "保存中…" else "保存并离开") }
-                Button(
-                    onClick = {
-                        showExitDialog = false
-                        onDone()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !saving,
-                ) { Text("不保存并离开") }
-                Button(
-                    onClick = { showExitDialog = false },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("继续编辑") }
-            }
-        }
+    val activeColorReq = colorPickerRequest ?: retainedColorRequest
+    val activeColorSticker = activeColorReq?.let { req ->
+        cfg.stickers.firstOrNull { it.id == req.stickerId }
     }
-
-    if (showRestoreDialog) {
-        PanelDialog(
-            title = "恢复原始卡面？",
-            summary = "将删除本卡的自定义卡面与元素设置，钱包立即恢复钱包原始卡面。",
-            onDismissRequest = { showRestoreDialog = false },
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = { showRestoreDialog = false },
-                    modifier = Modifier.weight(1f),
-                ) { Text("取消") }
-                Button(
-                    onClick = {
-                        showRestoreDialog = false
-                        scope.launch {
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    FaceRepository.clearCard(ctx, target.key, target.walletPackage)
-                                    // Round 22: invalidate cached wallet-original snapshots so the
-                                    // preview re-captures the current (restored) card face.
-                                    FaceRepository.refreshOriginalSnapshots(
-                                        ctx, target.key.type, target.key.id,
-                                    )
-                                }
-                            }
-                            val stillCustom = withContext(Dispatchers.IO) {
-                                FaceRepository.hasCustomFace(
-                                    ctx, target.key.type, target.key.id, target.walletPackage,
-                                )
-                            }
-                            Toast.makeText(
-                                ctx,
-                                if (stillCustom) {
-                                    "已删除本卡自定义，当前仍使用类型默认卡面"
-                                } else {
-                                    "已恢复钱包原始卡面"
-                                },
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            onDone()
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("恢复") }
-            }
+    val activeInitialColor = if (activeColorReq != null && activeColorSticker != null) {
+        when (activeColorReq.target) {
+            "glow" -> activeColorSticker.glowColor
+            "stroke" -> activeColorSticker.strokeColor
+            else -> if (activeColorSticker.color == -1) 0xFFFFFFFF.toInt() else activeColorSticker.color
         }
+    } else {
+        0xFFFFFFFF.toInt()
     }
-
-    if (showFontPicker) {
-        PanelDialog(
-            title = "字体",
-            summary = "选择内置字体或导入 .ttf / .otf",
-            onDismissRequest = { showFontPicker = false },
-        ) {
-            FontPickerDialogBody(
-                selectedState = selectedSticker,
-                cfg = cfg,
-                fontImporting = fontImporting,
-                onApplyFamily = { stickerId, family, customPath ->
-                    updateSticker(stickerId) {
-                        it.copy(fontFamily = family, customFontPath = customPath)
+    ColorPickerBottomSheet(
+        show = colorPickerRequest != null && activeColorSticker != null,
+        title = activeColorReq?.label ?: "选择颜色",
+        initialColor = activeInitialColor,
+        onDismiss = { colorPickerRequest = null },
+        onApply = { color ->
+            val req = activeColorReq
+            if (req != null) {
+                updateSticker(req.stickerId) {
+                    when (req.target) {
+                        "glow" -> it.copy(glowColor = color)
+                        "stroke" -> it.copy(strokeColor = color)
+                        else -> it.copy(color = color)
                     }
-                    showFontPicker = false
-                },
-                onImport = { openFontImporter() },
-                onClose = { showFontPicker = false },
-            )
-        }
-    }
-
-    colorPickerRequest?.let { request ->
-        val sticker = cfg.stickers.firstOrNull { it.id == request.stickerId }
-        if (sticker != null) {
-            val initial = when (request.target) {
-                "glow" -> sticker.glowColor
-                "stroke" -> sticker.strokeColor
-                else -> if (sticker.color == -1) 0xFFFFFFFF.toInt() else sticker.color
+                }
             }
-            ColorPickerDialog(
-                title = request.label,
-                initialColor = initial,
-                onDismiss = { colorPickerRequest = null },
-                onApply = { color ->
-                    updateSticker(sticker.id) {
-                        when (request.target) {
-                            "glow" -> it.copy(glowColor = color)
-                            "stroke" -> it.copy(strokeColor = color)
-                            else -> it.copy(color = color)
-                        }
-                    }
-                    colorPickerRequest = null
-                },
-            )
-        }
-    }
+            colorPickerRequest = null
+        },
+    )
 
-    renameStickerId?.let { id ->
-        val sticker = cfg.stickers.firstOrNull { it.id == id }
-        if (sticker != null) {
-            RenameStickerDialog(
-                spec = sticker,
-                onDismiss = { renameStickerId = null },
-                onConfirm = { newName ->
-                    updateSticker(id) { it.copy(name = newName.ifBlank { null }) }
-                    renameStickerId = null
-                },
-            )
+    val activeRenameSticker = renameStickerId?.let { id ->
+        cfg.stickers.firstOrNull { it.id == id }
+    } ?: retainedRenameSticker
+    RenameStickerDialog(
+        show = renameStickerId != null && activeRenameSticker != null,
+        spec = activeRenameSticker,
+        onDismiss = { renameStickerId = null },
+        onConfirm = { newName ->
+            val id = renameStickerId
+            if (id != null) {
+                updateSticker(id) { it.copy(name = newName.ifBlank { null }) }
+            }
+            renameStickerId = null
+        },
+    )
+}
+
+@Composable
+private fun SelectionStatusBar(
+    selectedState: State<String?>,
+    stickers: List<StickerSpec>,
+    onClearSelection: () -> Unit,
+) {
+    val selectedId = selectedState.value
+    val spec = selectedId?.let { id -> stickers.firstOrNull { it.id == id } }
+    AnimatedVisibility(
+        visible = spec != null,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        if (spec != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .squircleBackground(MiuixTheme.colorScheme.tertiaryContainer, 10.dp)
+                    .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "已选「${stickerDisplayName(spec)}」· 单指拖动 / 双指缩放旋转",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onTertiaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                TextButton(
+                    text = "取消选中",
+                    onClick = onClearSelection,
+                    insideMargin = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    minWidth = 48.dp,
+                    minHeight = 28.dp,
+                    textStyle = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun ImageTab(
-    ctx: Context,
     cfg: CardFaceConfig,
     imageImporting: Boolean,
     hasCurrentFace: Boolean,
-    hasStoredCustomFace: Boolean,
     snapEnabled: Boolean,
     onSnapChange: (Boolean) -> Unit,
     exportZipRunning: Boolean,
@@ -1118,6 +1179,7 @@ private fun ImageTab(
         }
     }
 
+    SmallTitle("底图来源")
     SettingsGroup {
         ArrowPreference(
             title = if (cfg.imagePath == null) "选择图片" else "更换图片",
@@ -1127,37 +1189,42 @@ private fun ImageTab(
                 else -> "从相册选择一张图片作为卡面"
             },
             startAction = {
-                Icon(
-                    imageVector = MiuixIcons.Photos,
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Photos,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 14.dp).size(24.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
                 )
             },
             onClick = onPickImage,
             enabled = !imageImporting,
         )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         ArrowPreference(
             title = "使用示例图片",
             summary = if (imageImporting) "正在导入…" else "内置示例卡面，快速体验合成效果",
             startAction = {
-                Icon(
-                    imageVector = MiuixIcons.ImageIcon,
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.ImageIcon,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 14.dp).size(24.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
                 )
             },
             onClick = onUseSample,
             enabled = !imageImporting,
         )
         if (hasCurrentFace) {
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             ArrowPreference(
                 title = "以当前卡面为底图",
                 summary = "把钱包当前卡面复制为底图，再在上面调整",
                 startAction = {
-                    Icon(
-                        imageVector = MiuixIcons.ImageIcon,
+                    MiuixSymbolIcon(
+                        symbol = MiuixIcons.Symbol.Copy,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = 14.dp).size(24.dp),
+                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(end = 14.dp).size(22.dp),
                     )
                 },
                 onClick = onUseCurrentFace,
@@ -1166,6 +1233,7 @@ private fun ImageTab(
         }
     }
 
+    SmallTitle("备份与恢复")
     SettingsGroup {
         ArrowPreference(
             title = "导入卡面（ZIP）",
@@ -1175,15 +1243,17 @@ private fun ImageTab(
                 "从本模块导出的 ZIP 恢复卡面配置与资源（覆盖当前卡片）"
             },
             startAction = {
-                Icon(
-                    imageVector = MiuixIcons.Import,
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Import,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 14.dp).size(24.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
                 )
             },
             onClick = onImportZip,
             enabled = !importZipRunning,
         )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         ArrowPreference(
             title = "保存当前卡面（ZIP）",
             summary = if (exportZipRunning) {
@@ -1192,10 +1262,11 @@ private fun ImageTab(
                 "导出配置、源图、贴纸图片与字体到 Download/${FaceRepository.DOWNLOAD_EXPORT_DIR}"
             },
             startAction = {
-                Icon(
-                    imageVector = MiuixIcons.Download,
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Download,
                     contentDescription = null,
-                    modifier = Modifier.padding(end = 14.dp).size(24.dp),
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
                 )
             },
             onClick = onExportZip,
@@ -1203,6 +1274,7 @@ private fun ImageTab(
         )
     }
 
+    SmallTitle("位置与变换")
     SettingsGroup {
         LabeledSlider(
             title = "缩放",
@@ -1214,6 +1286,7 @@ private fun ImageTab(
             inputDecimals = 2,
             onValueChange = { onCfgChange(cfg.copy(scale = it)) },
         )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
         LabeledSlider(
             title = "水平位置",
             valueText = String.format("%+.0f%%", cfg.offsetX * 100f),
@@ -1224,6 +1297,7 @@ private fun ImageTab(
             inputMultiplier = 100f,
             onValueChange = { onCfgChange(cfg.copy(offsetX = it)) },
         )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
         LabeledSlider(
             title = "垂直位置",
             valueText = String.format("%+.0f%%", cfg.offsetY * 100f),
@@ -1254,14 +1328,31 @@ private fun ImageTab(
         Button(
             onClick = { onCfgChange(cfg.copy(scale = 1f, offsetX = 0f, offsetY = 0f)) },
             modifier = Modifier.weight(1f),
-        ) { Text("填充") }
+        ) {
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.FullScreen,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("填充")
+        }
         Button(
             onClick = {
-                val target = containScale
-                onCfgChange(cfg.copy(scale = target, offsetX = 0f, offsetY = 0f))
+                onCfgChange(cfg.copy(scale = containScale, offsetX = 0f, offsetY = 0f))
             },
             modifier = Modifier.weight(1f),
-        ) { Text("适应") }
+        ) {
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.FitToScreen,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("适应")
+        }
         Button(
             onClick = {
                 onCfgChange(
@@ -1277,7 +1368,12 @@ private fun ImageTab(
             },
             modifier = Modifier.weight(1f),
         ) {
-            Icon(MiuixIcons.RotateLeft, contentDescription = null, modifier = Modifier.size(18.dp))
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.RotateLeft,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                modifier = Modifier.size(16.dp),
+            )
             Spacer(Modifier.width(6.dp))
             Text("重置")
         }
@@ -1291,10 +1387,12 @@ private fun ImageTab(
     ) {
         Button(
             onClick = { onCfgChange(cfg.copy(flipX = !cfg.flipX)) },
+            colors = if (cfg.flipX) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
             modifier = Modifier.weight(1f),
         ) { Text(if (cfg.flipX) "已水平翻转" else "水平翻转") }
         Button(
             onClick = { onCfgChange(cfg.copy(flipY = !cfg.flipY)) },
+            colors = if (cfg.flipY) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
             modifier = Modifier.weight(1f),
         ) { Text(if (cfg.flipY) "已垂直翻转" else "垂直翻转") }
     }
@@ -1302,11 +1400,9 @@ private fun ImageTab(
     Text(
         text = "在预览卡片上单指拖动移动图片，双指缩放，双击可快速重置。",
         style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
-        modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
     )
-
-
 }
 
 @Composable
@@ -1319,24 +1415,51 @@ private fun OutputTab(
 ) {
     val outW = faceSpec.designWidth.toInt() * exportScale
     val outH = faceSpec.designHeight.toInt() * exportScale
+
+    SmallTitle("导出画质")
     Text(
         text = "输出画质决定保存到钱包的卡面分辨率；越高越清晰，文件也越大。",
         style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
-        modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
     )
-    if (exportScale >= 6) {
-        Text(
-            text = "当前导出画质倍率过高，可能会导致卡面加载过慢、性能下降。",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
-        )
+
+    AnimatedVisibility(
+        visible = exportScale >= 6,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            cornerRadius = 14.dp,
+            colors = CardDefaults.defaultColors(
+                color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
+            ),
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Info,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "当前导出画质倍率过高，可能会导致卡面加载过慢、性能下降。",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.error,
+                )
+            }
+        }
     }
+
     SettingsGroup {
         LabeledSlider(
             title = "导出画质",
-            valueText = "${exportScale}x · ${outW} × ${outH}",
+            valueText = "${exportScale}x · $outW × $outH",
             value = exportScale.toFloat(),
             defaultValue = 4f,
             valueRange = 1f..10f,
@@ -1347,21 +1470,24 @@ private fun OutputTab(
         )
     }
     Text(
-        text = "当前倍率 ${exportScale}x，预计输出 ${outW} × ${outH} px。仅影响渲染/导出，不改动钱包原始卡面。",
+        text = "当前倍率 ${exportScale}x，预计输出 $outW × $outH px。仅影响渲染/导出，不改动钱包原始卡面。",
         style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
-        modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
     )
+
     if (hasStoredCustomFace) {
+        SmallTitle("恢复默认")
         SettingsGroup {
             ArrowPreference(
                 title = "重置为钱包原始卡面",
                 summary = "删除自定义卡面，立即恢复钱包原图",
                 startAction = {
-                    Icon(
-                        imageVector = MiuixIcons.Reset,
+                    MiuixSymbolIcon(
+                        symbol = MiuixIcons.Symbol.Reset,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = 14.dp).size(24.dp),
+                        tint = MiuixTheme.colorScheme.error,
+                        modifier = Modifier.padding(end = 14.dp).size(22.dp),
                     )
                 },
                 onClick = onRestoreOriginal,
@@ -1369,6 +1495,7 @@ private fun OutputTab(
         }
     }
 }
+
 @Composable
 private fun ElementsTab(
     cfg: CardFaceConfig,
@@ -1394,7 +1521,12 @@ private fun ElementsTab(
             modifier = Modifier.weight(1f),
             colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
-            Icon(MiuixIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.Add,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(18.dp),
+            )
             Spacer(Modifier.width(6.dp))
             Text("添加文字")
         }
@@ -1402,7 +1534,12 @@ private fun ElementsTab(
             onClick = onAddImage,
             modifier = Modifier.weight(1f),
         ) {
-            Icon(MiuixIcons.Photos, contentDescription = null, modifier = Modifier.size(18.dp))
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.Photos,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                modifier = Modifier.size(18.dp),
+            )
             Spacer(Modifier.width(6.dp))
             Text("添加图片")
         }
@@ -1421,12 +1558,16 @@ private fun ElementsTab(
         Text(
             text = "还没有元素组件。添加文字或图片贴纸，它们会和卡面图片一起合成到最终卡面中。",
             style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
     } else {
+        SmallTitle("图层列表（靠上为顶层 · 长按名称可重命名）")
         SettingsGroup {
             cfg.stickers.forEachIndexed { index, spec ->
+                if (index > 0) {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 StickerRow(
                     spec = spec,
                     selected = spec.id == selectedStickerId,
@@ -1457,7 +1598,8 @@ private fun ElementsTab(
         SelectedStickerEditor(
             spec = selected,
             onOpenFontPicker = onOpenFontPicker,
-            onOpenCustomColor = { target -> onOpenCustomColor(selected, target) },
+            onOpenCustomColor = { colorTarget -> onOpenCustomColor(selected, colorTarget) },
+            onRequestRename = { onRequestRename(selected.id) },
             onCfgChange = { updatedSpec ->
                 onCfgChange(
                     cfg.copy(
@@ -1480,8 +1622,6 @@ private fun AppElementsTab(
     cfg: CardFaceConfig,
     onCfgChange: (CardFaceConfig) -> Unit,
 ) {
-    // Which wallet's elements to show: the card's own wallet when known, otherwise every
-    // installed supported wallet (Honor device -> Honor only; both installed -> grouped sections).
     val installedWallets = remember { WalletPackages.installed(ctx) }
     val activeWallets = remember(target.walletPackage, installedWallets) {
         when {
@@ -1504,15 +1644,18 @@ private fun AppElementsTab(
         Text(
             text = "尚未识别到该卡类型的界面元素。\n\n完成对${walletNames}的界面分析后，这里会列出钱包自己绘制的卡片元素（名称、卡号、余额等），你可以单独选择隐藏它们。默认始终“保持原样”。",
             style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
         )
     } else {
         perWallet.forEach { (pkg, ids) ->
             if (ids.isEmpty()) return@forEach
             SmallTitle(WalletPackages.displayName(pkg) + " · " + pkg)
             SettingsGroup {
-                ids.forEach { id ->
+                ids.forEachIndexed { index, id ->
+                    if (index > 0) {
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    }
                     val hidden = id in cfg.hiddenAppElements
                     Row(
                         modifier = Modifier
@@ -1528,22 +1671,26 @@ private fun AppElementsTab(
                             Text(
                                 text = if (hidden) "已隐藏" else "保持原样",
                                 style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                color = if (hidden) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                },
                             )
                         }
                         Spacer(Modifier.width(12.dp))
                         SegmentedControl(
                             options = listOf("保持原样", "隐藏"),
                             selectedIndex = if (hidden) 1 else 0,
-                            onSelect = { index ->
-                                val nextHidden = if (index == 1) {
+                            onSelect = { segIndex ->
+                                val nextHidden = if (segIndex == 1) {
                                     (cfg.hiddenAppElements + id).distinct()
                                 } else {
                                     cfg.hiddenAppElements - id
                                 }
                                 onCfgChange(cfg.copy(hiddenAppElements = nextHidden))
                             },
-                            modifier = Modifier.width(150.dp),
+                            modifier = Modifier.width(148.dp),
                         )
                     }
                 }
@@ -1554,20 +1701,21 @@ private fun AppElementsTab(
     Text(
         text = "元素组件由${walletNames}自行绘制在卡片上方。隐藏操作在模块支持后生效，默认不修改任何内容。",
         style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
-        modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
     )
 }
-// --------------------------------------------------------------------------------- sub views
 
 @Composable
 private fun SelectedStickerEditor(
     spec: StickerSpec,
     onOpenFontPicker: () -> Unit,
     onOpenCustomColor: (String) -> Unit,
+    onRequestRename: () -> Unit,
     onCfgChange: (StickerSpec) -> Unit,
     onDelete: () -> Unit,
 ) {
+    SmallTitle("元素样式 · ${stickerDisplayName(spec)}")
     SettingsGroup {
         if (spec.kind == StickerKind.TEXT) {
             TextField(
@@ -1580,10 +1728,11 @@ private fun SelectedStickerEditor(
             )
             ColorSwatchRow(
                 selectedColor = spec.color,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 onSelect = { onCfgChange(spec.copy(color = it)) },
                 onCustomClick = { onOpenCustomColor("text") },
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             LabeledSlider(
                 title = "字号",
                 valueText = "${spec.sizeDp.roundToInt()}",
@@ -1604,11 +1753,13 @@ private fun SelectedStickerEditor(
                 inputMultiplier = 100f,
                 onValueChange = { onCfgChange(spec.copy(w = it)) },
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SwitchPreference(
                 checked = spec.flipX,
                 onCheckedChange = { onCfgChange(spec.copy(flipX = it)) },
                 title = "水平翻转",
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SwitchPreference(
                 checked = spec.flipY,
                 onCheckedChange = { onCfgChange(spec.copy(flipY = it)) },
@@ -1617,11 +1768,13 @@ private fun SelectedStickerEditor(
         }
 
         if (spec.kind == StickerKind.TEXT) {
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             ArrowPreference(
                 title = "字体",
                 summary = stickerFontSummary(spec),
                 onClick = onOpenFontPicker,
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             LabeledSlider(
                 title = "粗细",
                 valueText = fontWeightLabel(spec.fontWeight),
@@ -1634,65 +1787,82 @@ private fun SelectedStickerEditor(
                     onCfgChange(spec.copy(fontWeight = quantized))
                 },
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SwitchPreference(
                 checked = spec.italic,
                 onCheckedChange = { onCfgChange(spec.copy(italic = it)) },
                 title = "斜体",
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SwitchPreference(
                 checked = spec.underline,
                 onCheckedChange = { onCfgChange(spec.copy(underline = it)) },
                 title = "下划线",
             )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SwitchPreference(
                 checked = spec.glow,
                 onCheckedChange = { onCfgChange(spec.copy(glow = it)) },
                 title = "发光",
                 summary = "在文字后方加柔和光晕",
             )
-            if (spec.glow) {
-                ColorSwatchRow(
-                    selectedColor = spec.glowColor,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    onSelect = { onCfgChange(spec.copy(glowColor = it)) },
-                    onCustomClick = { onOpenCustomColor("glow") },
-                )
-                LabeledSlider(
-                    title = "发光半径",
-                    valueText = "${spec.glowRadius.roundToInt()}",
-                    value = spec.glowRadius,
-                    defaultValue = 8f,
-                    valueRange = 1f..30f,
-                    unit = "",
-                    onValueChange = { onCfgChange(spec.copy(glowRadius = it)) },
-                )
+            AnimatedVisibility(
+                visible = spec.glow,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    ColorSwatchRow(
+                        selectedColor = spec.glowColor,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        onSelect = { onCfgChange(spec.copy(glowColor = it)) },
+                        onCustomClick = { onOpenCustomColor("glow") },
+                    )
+                    LabeledSlider(
+                        title = "发光半径",
+                        valueText = "${spec.glowRadius.roundToInt()}",
+                        value = spec.glowRadius,
+                        defaultValue = 8f,
+                        valueRange = 1f..30f,
+                        unit = "",
+                        onValueChange = { onCfgChange(spec.copy(glowRadius = it)) },
+                    )
+                }
             }
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
             SwitchPreference(
                 checked = spec.stroke,
                 onCheckedChange = { onCfgChange(spec.copy(stroke = it)) },
                 title = "描边",
                 summary = "在文字外圈加一层轮廓",
             )
-            if (spec.stroke) {
-                ColorSwatchRow(
-                    selectedColor = spec.strokeColor,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    onSelect = { onCfgChange(spec.copy(strokeColor = it)) },
-                    onCustomClick = { onOpenCustomColor("stroke") },
-                )
-                LabeledSlider(
-                    title = "描边宽度",
-                    valueText = String.format("%.1f", spec.strokeWidth),
-                    value = spec.strokeWidth,
-                    defaultValue = 2f,
-                    valueRange = 0.5f..12f,
-                    unit = "",
-                    inputDecimals = 1,
-                    onValueChange = { onCfgChange(spec.copy(strokeWidth = it)) },
-                )
+            AnimatedVisibility(
+                visible = spec.stroke,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column {
+                    ColorSwatchRow(
+                        selectedColor = spec.strokeColor,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        onSelect = { onCfgChange(spec.copy(strokeColor = it)) },
+                        onCustomClick = { onOpenCustomColor("stroke") },
+                    )
+                    LabeledSlider(
+                        title = "描边宽度",
+                        valueText = String.format("%.1f", spec.strokeWidth),
+                        value = spec.strokeWidth,
+                        defaultValue = 2f,
+                        valueRange = 0.5f..12f,
+                        unit = "",
+                        inputDecimals = 1,
+                        onValueChange = { onCfgChange(spec.copy(strokeWidth = it)) },
+                    )
+                }
             }
         }
 
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         val rotationHapticsContext = LocalContext.current
         LabeledSlider(
             title = "旋转",
@@ -1701,7 +1871,6 @@ private fun SelectedStickerEditor(
             defaultValue = 0f,
             valueRange = -270f..270f,
             keyPoints = (-270..270 step 90).map { it.toFloat() },
-            // 0.007 of the 540° range ≈ 3.8° of light magnetic slowdown around each 90° multiple.
             magnetThreshold = 0.007f,
             unit = "°",
             onValueChange = { raw ->
@@ -1710,7 +1879,6 @@ private fun SelectedStickerEditor(
                 onCfgChange(spec.copy(rot = FaceGeometry.clampRotation(snapped)))
             },
             onValueChangeFinished = { finalValue ->
-                // On release, finish the snap when close enough to a 90° multiple.
                 val nearest90 = (finalValue / 90f).roundToInt() * 90f
                 if (abs(finalValue - nearest90) <= ROTATION_RELEASE_SNAP_DEGREES &&
                     abs(finalValue - nearest90) > 0.01f
@@ -1720,6 +1888,7 @@ private fun SelectedStickerEditor(
                 }
             },
         )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         LabeledSlider(
             title = "透明度",
             valueText = "${(spec.alpha * 100f).roundToInt()}%",
@@ -1730,12 +1899,26 @@ private fun SelectedStickerEditor(
             inputMultiplier = 100f,
             onValueChange = { onCfgChange(spec.copy(alpha = it)) },
         )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            Button(
+                onClick = onRequestRename,
+                modifier = Modifier.weight(1f),
+            ) {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Rename,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("重命名")
+            }
             Button(
                 onClick = {
                     onCfgChange(
@@ -1753,21 +1936,21 @@ private fun SelectedStickerEditor(
                 modifier = Modifier.weight(1f),
             ) { Text("居中重置") }
             TextButton(
-                text = "删除该元素",
+                text = "删除",
                 onClick = onDelete,
                 colors = ButtonDefaults.textButtonColors(
                     textColor = MiuixTheme.colorScheme.error,
                 ),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(0.75f),
             )
         }
     }
 }
 
-/** Human-readable summary of the sticker's font for the 字体 row. */
 private fun stickerFontSummary(spec: StickerSpec): String {
     if (!spec.customFontPath.isNullOrEmpty()) {
-        return runCatching { java.io.File(spec.customFontPath).name + "（自定义）" }.getOrDefault("自定义字体（自定义）")
+        return runCatching { java.io.File(spec.customFontPath).name + "（自定义）" }
+            .getOrDefault("自定义字体（自定义）")
     }
     val family = spec.fontFamily
     if (family.isNullOrEmpty()) return "Sans Serif（西文，默认）"
@@ -1785,7 +1968,6 @@ private fun fontWeightLabel(weight: Int): String = when {
     else -> "极粗 $weight"
 }
 
-/** Horizontal color swatch picker shared by text/glow/stroke controls and the add-text dialog. */
 @Composable
 private fun ColorSwatchRow(
     selectedColor: Int,
@@ -1793,6 +1975,7 @@ private fun ColorSwatchRow(
     onSelect: (Int) -> Unit,
     onCustomClick: (() -> Unit)? = null,
 ) {
+    val isCustom = selectedColor !in STICKER_COLORS
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1823,32 +2006,46 @@ private fun ColorSwatchRow(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.secondaryVariant)
-                    .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape)
+                    .background(
+                        if (isCustom) Color(selectedColor) else MiuixTheme.colorScheme.secondaryVariant,
+                    )
+                    .border(
+                        width = if (isCustom) 3.dp else 1.dp,
+                        color = if (isCustom) {
+                            MiuixTheme.colorScheme.primary
+                        } else {
+                            MiuixTheme.colorScheme.outline
+                        },
+                        shape = CircleShape,
+                    )
                     .clickable { onCustomClick() },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "＋",
                     style = MiuixTheme.textStyles.body1,
-                    color = MiuixTheme.colorScheme.onSecondaryVariant,
+                    color = if (isCustom) {
+                        Color.White
+                    } else {
+                        MiuixTheme.colorScheme.onSecondaryVariant
+                    },
                 )
             }
         }
     }
 }
 
-/** Row used by the font picker dialog. */
 @Composable
 private fun FontOptionRow(
     label: String,
+    previewFamily: FontFamily?,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .squircleClip(12.dp)
             .background(
                 if (selected) {
                     MiuixTheme.colorScheme.tertiaryContainer
@@ -1857,31 +2054,47 @@ private fun FontOptionRow(
                 },
             )
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.body1,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-        )
-        if (selected) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "已选",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onTertiaryContainer,
+                text = label,
+                style = MiuixTheme.textStyles.body1.copy(
+                    fontFamily = previewFamily ?: MiuixTheme.textStyles.body1.fontFamily,
+                ),
+                color = if (selected) {
+                    MiuixTheme.colorScheme.onTertiaryContainer
+                } else {
+                    MiuixTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "卡面示例 AaBb 1234",
+                style = MiuixTheme.textStyles.footnote2.copy(
+                    fontFamily = previewFamily ?: MiuixTheme.textStyles.footnote2.fontFamily,
+                ),
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+            )
+        }
+        if (selected) {
+            Spacer(Modifier.width(8.dp))
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.Ok,
+                contentDescription = "已选",
+                tint = MiuixTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+                weight = SymbolWeights.Medium,
             )
         }
     }
 }
 
-/**
- * Compact font picker: the list is scrollable inside at most ~50% of the screen height and the
- * import action stays fixed at the bottom so it is always reachable.
- */
 @Composable
-private fun FontPickerDialogBody(
+private fun FontPickerBottomSheetBody(
     selectedState: State<String?>,
     cfg: CardFaceConfig,
     fontImporting: Boolean,
@@ -1892,65 +2105,84 @@ private fun FontPickerDialogBody(
     val sticker = cfg.stickers.firstOrNull {
         it.id == selectedState.value && it.kind == StickerKind.TEXT
     }
-    // Compact dialog: total height (title+summary + list + pinned buttons) stays ≈45–50% of the
-    // screen. The list gets the remaining space and scrolls internally.
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-    val listMaxHeight = (screenHeight * 0.5f - 230.dp).coerceAtLeast(140.dp)
-    Column(modifier = Modifier.fillMaxWidth()) {
+    val listMaxHeight = (screenHeight * 0.52f).coerceAtLeast(200.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+    ) {
         if (sticker != null) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = listMaxHeight),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 item("default") {
+                    val tf = remember {
+                        runCatching { FontFamily(FaceTypefaces.resolve(null, null, 400, false)) }
+                            .getOrNull()
+                    }
                     FontOptionRow(
                         label = "Sans Serif（西文，默认）",
+                        previewFamily = tf,
                         selected = sticker.customFontPath == null && sticker.fontFamily.isNullOrEmpty(),
                     ) { onApplyFamily(sticker.id, null, null) }
                 }
                 FaceTypefaces.BUILT_IN_FAMILIES.forEach { (family, label) ->
                     item(family) {
+                        val tf = remember(family) {
+                            runCatching { FontFamily(FaceTypefaces.resolve(null, family, 400, false)) }
+                                .getOrNull()
+                        }
                         FontOptionRow(
                             label = label,
+                            previewFamily = tf,
                             selected = sticker.customFontPath == null && sticker.fontFamily == family,
                         ) { onApplyFamily(sticker.id, family, null) }
                     }
                 }
                 if (!sticker.customFontPath.isNullOrEmpty()) {
                     item("custom") {
+                        val customPath = sticker.customFontPath
                         val customName = runCatching {
-                            java.io.File(sticker.customFontPath!!).name
+                            java.io.File(customPath!!).name
                         }.getOrDefault("自定义字体")
+                        val tf = remember(customPath) {
+                            runCatching {
+                                FontFamily(FaceTypefaces.resolve(customPath, "custom", 400, false))
+                            }.getOrNull()
+                        }
                         FontOptionRow(
                             label = "$customName（自定义）",
+                            previewFamily = tf,
                             selected = true,
                         ) { }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onImport,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !fontImporting,
+                colors = ButtonDefaults.buttonColorsPrimary(),
             ) { Text(if (fontImporting) "正在导入…" else "导入字体文件（.ttf / .otf）") }
         } else {
             Text(
                 text = "请先在「元素」中选中一个文字元素",
                 style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
             Text("关闭")
         }
     }
 }
 
-/** Reads the selected-id State inside its own scope so editor selection changes don't recompose the
- *  whole editor screen; selection chrome is the only thing that needs to update. */
 @Composable
 private fun PreviewWithSelection(
     selectedState: State<String?>,
@@ -1976,7 +2208,6 @@ private fun PreviewWithSelection(
     )
 }
 
-/** Same isolation for the elements tab (selection highlight / style sheet). */
 @Composable
 private fun SelectedElementsTab(
     selectedState: State<String?>,
@@ -2027,20 +2258,20 @@ private fun StickerRow(
                 if (selected) MiuixTheme.colorScheme.tertiaryContainer else Color.Transparent,
             )
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .background(MiuixTheme.colorScheme.secondaryVariant),
             contentAlignment = Alignment.Center,
         ) {
             if (spec.kind == StickerKind.TEXT) {
                 Text(
                     text = "文",
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                     color = MiuixTheme.colorScheme.onSecondaryVariant,
                 )
             } else {
@@ -2056,6 +2287,7 @@ private fun StickerRow(
                 text = stickerDisplayName(spec),
                 style = MiuixTheme.textStyles.body1,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongPressName,
@@ -2064,26 +2296,46 @@ private fun StickerRow(
             Text(
                 text = if (spec.visible) "显示中" else "已隐藏",
                 style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
-        IconButton(onClick = onMoveUp, enabled = !isFirst) {
-            Icon(
-                EditorIcons.ArrowUp,
+        IconButton(onClick = onMoveUp, enabled = !isFirst, modifier = Modifier.size(34.dp)) {
+            MiuixSymbolIcon(
+                symbol = EditorIcons.Chevron,
                 contentDescription = "上移一层",
-                modifier = Modifier.size(18.dp),
+                tint = if (!isFirst) {
+                    MiuixTheme.colorScheme.onSurfaceVariantActions
+                } else {
+                    MiuixTheme.colorScheme.disabledOnSurface
+                },
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(-90f),
             )
         }
-        IconButton(onClick = onMoveDown, enabled = !isLast) {
-            Icon(
-                EditorIcons.ArrowDown,
+        IconButton(onClick = onMoveDown, enabled = !isLast, modifier = Modifier.size(34.dp)) {
+            MiuixSymbolIcon(
+                symbol = EditorIcons.Chevron,
                 contentDescription = "下移一层",
-                modifier = Modifier.size(18.dp),
+                tint = if (!isLast) {
+                    MiuixTheme.colorScheme.onSurfaceVariantActions
+                } else {
+                    MiuixTheme.colorScheme.disabledOnSurface
+                },
+                modifier = Modifier
+                    .size(18.dp)
+                    .rotate(90f),
             )
         }
+        Spacer(Modifier.width(4.dp))
         Switch(checked = spec.visible, onCheckedChange = { onToggleVisible() })
-        IconButton(onClick = onDelete) {
-            Icon(MiuixIcons.Delete, contentDescription = "删除", modifier = Modifier.size(18.dp))
+        IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.Delete,
+                contentDescription = "删除",
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -2098,7 +2350,6 @@ private fun stickerDisplayName(spec: StickerSpec): String {
     }
 }
 
-/** 36dp rounded thumbnail of an image sticker, with the gallery glyph as fallback. */
 @Composable
 private fun StickerThumbnail(path: String?, modifier: Modifier = Modifier) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
@@ -2116,12 +2367,12 @@ private fun StickerThumbnail(path: String?, modifier: Modifier = Modifier) {
             bitmap = image,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = modifier.clip(RoundedCornerShape(8.dp)),
+            modifier = modifier.squircleClip(8.dp),
         )
     } else {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Icon(
-                MiuixIcons.Photos,
+            MiuixSymbolIcon(
+                symbol = MiuixIcons.Symbol.Photos,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSecondaryVariant,
                 modifier = Modifier.size(20.dp),
@@ -2139,11 +2390,8 @@ private fun LabeledSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     keyPoints: List<Float> = listOf(defaultValue),
     magnetThreshold: Float = 0.018f,
-    /** Hide the key-point dots (e.g. export quality uses a plain track). */
     showKeyPoints: Boolean = true,
-    /** Unit suffix used by the numeric-input dialog (e.g. "°", "%"). */
     unit: String = "",
-    /** Displayed input = value * inputMultiplier (e.g. 100 for fractions). */
     inputMultiplier: Float = 1f,
     inputDecimals: Int = 0,
     onValueChange: (Float) -> Unit,
@@ -2159,10 +2407,7 @@ private fun LabeledSlider(
 
     val points = keyPoints.ifEmpty { listOf(defaultValue) }
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
-    // Miuix magnetThreshold is a fraction of the slider range (magnetic slowdown near key points).
-    // Haptics use a much narrower band so the tick means "you are effectively at the key point".
     val hapticBand = span * 0.01f
-    // Key-point haptics fire once when *entering* a key point, never when leaving it.
     var insideKeyPoint by remember { mutableStateOf(false) }
     var lastEndTickAt by remember { mutableLongStateOf(0L) }
     val latestOnFinish by rememberUpdatedState(onValueChangeFinished)
@@ -2185,7 +2430,6 @@ private fun LabeledSlider(
         } else if (!nowInside) {
             insideKeyPoint = false
         }
-        // One tick when hitting either end of the track (100 ms throttled).
         if ((atStart && !wasAtStart) || (atEnd && !wasAtEnd)) {
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastEndTickAt >= 100L) {
@@ -2196,6 +2440,8 @@ private fun LabeledSlider(
         onValueChange(coerced)
     }
 
+    val isModified = abs(value - defaultValue) >= 0.0001f
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2204,35 +2450,36 @@ private fun LabeledSlider(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MiuixTheme.textStyles.body1)
             Spacer(Modifier.weight(1f))
-            // One-tap reset to this control's default (sits left of the value label).
             IconButton(
                 onClick = { emit(defaultValue) },
                 modifier = Modifier.size(28.dp),
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Reset,
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Reset,
                     contentDescription = "$title 重置为默认",
-                    tint = if (abs(value - defaultValue) < 0.0001f) {
-                        MiuixTheme.colorScheme.onBackgroundVariant
-                    } else {
+                    tint = if (isModified) {
                         MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantActions
                     },
                     modifier = Modifier.size(16.dp),
                 )
             }
             Spacer(Modifier.width(6.dp))
-            // Tap the value to type an exact number instead of dragging.
-            Text(
-                text = valueText,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.primary,
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .squircleBackground(MiuixTheme.colorScheme.tertiaryContainer, 6.dp)
                     .clickable { showInputDialog = true }
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-            )
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = valueText,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    color = MiuixTheme.colorScheme.onTertiaryContainer,
+                )
+            }
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
         Slider(
             value = value,
             onValueChange = { emit(it) },
@@ -2241,8 +2488,6 @@ private fun LabeledSlider(
                 .fillMaxWidth()
                 .onSizeChanged { trackWidthPx = it.width }
                 .pointerInput(valueRange, defaultValue, trackWidthPx) {
-                    // Miuix Slider is drag-only; add tap-to-set without consuming the gesture (so
-                    // dragging still works): detect a tap ourselves in the Main pass.
                     val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -2274,76 +2519,75 @@ private fun LabeledSlider(
             showKeyPoints = showKeyPoints,
             keyPoints = points,
             magnetThreshold = magnetThreshold,
-            // We fire the key-point haptics ourselves (Miuix Step needs steps/snap points).
             hapticEffect = SliderDefaults.SliderHapticEffect.None,
         )
     }
 
-    if (showInputDialog) {
-        val rangeHint = "范围：" + displayOf(valueRange.start) + unit + " ~ " +
-            displayOf(valueRange.endInclusive) + unit
-        var inputText by remember(showInputDialog) { mutableStateOf(displayOf(value)) }
-        var errorText by remember(showInputDialog) { mutableStateOf<String?>(null) }
-        PanelDialog(
-            title = "输入$title",
-            summary = rangeHint,
-            onDismissRequest = { showInputDialog = false },
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                TextField(
-                    value = inputText,
-                    onValueChange = {
-                        inputText = it
-                        errorText = null
-                    },
-                    label = "$title$unit",
-                    modifier = Modifier.fillMaxWidth(),
+    val rangeHint = "范围：" + displayOf(valueRange.start) + unit + " ~ " +
+        displayOf(valueRange.endInclusive) + unit
+    var inputText by remember(showInputDialog) { mutableStateOf(displayOf(value)) }
+    var errorText by remember(showInputDialog) { mutableStateOf<String?>(null) }
+
+    PanelDialog(
+        show = showInputDialog,
+        title = "输入$title",
+        summary = rangeHint,
+        onDismissRequest = { showInputDialog = false },
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            TextField(
+                value = inputText,
+                onValueChange = {
+                    inputText = it
+                    errorText = null
+                },
+                label = "$title$unit",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (errorText != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = errorText!!,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.error,
                 )
-                if (errorText != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = errorText!!,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.error,
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { showInputDialog = false },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(),
-                    ) { Text("取消") }
-                    Button(
-                        onClick = {
-                            val normalized = inputText.trim()
-                                .replace('，', '.')
-                                .replace("＋", "+")
-                                .replace("－", "-")
-                            val parsed = normalized.toFloatOrNull()
-                            if (parsed == null || !parsed.isFinite()) {
-                                errorText = "请输入有效数字（$rangeHint）"
-                            } else {
-                                val raw = parsed / inputMultiplier
-                                val clamped = raw.coerceIn(
-                                    valueRange.start,
-                                    valueRange.endInclusive,
-                                )
-                                emit(clamped)
-                                showInputDialog = false
-                                if (abs(clamped - raw) > 0.000001f) {
-                                    android.widget.Toast.makeText(
-                                        hapticsContext,
-                                        "已按范围限制为 " + displayOf(clamped) + unit,
-                                        android.widget.Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { showInputDialog = false },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(),
+                ) { Text("取消") }
+                Button(
+                    onClick = {
+                        val normalized = inputText.trim()
+                            .replace('，', '.')
+                            .replace("＋", "+")
+                            .replace("－", "-")
+                        val parsed = normalized.toFloatOrNull()
+                        if (parsed == null || !parsed.isFinite()) {
+                            errorText = "请输入有效数字（$rangeHint）"
+                        } else {
+                            val raw = parsed / inputMultiplier
+                            val clamped = raw.coerceIn(
+                                valueRange.start,
+                                valueRange.endInclusive,
+                            )
+                            emit(clamped)
+                            showInputDialog = false
+                            if (abs(clamped - raw) > 0.000001f) {
+                                Toast.makeText(
+                                    hapticsContext,
+                                    "已按范围限制为 " + displayOf(clamped) + unit,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                    ) { Text("确定") }
-                }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) { Text("确定") }
             }
         }
     }
@@ -2358,26 +2602,29 @@ private fun SegmentedControl(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .squircleBackground(MiuixTheme.colorScheme.secondaryContainer, 10.dp)
             .padding(3.dp),
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
+            val bgColor by animateColorAsState(
+                targetValue = if (selected) MiuixTheme.colorScheme.surfaceVariant else Color.Transparent,
+                label = "segBg",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (selected) MiuixTheme.colorScheme.surfaceVariant else Color.Transparent,
-                    )
+                    .squircleClip(8.dp)
+                    .background(bgColor)
                     .clickable { if (!selected) onSelect(index) }
                     .padding(vertical = 7.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = label,
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = MiuixTheme.textStyles.footnote1.copy(
+                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    ),
                     color = if (selected) {
                         MiuixTheme.colorScheme.onSurface
                     } else {
@@ -2396,55 +2643,166 @@ private fun SettingsGroup(content: @Composable () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
+        cornerRadius = 16.dp,
         insideMargin = PaddingValues(0.dp),
     ) {
         content()
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ColorPickerDialog(
+private fun ColorPickerBottomSheet(
+    show: Boolean,
     title: String,
     initialColor: Int,
     onDismiss: () -> Unit,
     onApply: (Int) -> Unit,
 ) {
-    var hex by remember(initialColor) { mutableStateOf(colorToHex(initialColor)) }
+    val ctx = LocalContext.current
+    var hex by remember(show, initialColor) { mutableStateOf(colorToHex(initialColor)) }
+    var savedSlots by remember(show) { mutableStateOf(EditorPrefs.getSavedPaletteColors(ctx)) }
     val parsed = parseHexColor(hex)
-    PanelDialog(
+    val pickerColor = parsed?.let { Color(it) } ?: Color(initialColor)
+
+    PanelBottomSheet(
+        show = show,
         title = title,
-        summary = "选择预设颜色，或输入 #RRGGBB / #AARRGGBB（支持 #RGB 简写与中文全角输入）",
         onDismissRequest = onDismiss,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            PRESET_COLORS.chunked(8).forEach { rowColors ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp),
+        ) {
+            Text(
+                text = "预设色",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RAINBOW_PRESET_COLORS.forEach { colorInt ->
+                    val isSelected = parsed == colorInt
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color(colorInt))
+                            .border(
+                                width = if (isSelected) 2.5.dp else 1.dp,
+                                color = if (isSelected) {
+                                    MiuixTheme.colorScheme.primary
+                                } else {
+                                    MiuixTheme.colorScheme.outline
+                                },
+                                shape = CircleShape,
+                            )
+                            .clickable { hex = colorToHex(colorInt) },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "存色盘",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = "点空位存入 · 长按清除",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            listOf(0 until 7, 7 until EditorPrefs.SAVED_PALETTE_SLOTS).forEach { rowIndices ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    rowColors.forEach { colorInt ->
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(colorInt))
-                                .border(
-                                    width = if (parsed == colorInt) 3.dp else 1.dp,
-                                    color = if (parsed == colorInt) {
-                                        MiuixTheme.colorScheme.primary
-                                    } else {
-                                        MiuixTheme.colorScheme.outline
+                    rowIndices.forEach { slotIdx ->
+                        val savedColor = savedSlots.getOrNull(slotIdx)
+                        if (savedColor != null) {
+                            val isSelected = parsed == savedColor
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(savedColor))
+                                    .border(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) {
+                                            MiuixTheme.colorScheme.primary
+                                        } else {
+                                            MiuixTheme.colorScheme.outline
+                                        },
+                                        shape = CircleShape,
+                                    )
+                                    .combinedClickable(
+                                        onClick = { hex = colorToHex(savedColor) },
+                                        onLongClick = {
+                                            Haptics.tick(ctx)
+                                            EditorPrefs.setSavedPaletteColor(ctx, slotIdx, null)
+                                            savedSlots = EditorPrefs.getSavedPaletteColors(ctx)
+                                            Toast.makeText(ctx, "已清除该存色", Toast.LENGTH_SHORT).show()
+                                        },
+                                    ),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                        shape = CircleShape,
+                                    )
+                                    .clickable {
+                                        val colorToSave = parsed ?: initialColor
+                                        Haptics.tick(ctx)
+                                        EditorPrefs.setSavedPaletteColor(ctx, slotIdx, colorToSave)
+                                        savedSlots = EditorPrefs.getSavedPaletteColors(ctx)
                                     },
-                                    shape = CircleShape,
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MiuixSymbolIcon(
+                                    symbol = MiuixIcons.Symbol.Add,
+                                    contentDescription = "存入当前颜色",
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    modifier = Modifier.size(14.dp),
                                 )
-                                .clickable { hex = colorToHex(colorInt) },
-                        )
+                            }
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            ColorPicker(
+                color = pickerColor,
+                onColorChanged = { newColor ->
+                    hex = colorToHex(newColor.toArgb())
+                },
+                showPreview = true,
+            )
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -2463,12 +2821,16 @@ private fun ColorPickerDialog(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = if (parsed == null) "颜色格式无效（示例：#FF3482FF）" else "预览 ${colorToHex(parsed)}",
+                text = if (parsed == null) {
+                    "颜色格式无效（示例：#FF3482FF，支持 #RGB 简写与全角输入）"
+                } else {
+                    "当前色值 ${colorToHex(parsed)}"
+                },
                 style = MiuixTheme.textStyles.footnote1,
                 color = if (parsed == null) {
                     MiuixTheme.colorScheme.error
                 } else {
-                    MiuixTheme.colorScheme.onBackgroundVariant
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
             )
             Spacer(Modifier.height(14.dp))
@@ -2487,14 +2849,16 @@ private fun ColorPickerDialog(
 
 @Composable
 private fun RenameStickerDialog(
-    spec: StickerSpec,
+    show: Boolean,
+    spec: StickerSpec?,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
-    var name by remember(spec.id) { mutableStateOf(spec.name ?: "") }
+    var name by remember(show, spec?.id) { mutableStateOf(spec?.name ?: "") }
     PanelDialog(
+        show = show,
         title = "重命名元素",
-        summary = "留空则恢复默认名称；长按列表中的名称可再次重命名。",
+        summary = "留空则恢复默认名称；长按列表中的名称也可重命名。",
         onDismissRequest = onDismiss,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2519,12 +2883,14 @@ private fun RenameStickerDialog(
 
 @Composable
 private fun AddTextDialog(
+    show: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String, Int) -> Unit,
 ) {
-    var text by remember { mutableStateOf("") }
-    var color by remember { mutableStateOf(STICKER_COLORS[0]) }
+    var text by remember(show) { mutableStateOf("") }
+    var color by remember(show) { mutableStateOf(STICKER_COLORS[0]) }
     PanelDialog(
+        show = show,
         title = "添加文字",
         summary = "文字会显示在卡面图片上方，可拖动调整位置。",
         onDismissRequest = onDismiss,
@@ -2576,11 +2942,7 @@ private fun AddTextDialog(
     }
 }
 
-// ---------------------------------------------------------------------------------- helpers
-
-/** Rotation slider/gesture snap window around multiples of 90° (degrees). */
 private const val ROTATION_SNAP_DEGREES = 11f
-/** On release, a rotation within this many degrees of a multiple of 90° finishes snapping. */
 private const val ROTATION_RELEASE_SNAP_DEGREES = 15f
 private fun newStickerId(): String = "s_" + UUID.randomUUID().toString().take(8)
 
@@ -2594,56 +2956,3 @@ private fun List<StickerSpec>.move(from: Int, to: Int): List<StickerSpec> {
     list.add(to, item)
     return list
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -1,25 +1,26 @@
 package com.cardpersonality.honor.ui
 
-import androidx.compose.ui.graphics.vector.ImageVector
 import com.cardpersonality.honor.data.CardTypes
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.BankCards
-import top.yukonga.miuix.kmp.icon.extended.ContactsBook
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Lock
-import top.yukonga.miuix.kmp.icon.extended.Pin
-import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.icon.symbol.BankCards
+import top.yukonga.miuix.kmp.icon.symbol.Car
+import top.yukonga.miuix.kmp.icon.symbol.ContactsBook
+import top.yukonga.miuix.kmp.icon.symbol.Lock
+import top.yukonga.miuix.kmp.icon.symbol.Pin
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.icon.symbol.Wallet
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 
-/** UI mapping for card families: icon + label + friendly name for wallet-drawn element ids. */
+/** UI mapping for card families: symbol icon + label + friendly name for wallet-drawn element ids. */
 object CardTypeUi {
-    fun icon(type: String): ImageVector = when (type) {
-        CardTypes.BANK -> MiuixIcons.BankCards
-        CardTypes.ACCESS -> MiuixIcons.Lock
-        CardTypes.CAMPUS -> MiuixIcons.ContactsBook
-        CardTypes.CARKEY -> MiuixIcons.Link
-        CardTypes.EBIKE -> MiuixIcons.Pin
-        CardTypes.TRANSIT -> MiuixIcons.BankCards
-        else -> MiuixIcons.Tune
+    fun icon(type: String): VariableSymbol = when (type) {
+        CardTypes.BANK -> MiuixIcons.Symbol.BankCards
+        CardTypes.ACCESS -> MiuixIcons.Symbol.Lock
+        CardTypes.CAMPUS -> MiuixIcons.Symbol.ContactsBook
+        CardTypes.CARKEY -> MiuixIcons.Symbol.Car
+        CardTypes.EBIKE -> MiuixIcons.Symbol.Pin
+        CardTypes.TRANSIT -> MiuixIcons.Symbol.Wallet
+        else -> MiuixIcons.Symbol.Tune
     }
 
     fun label(type: String): String = CardTypes.displayName(type)

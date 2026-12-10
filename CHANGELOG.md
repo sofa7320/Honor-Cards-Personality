@@ -3,13 +3,67 @@
 本文件记录「荣耀卡面工坊」的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`versionCode` 固定为 1，不随版本递增）。
 
-## 0.3.0 预发布系列（0.2.6 – 0.2.18）
+## 0.3.0 预发布系列汇总（0.2.6 – 0.2.27，自 0.2.5 以来的变更）
 
-> **0.3.0 正式发布时**，将把 0.2.6～0.2.12 的所有变更统一汇总为「自 0.2.5 以来的变更」写入 0.3.0 的发布说明与 CHANGELOG，届时本区间的逐版本条目保留为历史记录。
+> **0.3.0 正式发布说明草稿**：以下为 `0.2.6`～`0.2.27` 全部预发布版本相对 `0.2.5` 的统一汇总，正式发布 `0.3.0` 时可直接作为「自 0.2.5 以来的变更」发布；下方逐版本条目保留为历史记录。
+
+### 新增与多钱包适配
+- **多钱包支持**：从仅支持荣耀钱包扩展为支持 **荣耀钱包**（`com.hihonor.wallet`，最新已适配至 `11.0.4.300` 混淆类名别名映射）、**OPPO/欧加钱包**（`com.finshell.wallet` 5.52.0，独立进程内 loopback ServerSocket + URL/identity 双表匹配 + 静态移植）、**小米智能卡**（`com.miui.tsmclient`，Glide 加载入口 hook + loopback bridge）；按钱包维度隔离配置键与卡面圆角/比例几何。
+- **双设计规范支持**：支持在 **Miuix（0.9.5-rc05）** 与 **Material 3 Expressive（material3 1.5.0）** 之间自由切换。
+- **全新底栏架构与「关于 / 主题设置」页**：主页新增底部导航栏，将「卡面」编辑与「关于 / 外观设置」分离；Miuix 主题下「关于」页配备 **HyperOS 动态流光渐变背景**（API 33+ AGSL `RuntimeShader` 驱动 + 低版本降级）与专属主题设置（主题无莫奈、顶/底栏模糊、悬浮底栏、预测性返回、横移返回、界面缩放）；Material 3 Expressive 主题下提供 Monet 强调色、9 种调色板风格、`Expressive (2025)` / `Standard (2021)` 色彩规范、手势开关与全局界面缩放。
+- **编辑页「输出」栏与调色盘升级**：集中导出画质 `1x–10x` 滑杆（≥6x 高倍率性能提醒）与一键重置；颜色选择器改用正圆点设计，保留 1 排 7 色彩虹预设（红橙黄绿青蓝紫）+ 2 排 14 格持久化「存色盘」。
+- **一键导出诊断报告 & OpLog**：关于页支持导出脱敏设备 / Root / LSPosed / 钱包与最近 300 条操作日志，便于排查问题。
+
+### 界面与交互
+- **Miuix `0.9.5-rc05` 全量升级**：接入 `miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav` 连续栈深导航与 `WindowDialog` / `WindowBottomSheet` 窗口级弹窗，新增下拉刷新与底部滚动触觉反馈。
+- **主页状态指示灯三色重做**：红（未激活或无卡）/ 黄（检测中或卡面不可读）/ 绿（激活且卡片与卡面均正常），并修复加载圆圈尺寸与居中对齐。
+- **编辑页无闪切体验**：返回主页保持滚动位置与快照无闪烁；固定 4 栏切换条；新增选中元素状态栏；门禁卡无原图时提供占位底图并自动重试重抓。
+
+### 性能与架构
+- **libxposed API 102 全量迁移**：移除旧版 Xposed stub 与 legacy 元数据，全面切换现代模块元数据。
+- **Lanczos3 流式低内存重写与分级渲染**：预览/缩略图采用采样解码 + bilinear，导出启用流式 Lanczos3 + LUT + 缓存分级，3x/10x 保存速度大幅提升且内存峰值显著下降；拖动/旋转/缩放仅在 Draw 阶段读取实时状态，不再每帧触发整页重组。
+
+### 修复与变更
+- 修复荣耀钱包 11.0.4.300 混淆类名变更、荣耀门禁卡 `xi#j` 预览/替换与双向保存、文字发光/描边离屏渲染错位及大半径截断、OPPO 占位卡过滤/包可见性/卡片去重、编辑页返回双层动画与主页缩略图刷新等问题。
+- 软件正式更名为 **「药做卡面」**（包名不变）；开源协议由 Apache-2.0 更换为 **GPL-3.0**；关于页完善「开源支持」与致谢声明。
+
+---
 
 ## [Unreleased]
 
 （暂无）
+
+## [0.2.27] - 2026-12-10
+
+> 通过 Pull Request 提交至 `main`（不直接合并），以 **Pre-release** 发布。
+
+### 新增
+- **双设计规范支持**：新增「设计规范」选项，支持在 **Miuix** 与 **Material 3 Expressive** 两套完整设计语言之间实时切换。
+- **主页底栏与独立「关于」页**：新增主页底部导航栏，将「卡面」编辑列表与「关于 / 外观设置」分离；支持切换停靠式底栏与类 Apple 风格的悬浮底栏。
+- **HyperOS 动态渐变背景**：在 Miuix 主题的「关于」页加入柔和流动的 HyperOS 极光渐变背景（Android 13+ 采用 AGSL `RuntimeShader` 实时渲染、后台自动暂停零耗电；低版本平滑降级为多径向渐变），卡片采用半透明层次以契合背景质感。
+- **专属「主题设置」子页**：
+  - **Miuix 主题设置**：提供主题模式（仅跟随系统 / 浅色 / 深色，取消莫奈取色）、顶/底栏模糊开关、悬浮底栏、预测性返回手势、横移返回手势与 4 关键点全局界面缩放滑杆；
+  - **Material 3 Expressive 主题设置**：采用 Expressive 分组圆角卡片布局，提供主题模式、强调色（Monet 自定义种子色）、9 种调色板风格（Tonal Spot / Vibrant / Expressive / Neutral / Fidelity / Monochrome / Content / Rainbow / Fruit Salad）、色彩规范（`Expressive (2025)` / `Standard (2021)`）、预测性返回/横移返回勾选开关与 Expressive 全局界面缩放滑块。
+
+### 优化
+- **编辑页调色盘重做**：修复快速选色被拉伸为椭圆的问题，统一改为正圆点排布；预设色精简为 1 排 7 色（红、橙、黄、绿、青、蓝、紫），下方 2 排共 14 格改为持久化「存色盘」（点击空位存入当前色、点击已存色应用、长按清除）。
+- **Miuix 主题去莫奈化**：Miuix 模式下不再提供或启用莫奈动态取色，保留纯正 Miuix 视觉配色（旧版莫奈选项自动平滑迁移至对应浅/深/跟随系统模式）。
+- **版本更新**：`versionName` 升至 `0.2.27`，`versionCode` 保持 `1` 不变；整理 `0.2.6–0.2.27` 汇总更新日志供 `0.3.0` 正式版使用。
+
+## [0.2.26] - 2026-12-10
+
+### 优化
+- **Miuix 组件库全面升级至 `0.9.5-rc05`**：构建工具链升级至 AGP `9.5.3` / Gradle `9.9.3` / Kotlin `2.5.0` / `compileSdk 37.2`；全量迁移至 `miuix-icons-symbol` 可变符号图标、`miuix-squircle` 超椭圆裁剪、`miuix-blur` 实时毛玻璃与 `miuix-nav` 连续栈深导航。
+- **全页面 UI/UX 重构**：主页升级可折叠大标题、下拉刷新与分组卡片；编辑页固定 4 栏标签、新增选中状态栏并升级窗口级弹窗（`WindowDialog`）与底部抽屉（`WindowBottomSheet`）；关于页优化应用图标与分组展示。
+
+## [0.2.25] - 2026-12-02
+
+### 适配
+- **荣耀钱包 11.0.4.300 适配**：新版钱包重命名了大量混淆类（H3 卡面替换主路径 `mv1#a` 等），原 hook 目标全部失配。新增 `WALLET_CLASS_ALIASES` 旧→新类名映射（mv1→kv1、hv1→gv1、z79→b99、la8→rb8、ia8→ob8、to6→op6、pi3→jj3、nn0→dn0、nh5→pi5、v8a/ml1/hp1→x9a/il1/ep1、ff0/rc3→ld3/ye0），`findWalletMethod` 旧名失败时按别名链查找、方法仍由运行期签名 predicate 选择，命中记 `hook alias mapped`。
+  设备验证（11.0.4.300）：新钱包进程 **0 条 hook target not found**，交通卡/车钥匙/门禁卡自定义卡面在卡包列表与详情页均生效。
+
+### 修复
+- **加载动画尺寸恢复**：Miuix `CircularProgressIndicator` 使用组件 `size` 参数——Home 状态卡 30dp（stroke 2.5dp）、右上角刷新 26dp（2dp）、关于页导出诊断 30dp（2.5dp），恢复旧版视觉大小同时保持居中不偏移、无裁剪。
 
 ## [0.2.24] - 2026-11-21
 
@@ -296,7 +350,13 @@
 - 首个可用版本：荣耀钱包卡面替换（显示层 hook）、图片导入、文字/图片贴纸、Miuix 编辑面板、
   卡面预览与实时保存。
 
-[Unreleased]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.18...HEAD
+[Unreleased]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.27...HEAD
+[0.2.27]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.25...v0.2.27
+[0.2.25]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.24...v0.2.25
+[0.2.24]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.23...v0.2.24
+[0.2.23]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.22...v0.2.23
+[0.2.22]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.21...v0.2.22
+[0.2.21]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.18...v0.2.21
 [0.2.18]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.17...v0.2.18
 [0.2.17]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.16...v0.2.17
 [0.2.16]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.15...v0.2.16

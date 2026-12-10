@@ -60,6 +60,8 @@ import com.cardpersonality.honor.data.StickerSpec
 import com.cardpersonality.honor.ui.util.Haptics
 import com.cardpersonality.honor.ui.util.rememberFaceImageBitmap
 import com.cardpersonality.honor.ui.util.rememberStickerBitmaps
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -503,8 +505,13 @@ fun CardFacePreview(
         modifier = modifier
             .aspectRatio(faceSpec.aspect)
             .shadow(elevation = 16.dp, shape = RoundedCornerShape(radius), clip = false)
-            .clip(RoundedCornerShape(radius))
+            .squircleClip(radius)
             .background(Color(0xFF16181D))
+            .squircleBorder(
+                width = 0.5.dp,
+                color = colors.outline.copy(alpha = 0.35f),
+                cornerRadius = radius,
+            )
             .onSizeChanged { sizePx = it },
     ) {
         val previewStyleKey = buildString {

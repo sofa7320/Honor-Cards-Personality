@@ -33,10 +33,33 @@ internal fun safeAfter(
 }
 
 /**
- * Finds a method by predicate inside a wallet class, walking superclasses too
- * (some app adapters inherit bind methods instead of declaring them).
+ * Round-37 (Honor Wallet 11.0.4.300): obfuscation rotated the home/swipe/detail helper class
+ * names while keeping method names and stable Android/Honor parameter types. Direct legacy class
+ * lookup still succeeds on some names (they are reused for unrelated classes), so the predicate
+ * fails there; try the alias chain derived from the 11.0.4.300 fingerprint before giving up.
+ *
+ * Method selection itself is always signature-predicate based at runtime (parameter/return types),
+ * so aliases only supply candidate class names and never bypass the structural checks.
  */
-internal fun findWalletMethod(
+private val WALLET_CLASS_ALIASES: Map<String, List<String>> = mapOf(
+    "nn0" to listOf("dn0"),
+    "z79" to listOf("b99"),
+    "la8" to listOf("rb8"),
+    "ia8" to listOf("ob8"),
+    "nh5" to listOf("pi5"),
+    "mv1" to listOf("kv1"),
+    "pi3" to listOf("jj3"),
+    "hv1" to listOf("gv1"),
+    "to6" to listOf("op6"),
+    "v8a" to listOf("x9a"),
+    "ml1" to listOf("il1"),
+    "hp1" to listOf("ep1"),
+    "ff0" to listOf("ld3", "ye0"),
+    "rc3" to listOf("ye0", "ld3"),
+    "jg" to listOf(),
+)
+
+private fun findOnClassChain(
     cl: ClassLoader,
     className: String,
     predicate: (java.lang.reflect.Method) -> Boolean,
@@ -58,4 +81,26 @@ internal fun findWalletMethod(
         HLog.w("class lookup failed: $className (${t.javaClass.simpleName}: ${t.message})")
         null
     }
+}
+
+/**
+ * Finds a method by predicate inside a wallet class, walking superclasses too
+ * (some app adapters inherit bind methods instead of declaring them). Legacy obfuscated class
+ * names are tried first, then the 11.0.4.300 alias chain.
+ */
+internal fun findWalletMethod(
+    cl: ClassLoader,
+    className: String,
+    predicate: (java.lang.reflect.Method) -> Boolean,
+): java.lang.reflect.Method? {
+    findOnClassChain(cl, className, predicate)?.let { return it }
+    val aliases = WALLET_CLASS_ALIASES[className] ?: emptyList()
+    for (alias in aliases) {
+        val found = findOnClassChain(cl, alias, predicate)
+        if (found != null) {
+            HLog.i("hook alias mapped: $className -> $alias (${found.name})")
+            return found
+        }
+    }
+    return null
 }

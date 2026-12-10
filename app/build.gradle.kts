@@ -1,19 +1,23 @@
-// 卡面工坊 (Card Personality) app module.
-// - LSPosed module: legacy Xposed API (assets/xposed_init + xposedmodule meta-data),
-//   API compat layer (de.robv shim) is packaged; modern libxposed API 102 is compileOnly.
-// - UI: Miuix 0.9.0 / Compose AndroidX 1.10.5.
+// 药做卡面 (Card Personality) app module.
+// - LSPosed module: libxposed API 102 is compileOnly.
+// - UI: Miuix 0.9.5-rc05 / Compose.
 // Build ONLY through scripts/build.ps1 (exclusive lock).
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 android {
     namespace = "com.cardpersonality.honor"
-    compileSdk = 37
+    buildToolsVersion = "37.0.0"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.cardpersonality.honor"
@@ -23,7 +27,7 @@ android {
         //  - versionCode is permanently pinned to 1 (never auto-incremented; no script bumps it).
         //  - versionName is semantic and user-visible (shown in-app) — bump per release.
         versionCode = 1
-        versionName = "0.2.24"
+        versionName = "0.2.27"
     }
 
     buildFeatures {
@@ -32,8 +36,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     // ---------------------------------------------------------------- signing
@@ -95,8 +99,7 @@ android {
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
-        freeCompilerArgs.add("-Xjvm-default=all")
+        jvmTarget.set(JvmTarget.JVM_21)
     }
 }
 
@@ -111,11 +114,16 @@ dependencies {
     implementation("androidx.compose.ui:ui:1.10.5")
     implementation("androidx.compose.foundation:foundation:1.10.5")
     implementation("androidx.compose.runtime:runtime:1.10.5")
-    implementation("androidx.compose.material3:material3:1.3.0")
     implementation("androidx.compose.ui:ui-tooling-preview:1.10.5")
     debugImplementation("androidx.compose.ui:ui-tooling:1.10.5")
 
-    implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.0")
-    implementation("top.yukonga.miuix.kmp:miuix-icons:0.9.0")
-    implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.0")
+    implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-squircle:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-blur:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-nav:0.9.5-rc05")
+    implementation("androidx.compose.material3:material3:1.5.0")
+    implementation("com.materialkolor:material-color-utilities:6.1.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 }
