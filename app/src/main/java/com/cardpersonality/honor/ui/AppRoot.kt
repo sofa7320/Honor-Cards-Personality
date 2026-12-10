@@ -1,6 +1,7 @@
 package com.cardpersonality.honor.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.cardpersonality.honor.FaceTypefaces
 import com.cardpersonality.honor.data.CardKey
-import com.cardpersonality.honor.ui.components.PredictiveBackEdgeHost
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +29,7 @@ import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
+import top.yukonga.miuix.kmp.nav.transition.NavSettlePhase
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeEdge
 import top.yukonga.miuix.kmp.nav.transition.NavTransitions
@@ -98,8 +99,6 @@ fun CardPersonalityApp() {
     val aboutListState = rememberLazyListState()
     var selectedTab by remember { mutableIntStateOf(0) }
     val backStack = rememberNavBackStack<AppRoute>(AppRoute.Home)
-    var editorDirty by remember { mutableStateOf(false) }
-    var editorExitPromptTick by remember { mutableIntStateOf(0) }
 
     // Pre-warm system font resolution off the main thread so opening the Editor after cold start
     // does not stutter while scanning/resolving CJK & Latin font families.
@@ -132,11 +131,13 @@ fun CardPersonalityApp() {
             if (!predictiveEnabled) {
                 NavTransitions.MiuixDefault
             } else {
+                val standardDecelerate = CubicBezierEasing(0f, 0f, 0f, 1f)
+                val commitExitEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
                 val predictivePop = navGraphicsTransition(
                     dismissDirection = NavSwipeDirection.LeftToRight,
                     scrim = { scope ->
                         if (scope.relativeDepth > 0f) {
-                            0.24f * scope.relativeDepth.coerceIn(0f, 1f)
+                            0.18f * scope.relativeDepth.coerceIn(0f, 1f)
                         } else {
                             0f
                         }
@@ -154,30 +155,54 @@ fun CardPersonalityApp() {
                             ((if (isRtl) 1f else -1f) * 0.25f * d.coerceIn(0f, 1f) * w).roundToInt().toFloat()
                         }
                     } else if (d <= 0f) {
-                        val p = (-d).coerceIn(0f, 1f)
-                        val s = 1f - 0.14f * p
+                        // Official Android Predictive Back Motion Spec:
+                        // Decelerate easing, 90% min scale, 8dp opposite-edge margin X-shift,
+                        // Y-shift clamped inside 8dp margin, rounded corners + elevation, strictly
+                        // opaque (alpha = 1f) sliding out on commit without ghosting bleed-through.
+                        val rawP = (-d).coerceIn(0f, 1f)
+                        val eased = standardDecelerate.transform(rawP)
+                        val s = 1f - 0.10f * eased
                         scaleX = s
                         scaleY = s
+
                         val w = scope.layoutSize.width.toFloat()
+                        val h = scope.layoutSize.height.toFloat()
+                        val margin8Px = with(scope.density) { 8.dp.toPx() }
+                        val maxXShift = (w * 0.05f - margin8Px).coerceAtLeast(0f)
+                        val maxYShift = (h * 0.05f - margin8Px).coerceAtLeast(0f)
                         val edgeSign = if (gesture.swipeEdge == NavSwipeEdge.Right) -1f else 1f
-                        translationX = edgeSign * w * 0.08f * p
-                        val dy = (gesture.touchY - gesture.initialTouchY).coerceIn(-240f, 240f)
-                        translationY = dy * 0.18f * p
+
+                        val dyNorm = if (h > 0f) {
+                            ((gesture.touchY - gesture.initialTouchY) / (h * 0.40f)).coerceIn(-1f, 1f)
+                        } else {
+                            0f
+                        }
+                        translationY = dyNorm * maxYShift * eased
+
+                        val settle = scope.settle
+                        val commitExtraX = if (settle?.phase == NavSettlePhase.Commit) {
+                            val t = commitExitEasing.transform((settle.elapsedMillis / 220f).coerceIn(0f, 1f))
+                            w * 1.05f * t
+                        } else {
+                            0f
+                        }
+                        translationX = edgeSign * (maxXShift * eased + commitExtraX)
+
                         val radiusPx = with(scope.density) {
-                            (28.dp * (p / 0.25f).coerceIn(0f, 1f)).toPx()
+                            (28.dp * (rawP / 0.22f).coerceIn(0f, 1f)).toPx()
                         }
                         if (radiusPx > 0.5f) {
                             shape = RoundedCornerShape(radiusPx)
                             clip = true
+                            shadowElevation = with(scope.density) { (12.dp * eased).toPx() }
                         }
-                        if (p > 0.72f) {
-                            alpha = (1f - (p - 0.72f) / 0.28f).coerceIn(0f, 1f)
-                        }
+                        alpha = 1f
                     } else {
                         val cover = d.coerceIn(0f, 1f)
-                        val underScale = 0.94f + 0.06f * (1f - cover)
+                        val underScale = 0.96f + 0.04f * (1f - cover)
                         scaleX = underScale
                         scaleY = underScale
+                        alpha = 1f
                     }
                 }
                 navDirectionalTransition(
@@ -188,14 +213,7 @@ fun CardPersonalityApp() {
             }
         }
 
-        val currentTop = backStack.lastOrNull()
-        val isOnEditor = currentTop is AppRoute.Editor
-
-        PredictiveBackEdgeHost(
-            enabled = predictiveEnabled && backStack.size > 1,
-            zoneTopFraction = if (isOnEditor) 0.50f else 0.35f,
-            isDirtyIntercept = isOnEditor && editorDirty,
-            onDirtyIntercept = { editorExitPromptTick++ },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(MiuixTheme.colorScheme.surface),
@@ -257,8 +275,6 @@ fun CardPersonalityApp() {
                     )
                 }
 
-                // Editor owns canvas drag/pinch gestures; edge predictive back works in the lower
-                // console band when clean, and prompts on unsaved changes when dirty.
                 entry<AppRoute.Editor>(
                     swipeDismiss = NavSwipeDirection.None,
                 ) { route ->
@@ -266,8 +282,6 @@ fun CardPersonalityApp() {
                     EditorScreen(
                         ctx = ctx,
                         target = target,
-                        exitPromptTick = editorExitPromptTick,
-                        onDirtyChange = { editorDirty = it },
                         onDone = {
                             if (backStack.lastOrNull() == route) {
                                 popTop()

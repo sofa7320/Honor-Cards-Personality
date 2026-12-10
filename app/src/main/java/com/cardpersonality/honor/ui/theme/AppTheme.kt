@@ -30,6 +30,12 @@ enum class AppThemeMode(val label: String, val miuixMode: ColorSchemeMode) {
     DARK("深色", ColorSchemeMode.Dark),
 }
 
+enum class AppBottomBarStyle(val label: String) {
+    NORMAL("普通底栏"),
+    FLOATING("悬浮底栏"),
+    LIQUID_GLASS("液态玻璃底栏"),
+}
+
 @Stable
 class AppAppearanceState(private val ctx: Context) {
     var themeMode by mutableStateOf(AppThemeMode.entries[EditorPrefs.getThemeModeIndex(ctx)])
@@ -38,11 +44,14 @@ class AppAppearanceState(private val ctx: Context) {
     var miuixBlurEnabled by mutableStateOf(EditorPrefs.isMiuixBlurEnabled(ctx))
         private set
 
-    var miuixFloatingBottomBar by mutableStateOf(EditorPrefs.isMiuixFloatingBottomBar(ctx))
+    var bottomBarStyle by mutableStateOf(AppBottomBarStyle.entries[EditorPrefs.getBottomBarStyleIndex(ctx)])
         private set
 
-    var liquidGlassBottomBar by mutableStateOf(EditorPrefs.isLiquidGlassBottomBar(ctx))
-        private set
+    val miuixFloatingBottomBar: Boolean
+        get() = bottomBarStyle == AppBottomBarStyle.FLOATING
+
+    val liquidGlassBottomBar: Boolean
+        get() = bottomBarStyle == AppBottomBarStyle.LIQUID_GLASS
 
     var predictiveBackEnabled by mutableStateOf(EditorPrefs.isPredictiveBackEnabled(ctx))
         private set
@@ -67,17 +76,10 @@ class AppAppearanceState(private val ctx: Context) {
         }
     }
 
-    fun updateMiuixFloatingBottomBar(value: Boolean) {
-        if (miuixFloatingBottomBar != value) {
-            miuixFloatingBottomBar = value
-            EditorPrefs.setMiuixFloatingBottomBar(ctx, value)
-        }
-    }
-
-    fun updateLiquidGlassBottomBar(value: Boolean) {
-        if (liquidGlassBottomBar != value) {
-            liquidGlassBottomBar = value
-            EditorPrefs.setLiquidGlassBottomBar(ctx, value)
+    fun updateBottomBarStyle(value: AppBottomBarStyle) {
+        if (bottomBarStyle != value) {
+            bottomBarStyle = value
+            EditorPrefs.setBottomBarStyleIndex(ctx, value.ordinal)
         }
     }
 

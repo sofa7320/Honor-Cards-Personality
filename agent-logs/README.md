@@ -29,7 +29,7 @@
   - Kotlin `2.5.0`（Compose Compiler + Serialization）
   - Android `compileSdk 37.2` + `buildToolsVersion 37.0.0`（`minSdk 28`，`targetSdk 36`）
   - 纯 Miuix `0.9.5-rc05`（`miuix-ui`、`miuix-preference`、`miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav`；已按用户要求移除 Material 3）+ AndroidLiquidGlass（`io.github.kyant0:backdrop:2.0.2`、`io.github.kyant0:shapes:1.2.1`）
-- **版本策略**：`versionCode` 永久固定为 `1`，`versionName` 随版本递增（当前 `0.2.28`）。
+- **版本策略**：`versionCode` 永久固定为 `1`，`versionName` 随版本递增（当前 `0.2.29`）。
 
 ## 工作进度索引
 
@@ -40,3 +40,4 @@
 | 2026-12-10 | Antigravity | 纯 Miuix 大规模 UI/UX 重构、HyperOS 视频校准背景与编辑页工作台升级 | 已完成 | [2026-12-10_antigravity_v0227-pure-miuix-redesign.md](./2026-12-10_antigravity_v0227-pure-miuix-redesign.md) |
 | 2026-12-10 | Antigravity | 第三轮精细打磨：3 段视频校准 HyperOS 背景、大留白 Hero 与半透卡片、模糊联动、编辑页留白/圆角裁剪/旋转不换行、首页大标题与中文下拉刷新 (`v0.2.27`) | 已完成 | [2026-12-10_antigravity_v0227-ui-polish-r3.md](./2026-12-10_antigravity_v0227-ui-polish-r3.md) |
 | 2026-12-10 | Antigravity | 第四轮全面升级与 `v0.2.28` Pre-release：PNG/ZIP 双导出、背景高斯模糊、AndroidLiquidGlass 液态玻璃底栏、独立开源支持页、编辑器毛玻璃与动画、冷启动/序列化崩溃修复与独立预测性返回驱动 | 已完成 | [2026-12-10_antigravity_v0228-liquid-glass-blur-perf.md](./2026-12-10_antigravity_v0228-liquid-glass-blur-perf.md) |
+| 2026-12-10 | Antigravity | 第五轮优化与 `v0.2.29` Pre-release：液态玻璃底栏可拖动 Glass Slider、编辑页四栏同步液态玻璃、外观设置整合「底栏设置」、遵循 Google 规范重构原生系统级预测性返回手势 | 已完成 | [2026-12-10_antigravity_v0229-glass-slider-predictive-back.md](./2026-12-10_antigravity_v0229-glass-slider-predictive-back.md) |

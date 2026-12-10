@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.components.PanelDialog
+import com.cardpersonality.honor.ui.theme.AppBottomBarStyle
 import com.cardpersonality.honor.ui.theme.AppThemeMode
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import top.yukonga.miuix.kmp.basic.Button
@@ -164,28 +165,18 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                             onCheckedChange = { appearance.updateMiuixBlurEnabled(it) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = "悬浮底栏",
-                            summary = if (appearance.liquidGlassBottomBar && shaderSupported) {
-                                "已由液态玻璃底栏接管"
+                        WindowDropdownPreference(
+                            title = "底栏设置",
+                            summary = if (appearance.bottomBarStyle == AppBottomBarStyle.LIQUID_GLASS && !shaderSupported) {
+                                "当前系统版本不支持液态玻璃折射（需 Android 13+），已回退为普通底栏"
                             } else {
-                                "使用类 Apple 风格的悬浮底栏"
+                                "选择普通底栏、悬浮底栏或液态玻璃底栏"
                             },
-                            checked = appearance.miuixFloatingBottomBar,
-                            enabled = !(appearance.liquidGlassBottomBar && shaderSupported),
-                            onCheckedChange = { appearance.updateMiuixFloatingBottomBar(it) },
-                        )
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        SwitchPreference(
-                            title = "液态玻璃底栏",
-                            summary = if (shaderSupported) {
-                                "使用 AndroidLiquidGlass 实时折射液态玻璃底栏"
-                            } else {
-                                "当前系统版本不支持液态玻璃折射（需 Android 13+）"
+                            items = AppBottomBarStyle.entries.map { it.label },
+                            selectedIndex = appearance.bottomBarStyle.ordinal,
+                            onSelectedIndexChange = { idx ->
+                                appearance.updateBottomBarStyle(AppBottomBarStyle.entries[idx])
                             },
-                            checked = appearance.liquidGlassBottomBar,
-                            enabled = shaderSupported,
-                            onCheckedChange = { appearance.updateLiquidGlassBottomBar(it) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(

@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -96,13 +97,17 @@ import com.cardpersonality.honor.data.StickerKind
 import com.cardpersonality.honor.data.StickerSpec
 import com.cardpersonality.honor.ui.components.CardFacePreview
 import com.cardpersonality.honor.ui.components.EditorIcons
+import com.cardpersonality.honor.ui.components.LiquidGlassEditorTabs
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.components.PanelBottomSheet
 import com.cardpersonality.honor.ui.components.PanelDialog
+import com.cardpersonality.honor.ui.components.captureLiquidGlassBackdrop
+import com.cardpersonality.honor.ui.components.rememberLiquidGlassBackdrop
 import com.cardpersonality.honor.ui.components.sameVisual
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.util.EditorPrefs
 import com.cardpersonality.honor.ui.util.Haptics
+import com.kyant.backdrop.backdrops.LayerBackdrop as LiquidLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -264,8 +269,6 @@ private sealed interface EditorConsolePage {
 fun EditorScreen(
     ctx: Context,
     target: EditorTarget,
-    exitPromptTick: Int = 0,
-    onDirtyChange: (Boolean) -> Unit = {},
     onDone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -397,11 +400,6 @@ fun EditorScreen(
 
     val scaleDirty = exportScale != initialExportScale
     val dirty = scaleDirty || !cfg.sameVisual(baseline)
-    LaunchedEffect(dirty) { onDirtyChange(dirty) }
-    DisposableEffect(Unit) { onDispose { onDirtyChange(false) } }
-    LaunchedEffect(exitPromptTick) {
-        if (exitPromptTick > 0 && dirty) showExitDialog = true
-    }
 
     fun save(thenExit: Boolean = true) {
         if (saving) return
@@ -759,8 +757,12 @@ fun EditorScreen(
     }
 
     val surfaceColor = MiuixTheme.colorScheme.surface
-    val editorBlurEnabled = appearance.miuixBlurEnabled && remember { isRuntimeShaderSupported() }
+    val shaderSupported = remember { isRuntimeShaderSupported() }
+    val editorBlurEnabled = appearance.miuixBlurEnabled && shaderSupported
+    val liquidGlassTabsEnabled = appearance.liquidGlassBottomBar && shaderSupported
+    val isDark = surfaceColor.luminance() <= 0.5f
     val consoleBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+    val editorGlassBackdrop = rememberLiquidGlassBackdrop(surfaceColor)
     val consoleHeaderBlurColors = BlurDefaults.blurColors(
         blendColors = listOf(
             BlendColorEntry(
@@ -939,7 +941,8 @@ fun EditorScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (editorBlurEnabled) Modifier.layerBackdrop(consoleBackdrop) else Modifier),
+                        .then(if (editorBlurEnabled) Modifier.layerBackdrop(consoleBackdrop) else Modifier)
+                        .then(if (liquidGlassTabsEnabled) Modifier.captureLiquidGlassBackdrop(editorGlassBackdrop) else Modifier),
                 ) {
                     Column(
                         modifier = Modifier
@@ -1023,7 +1026,9 @@ fun EditorScreen(
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .then(
-                            if (editorBlurEnabled) {
+                            if (liquidGlassTabsEnabled) {
+                                Modifier
+                            } else if (editorBlurEnabled) {
                                 Modifier.textureBlur(
                                     backdrop = consoleBackdrop,
                                     shape = RectangleShape,
@@ -1036,23 +1041,44 @@ fun EditorScreen(
                         )
                         .onSizeChanged { consoleHeaderHeightPx = it.height },
                 ) {
-                    CanvasQuickBar(
-                        selectedState = selectedSticker,
-                        stickers = cfg.stickers,
-                        faceSpec = faceSpec,
-                        exportScale = exportScale,
-                        snapEnabled = snapEnabled,
-                        onToggleSnap = { setSnapEnabled(!snapEnabled) },
-                        onJumpToOutput = {
-                            selectedSticker.value = null
-                            tab = 3
-                        },
-                        onRenameSelected = { id ->
-                            retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
-                            renameStickerId = id
-                        },
-                        onClearSelection = { selectedSticker.value = null },
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (liquidGlassTabsEnabled) {
+                                    if (editorBlurEnabled) {
+                                        Modifier.textureBlur(
+                                            backdrop = consoleBackdrop,
+                                            shape = RectangleShape,
+                                            blurRadius = 24f,
+                                            colors = consoleHeaderBlurColors,
+                                        )
+                                    } else {
+                                        Modifier.background(surfaceColor.copy(alpha = 0.92f))
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        CanvasQuickBar(
+                            selectedState = selectedSticker,
+                            stickers = cfg.stickers,
+                            faceSpec = faceSpec,
+                            exportScale = exportScale,
+                            snapEnabled = snapEnabled,
+                            onToggleSnap = { setSnapEnabled(!snapEnabled) },
+                            onJumpToOutput = {
+                                selectedSticker.value = null
+                                tab = 3
+                            },
+                            onRenameSelected = { id ->
+                                retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                                renameStickerId = id
+                            },
+                            onClearSelection = { selectedSticker.value = null },
+                        )
+                    }
 
                     EditorModeTabStrip(
                         selectedState = selectedSticker,
@@ -1060,6 +1086,23 @@ fun EditorScreen(
                         tab = tab,
                         textSubTab = textSubTab,
                         imageSubTab = imageSubTab,
+                        liquidGlassTabsEnabled = liquidGlassTabsEnabled,
+                        glassBackdrop = editorGlassBackdrop,
+                        studioBarBackdropModifier = if (liquidGlassTabsEnabled) {
+                            if (editorBlurEnabled) {
+                                Modifier.textureBlur(
+                                    backdrop = consoleBackdrop,
+                                    shape = RectangleShape,
+                                    blurRadius = 24f,
+                                    colors = consoleHeaderBlurColors,
+                                )
+                            } else {
+                                Modifier.background(surfaceColor.copy(alpha = 0.92f))
+                            }
+                        } else {
+                            Modifier
+                        },
+                        isDark = isDark,
                         onTabSelected = { tab = it },
                         onTextSubTabSelected = { textSubTab = it },
                         onImageSubTabSelected = { imageSubTab = it },
@@ -1383,6 +1426,10 @@ private fun EditorModeTabStrip(
     tab: Int,
     textSubTab: Int,
     imageSubTab: Int,
+    liquidGlassTabsEnabled: Boolean,
+    glassBackdrop: LiquidLayerBackdrop,
+    studioBarBackdropModifier: Modifier,
+    isDark: Boolean,
     onTabSelected: (Int) -> Unit,
     onTextSubTabSelected: (Int) -> Unit,
     onImageSubTabSelected: (Int) -> Unit,
@@ -1400,19 +1447,36 @@ private fun EditorModeTabStrip(
         label = "editorModeTabStrip",
     ) { mode ->
         if (mode == "workspace" || active == null) {
-            TabRowWithContour(
-                tabs = listOf("底图", "贴纸", "组件", "输出"),
-                selectedTabIndex = tab,
-                onTabSelected = onTabSelected,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            )
+            if (liquidGlassTabsEnabled) {
+                LiquidGlassEditorTabs(
+                    backdrop = glassBackdrop,
+                    tabs = listOf("底图", "贴纸", "组件", "输出"),
+                    selectedTab = tab,
+                    onSelectTab = onTabSelected,
+                    isDark = isDark,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            } else {
+                TabRowWithContour(
+                    tabs = listOf("底图", "贴纸", "组件", "输出"),
+                    selectedTabIndex = tab,
+                    onTabSelected = onTabSelected,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
         } else {
             val index = cfg.stickers.indexOfFirst { it.id == active.id }
             val isFirst = index <= 0
             val isLast = index < 0 || index >= cfg.stickers.lastIndex
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(studioBarBackdropModifier),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
