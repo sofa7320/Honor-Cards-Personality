@@ -41,6 +41,9 @@ class AppAppearanceState(private val ctx: Context) {
     var miuixFloatingBottomBar by mutableStateOf(EditorPrefs.isMiuixFloatingBottomBar(ctx))
         private set
 
+    var liquidGlassBottomBar by mutableStateOf(EditorPrefs.isLiquidGlassBottomBar(ctx))
+        private set
+
     var predictiveBackEnabled by mutableStateOf(EditorPrefs.isPredictiveBackEnabled(ctx))
         private set
 
@@ -68,6 +71,13 @@ class AppAppearanceState(private val ctx: Context) {
         if (miuixFloatingBottomBar != value) {
             miuixFloatingBottomBar = value
             EditorPrefs.setMiuixFloatingBottomBar(ctx, value)
+        }
+    }
+
+    fun updateLiquidGlassBottomBar(value: Boolean) {
+        if (liquidGlassBottomBar != value) {
+            liquidGlassBottomBar = value
+            EditorPrefs.setLiquidGlassBottomBar(ctx, value)
         }
     }
 

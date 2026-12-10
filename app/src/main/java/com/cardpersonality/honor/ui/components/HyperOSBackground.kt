@@ -47,48 +47,53 @@ float4 main(float2 fragCoord) {
     float aspect = res.x / res.y;
     float2 p = float2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
-    // Slow, calm ~26s full cycle matching the reference HyperOS recordings
-    float t = uTime * 0.24;
+    // Fluid, sweeping ~8s primary flow with asymmetric silk-wave interference
+    float t = uTime * 0.78;
 
-    // Smooth low-frequency fluid domain warp
-    float2 warp = float2(
-        sin(uv.y * 2.6 + t * 0.75) * 0.14 + cos(uv.x * 2.1 - t * 0.55) * 0.08,
-        cos(uv.x * 2.4 - t * 0.65) * 0.13 - sin(uv.y * 2.0 + t * 0.50) * 0.07
+    // Two-stage fluid domain warp so color currents visibly glide and curl
+    float2 q = float2(
+        sin(uv.y * 2.9 + t * 0.92) * 0.16 + cos(uv.x * 2.3 - t * 0.74) * 0.11,
+        cos(uv.x * 2.7 - t * 0.86) * 0.15 - sin(uv.y * 2.2 + t * 0.68) * 0.10
     );
-    float2 pw = p + warp;
+    float2 r = float2(
+        sin((uv.y + q.y) * 3.4 - t * 0.58) * 0.09,
+        cos((uv.x + q.x) * 3.1 + t * 0.64) * 0.09
+    );
+    float2 pw = p + q + r;
 
-    // Pink & sky-blue sweep in opposite phase (~PI apart) so upper hero smoothly alternates pink <-> blue
+    // Pink, sky-blue, iris-violet, warm blush & luminous white drift smoothly across screen
     float2 cPink = float2(
-        0.34 * aspect * sin(t * 0.60 + 0.35) - 0.06,
-        -0.36 * cos(t * 0.55) - 0.06
+        0.44 * aspect * sin(t * 0.68 + 0.30) - 0.05,
+        -0.42 * cos(t * 0.62) - 0.04
     );
     float2 cBlue = float2(
-        0.36 * aspect * sin(t * 0.60 + 3.40) + 0.05,
-        -0.38 * cos(t * 0.55 + 3.05) - 0.08
+        0.46 * aspect * sin(t * 0.68 + 3.35) + 0.06,
+        -0.44 * cos(t * 0.62 + 3.00) - 0.06
     );
     float2 cViolet = float2(
-        0.32 * aspect * sin(t * 0.48 + 1.85),
-        0.28 * cos(t * 0.42 + 1.40)
+        0.40 * aspect * sin(t * 0.54 + 1.85),
+        0.36 * cos(t * 0.48 + 1.35)
     );
     float2 cWhite = float2(
-        0.34 * aspect * cos(t * 0.52 + 0.80) + 0.12,
-        -0.30 * sin(t * 0.46 + 0.50) - 0.14
+        0.40 * aspect * cos(t * 0.60 + 0.85) + 0.10,
+        -0.36 * sin(t * 0.52 + 0.45) - 0.10
     );
 
-    float pinkBreath = 0.78 + 0.22 * cos(t * 0.55);
-    float blueBreath = 0.78 - 0.22 * cos(t * 0.55);
+    float pinkBreath = 0.76 + 0.24 * cos(t * 0.62);
+    float blueBreath = 0.76 - 0.24 * cos(t * 0.62);
+    float silkWave = 0.86 + 0.14 * sin((pw.x * 2.1 - pw.y * 1.7) + t * 0.95);
 
-    float wViolet = uVioletCloud.a * ribbonGlow(pw - cViolet, 0.35 + t * 0.08, 1.55, 2.05);
-    float wPink   = uPinkCloud.a   * pinkBreath * ribbonGlow(pw - cPink,   0.48 + t * 0.10, 1.35, 1.85);
-    float wBlue   = uBlueCloud.a   * blueBreath * ribbonGlow(pw - cBlue,  -0.52 - t * 0.09, 1.40, 1.90);
-    float wWhite  = uHighlight.a   * ribbonGlow(pw - cWhite, -0.35 + t * 0.07, 1.50, 1.95);
+    float wViolet = uVioletCloud.a * ribbonGlow(pw - cViolet, 0.35 + t * 0.18, 1.35, 1.85);
+    float wPink   = uPinkCloud.a   * pinkBreath * silkWave * ribbonGlow(pw - cPink,   0.48 + t * 0.22, 1.22, 1.72);
+    float wBlue   = uBlueCloud.a   * blueBreath * silkWave * ribbonGlow(pw - cBlue,  -0.52 - t * 0.20, 1.28, 1.78);
+    float wWhite  = uHighlight.a   * ribbonGlow(pw - cWhite, -0.35 + t * 0.16, 1.38, 1.82);
 
-    // Layer softly over bright pearl base while keeping luminous ice-white breathing zones
+    // Layer vividly enough for translucent About cards & bottom bar blur to catch motion
     float3 col = uBaseColor.rgb;
-    col = mix(col, uVioletCloud.rgb, clamp(wViolet, 0.0, 0.68));
-    col = mix(col, uBlueCloud.rgb,   clamp(wBlue,   0.0, 0.78));
-    col = mix(col, uPinkCloud.rgb,   clamp(wPink,   0.0, 0.80));
-    col = mix(col, uHighlight.rgb,   clamp(wWhite,  0.0, 0.62));
+    col = mix(col, uVioletCloud.rgb, clamp(wViolet, 0.0, 0.74));
+    col = mix(col, uBlueCloud.rgb,   clamp(wBlue,   0.0, 0.84));
+    col = mix(col, uPinkCloud.rgb,   clamp(wPink,   0.0, 0.86));
+    col = mix(col, uHighlight.rgb,   clamp(wWhite,  0.0, 0.60));
 
     // Tiny triangular dither to eliminate 8-bit gradient banding
     float dither = (fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453) - 0.5) * (1.4 / 255.0);
@@ -105,21 +110,21 @@ private data class HyperOSPalette(
     val highlightStrength: Float,
 )
 
-// Calibrated from the 3 HyperOS About reference clips (videos/HnVideoEditor_2026_12_10_1557*.mp4)
+// Calibrated from the 3 HyperOS About reference clips with enhanced fluid contrast
 private val LIGHT_HYPER_OS_PALETTE = HyperOSPalette(
-    base = Color(0xFFFAF9FF),
-    pink = Color(0xFFF3BEE6),
-    blue = Color(0xFFA2C4FF),
-    violet = Color(0xFFDDC2FA),
+    base = Color(0xFFF9F8FF),
+    pink = Color(0xFFF5A9E1),
+    blue = Color(0xFF8ABFFF),
+    violet = Color(0xFFD0AEFF),
     highlight = Color(0xFFFFFFFF),
-    highlightStrength = 0.60f,
+    highlightStrength = 0.62f,
 )
 
 private val DARK_HYPER_OS_PALETTE = HyperOSPalette(
-    base = Color(0xFF080B14),
-    pink = Color(0xFF5E2457),
-    blue = Color(0xFF193B80),
-    violet = Color(0xFF3D2574),
+    base = Color(0xFF070A13),
+    pink = Color(0xFF6B2662),
+    blue = Color(0xFF1A4394),
+    violet = Color(0xFF472986),
     highlight = Color.Transparent,
     highlightStrength = 0f,
 )
@@ -154,7 +159,7 @@ fun rememberHyperOSClock(enabled: Boolean = true): State<Float> {
  * shifting between indigo-blue and plum-rose across the slow breathing cycle.
  */
 fun hyperOSHeroTitleColor(timeSec: Float, isDark: Boolean): Color {
-    val pinkWeight = (cos(timeSec * 0.24f * 0.55f) * 0.5f + 0.5f).coerceIn(0f, 1f)
+    val pinkWeight = (cos(timeSec * 0.78f * 0.62f) * 0.5f + 0.5f).coerceIn(0f, 1f)
     return if (isDark) {
         val sky = Color(0xFFC2D7FF)
         val rose = Color(0xFFF3C4E8)
@@ -241,15 +246,15 @@ private fun FallbackFluidAuroraBox(
     Box(
         modifier = modifier.drawBehind {
             drawRect(color = palette.base)
-            val t = readTime() * 0.24f
+            val t = readTime() * 0.78f
             val w = size.width
             val h = size.height
-            val r = maxOf(w, h) * 0.68f
+            val r = maxOf(w, h) * 0.74f
 
             val clouds = listOf(
-                palette.violet to Offset(w * (0.5f + 0.32f * sin(t * 0.48f + 1.85f)), h * (0.5f + 0.28f * cos(t * 0.42f + 1.40f))),
-                palette.blue to Offset(w * (0.55f + 0.36f * sin(t * 0.60f + 3.40f)), h * (0.42f - 0.38f * cos(t * 0.55f + 3.05f))),
-                palette.pink to Offset(w * (0.44f + 0.34f * sin(t * 0.60f + 0.35f)), h * (0.44f - 0.36f * cos(t * 0.55f))),
+                palette.violet to Offset(w * (0.5f + 0.40f * sin(t * 0.54f + 1.85f)), h * (0.5f + 0.36f * cos(t * 0.48f + 1.35f))),
+                palette.blue to Offset(w * (0.56f + 0.46f * sin(t * 0.68f + 3.35f)), h * (0.42f - 0.44f * cos(t * 0.62f + 3.00f))),
+                palette.pink to Offset(w * (0.45f + 0.44f * sin(t * 0.68f + 0.30f)), h * (0.44f - 0.42f * cos(t * 0.62f))),
             )
             clouds.forEach { (col, center) ->
                 drawCircle(

@@ -6,12 +6,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -58,6 +67,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,9 +100,11 @@ import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.components.PanelBottomSheet
 import com.cardpersonality.honor.ui.components.PanelDialog
 import com.cardpersonality.honor.ui.components.sameVisual
+import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.util.EditorPrefs
 import com.cardpersonality.honor.ui.util.Haptics
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
@@ -111,6 +124,12 @@ import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurBlendMode
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -128,6 +147,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.icon.symbol.Show
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.squircle.squircleBackground
@@ -231,14 +252,25 @@ private fun parseHexColor(text: String): Int? {
     }
 }
 
+/** Stable console page identity used for Editor [AnimatedContent] transitions. */
+private sealed interface EditorConsolePage {
+    data class Workspace(val tab: Int) : EditorConsolePage
+    data class TextStudio(val stickerId: String, val subTab: Int) : EditorConsolePage
+    data class ImageStudio(val stickerId: String, val subTab: Int) : EditorConsolePage
+}
+
 /** Card-face editor with wallet-accurate preview, image crop, user elements and app elements. */
 @Composable
 fun EditorScreen(
     ctx: Context,
     target: EditorTarget,
+    exitPromptTick: Int = 0,
+    onDirtyChange: (Boolean) -> Unit = {},
     onDone: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val appearance = LocalAppAppearanceState.current
+    val navTransition = LocalNavTransitionScope.current
     val initial = remember(target.key) {
         FaceRepository.loadCard(ctx, target.key, target.walletPackage) ?: CardFaceConfig()
     }
@@ -264,7 +296,13 @@ fun EditorScreen(
     var showExitDialog by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf(false) }
     var imageImporting by remember { mutableStateOf(false) }
-    var originalFacePath by remember(target.key) { mutableStateOf<String?>(null) }
+    // Synchronously seed from on-disk snapshot/cache so the "当前卡面" button is ready on frame 0
+    // with zero 1-second flicker after cold start.
+    var originalFacePath by remember(target.key) {
+        mutableStateOf(
+            FaceRepository.originalSnapshotFile(ctx, target.key.type, target.key.id)?.absolutePath,
+        )
+    }
     var faceUrlFallbackFailed by remember(target.key) { mutableStateOf(false) }
     var placeholderFacePath by remember(target.key) { mutableStateOf<String?>(null) }
     var acquisitionTimedOut by remember { mutableStateOf(false) }
@@ -281,6 +319,7 @@ fun EditorScreen(
     var showFontPicker by remember { mutableStateOf(false) }
     var fontImporting by remember { mutableStateOf(false) }
     var exportZipRunning by remember { mutableStateOf(false) }
+    var exportPngRunning by remember { mutableStateOf(false) }
     var importZipRunning by remember { mutableStateOf(false) }
     var showLayersSheet by remember { mutableStateOf(false) }
     var renameStickerId by remember { mutableStateOf<String?>(null) }
@@ -358,6 +397,11 @@ fun EditorScreen(
 
     val scaleDirty = exportScale != initialExportScale
     val dirty = scaleDirty || !cfg.sameVisual(baseline)
+    LaunchedEffect(dirty) { onDirtyChange(dirty) }
+    DisposableEffect(Unit) { onDispose { onDirtyChange(false) } }
+    LaunchedEffect(exitPromptTick) {
+        if (exitPromptTick > 0 && dirty) showExitDialog = true
+    }
 
     fun save(thenExit: Boolean = true) {
         if (saving) return
@@ -426,6 +470,10 @@ fun EditorScreen(
     }
 
     LaunchedEffect(target.key, target.walletPackage, target.faceUrl) {
+        // Let any opening nav transition settle so background IO/IPC never hitches frame 1.
+        if (navTransition.isRunning) {
+            delay(220L)
+        }
         runCatching {
             withContext(Dispatchers.IO) {
                 FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
@@ -436,7 +484,7 @@ fun EditorScreen(
             originalFacePath = loaded.first
             faceUrlFallbackFailed = false
             placeholderFacePath = null
-        } else {
+        } else if (originalFacePath == null) {
             faceUrlFallbackFailed = loaded.second
             placeholderFacePath = withContext(Dispatchers.IO) {
                 com.cardpersonality.honor.ui.util.PlaceholderFace.ensure(
@@ -608,7 +656,31 @@ fun EditorScreen(
             }
             exportZipRunning = false
             if (result.ok) {
-                Toast.makeText(ctx, "已导出：" + result.path, Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "已导出可编辑卡面：" + result.path, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(ctx, "导出失败：" + (result.error ?: "未知错误"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun exportCurrentCardPng() {
+        if (exportPngRunning) return
+        exportPngRunning = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.cardpersonality.honor.FaceRenderer.setExportScale(exportScale)
+                    FaceRepository.exportCardPng(ctx, target.key, cfg, target.title, target.walletPackage)
+                }.getOrElse { t ->
+                    FaceRepository.ImportResult(
+                        null,
+                        t.javaClass.simpleName + (t.message?.let { "：" + it.take(120) } ?: ""),
+                    )
+                }
+            }
+            exportPngRunning = false
+            if (result.ok) {
+                Toast.makeText(ctx, "已导出纯图片卡面：" + result.path, Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(ctx, "导出失败：" + (result.error ?: "未知错误"), Toast.LENGTH_LONG).show()
             }
@@ -682,11 +754,23 @@ fun EditorScreen(
         }
     }
 
-    BackHandler {
+    BackHandler(enabled = dirty || !appearance.predictiveBackEnabled) {
         if (dirty) showExitDialog = true else onDone()
     }
 
     val surfaceColor = MiuixTheme.colorScheme.surface
+    val editorBlurEnabled = appearance.miuixBlurEnabled && remember { isRuntimeShaderSupported() }
+    val consoleBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+    val consoleHeaderBlurColors = BlurDefaults.blurColors(
+        blendColors = listOf(
+            BlendColorEntry(
+                color = surfaceColor.copy(alpha = 0.72f),
+                mode = BlurBlendMode.SrcOver,
+            ),
+        ),
+    )
+    var consoleHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val consoleHeaderHeightDp = with(LocalDensity.current) { consoleHeaderHeightPx.toDp() }
     Scaffold(
         topBar = {
             SmallTopAppBar(
@@ -731,13 +815,14 @@ fun EditorScreen(
             )
         },
     ) { innerPadding ->
-        val previewImage = com.cardpersonality.honor.ui.util.rememberFaceImageBitmap(cfg.imagePath)
+        val previewImage = com.cardpersonality.honor.ui.util.rememberFaceImageBitmap(cfg.imagePath, 1280)
         val imageMissing = cfg.imagePath != null && previewImage == null
         val hasCurrentFace = originalFacePath != null
         val faceSpec = FaceGeometry.specFor(target.walletPackage)
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Pinned preview + pinned TabRowWithContour above the scrolling tab body.
+            // Pinned card preview at the top; below it, quick-bar + tabs float with blur over
+            // the scrollable workbench console.
             Column(modifier = Modifier.padding(top = innerPadding.calculateTopPadding() + 6.dp)) {
                 Box(
                     modifier = Modifier
@@ -844,112 +929,148 @@ fun EditorScreen(
                         }
                     }
                 }
-
-                CanvasQuickBar(
-                    selectedState = selectedSticker,
-                    stickers = cfg.stickers,
-                    faceSpec = faceSpec,
-                    exportScale = exportScale,
-                    snapEnabled = snapEnabled,
-                    onToggleSnap = { setSnapEnabled(!snapEnabled) },
-                    onJumpToOutput = {
-                        selectedSticker.value = null
-                        tab = 3
-                    },
-                    onRenameSelected = { id ->
-                        retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
-                        renameStickerId = id
-                    },
-                    onClearSelection = { selectedSticker.value = null },
-                )
-
-                EditorModeTabStrip(
-                    selectedState = selectedSticker,
-                    cfg = cfg,
-                    tab = tab,
-                    textSubTab = textSubTab,
-                    imageSubTab = imageSubTab,
-                    onTabSelected = { tab = it },
-                    onTextSubTabSelected = { textSubTab = it },
-                    onImageSubTabSelected = { imageSubTab = it },
-                    onCfgChange = { cfg = it },
-                    onClearSelection = { selectedSticker.value = null },
-                    onRequestRename = { id ->
-                        retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
-                        renameStickerId = id
-                    },
-                )
             }
 
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(contentScroll)
-                    .scrollEndHaptic()
-                    .padding(bottom = innerPadding.calculateBottomPadding() + 28.dp),
+                    .weight(1f),
             ) {
-                EditorConsoleBody(
-                    selectedState = selectedSticker,
-                    tab = tab,
-                    textSubTab = textSubTab,
-                    imageSubTab = imageSubTab,
-                    ctx = ctx,
-                    target = target,
-                    cfg = cfg,
-                    imageImporting = imageImporting,
-                    hasCurrentFace = originalFacePath != null,
-                    hasStoredCustomFace = hasStoredCustomFace,
-                    exportScale = exportScale,
-                    faceSpec = faceSpec,
-                    exportZipRunning = exportZipRunning,
-                    importZipRunning = importZipRunning,
-                    onPickImage = ::pickSource,
-                    onUseCurrentFace = { useCurrentFaceAsSource() },
-                    onUseSample = {
-                        if (!imageImporting) {
-                            imageImporting = true
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    FaceRepository.importSampleImageOutcome(ctx)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (editorBlurEnabled) Modifier.layerBackdrop(consoleBackdrop) else Modifier),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(contentScroll)
+                            .scrollEndHaptic()
+                            .padding(
+                                top = consoleHeaderHeightDp,
+                                bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                            ),
+                    ) {
+                        EditorConsoleBody(
+                            selectedState = selectedSticker,
+                            tab = tab,
+                            textSubTab = textSubTab,
+                            imageSubTab = imageSubTab,
+                            ctx = ctx,
+                            target = target,
+                            cfg = cfg,
+                            previewImage = previewImage,
+                            imageImporting = imageImporting,
+                            hasCurrentFace = originalFacePath != null,
+                            hasStoredCustomFace = hasStoredCustomFace,
+                            exportScale = exportScale,
+                            faceSpec = faceSpec,
+                            exportZipRunning = exportZipRunning,
+                            exportPngRunning = exportPngRunning,
+                            importZipRunning = importZipRunning,
+                            onPickImage = ::pickSource,
+                            onUseCurrentFace = { useCurrentFaceAsSource() },
+                            onUseSample = {
+                                if (!imageImporting) {
+                                    imageImporting = true
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            FaceRepository.importSampleImageOutcome(ctx)
+                                        }
+                                        imageImporting = false
+                                        if (result.ok) {
+                                            cfg = cfg.copy(
+                                                imagePath = result.path,
+                                                scale = 1f,
+                                                offsetX = 0f,
+                                                offsetY = 0f,
+                                            )
+                                        } else {
+                                            Toast.makeText(
+                                                ctx,
+                                                "示例图片载入失败：" + (result.error ?: "未知错误"),
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
                                 }
-                                imageImporting = false
-                                if (result.ok) {
-                                    cfg = cfg.copy(
-                                        imagePath = result.path,
-                                        scale = 1f,
-                                        offsetX = 0f,
-                                        offsetY = 0f,
-                                    )
-                                } else {
-                                    Toast.makeText(
-                                        ctx,
-                                        "示例图片载入失败：" + (result.error ?: "未知错误"),
-                                        Toast.LENGTH_LONG,
-                                    ).show()
-                                }
-                            }
-                        }
-                    },
-                    onExportZip = { exportCurrentCardZip() },
-                    onImportZip = { pickCardZip() },
-                    onExportScaleChange = { exportScale = it },
-                    onRestoreOriginal = { showRestoreDialog = true },
-                    onCfgChange = { cfg = it },
-                    onSelectSticker = { selectedSticker.value = it },
-                    onAddText = { showAddText = true },
-                    onAddImage = ::pickSticker,
-                    onOpenFontPicker = { showFontPicker = true },
-                    onOpenCustomColor = { spec, colorTarget ->
-                        val req = ColorPickerRequest(spec.id, colorTarget)
-                        retainedColorRequest = req
-                        colorPickerRequest = req
-                    },
-                    onRequestRename = { id ->
-                        retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
-                        renameStickerId = id
-                    },
-                )
+                            },
+                            onExportZip = { exportCurrentCardZip() },
+                            onExportPng = { exportCurrentCardPng() },
+                            onImportZip = { pickCardZip() },
+                            onExportScaleChange = { exportScale = it },
+                            onRestoreOriginal = { showRestoreDialog = true },
+                            onCfgChange = { cfg = it },
+                            onSelectSticker = { selectedSticker.value = it },
+                            onAddText = { showAddText = true },
+                            onAddImage = ::pickSticker,
+                            onOpenFontPicker = { showFontPicker = true },
+                            onOpenCustomColor = { spec, colorTarget ->
+                                val req = ColorPickerRequest(spec.id, colorTarget)
+                                retainedColorRequest = req
+                                colorPickerRequest = req
+                            },
+                            onRequestRename = { id ->
+                                retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                                renameStickerId = id
+                            },
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .then(
+                            if (editorBlurEnabled) {
+                                Modifier.textureBlur(
+                                    backdrop = consoleBackdrop,
+                                    shape = RectangleShape,
+                                    blurRadius = 24f,
+                                    colors = consoleHeaderBlurColors,
+                                )
+                            } else {
+                                Modifier.background(surfaceColor)
+                            },
+                        )
+                        .onSizeChanged { consoleHeaderHeightPx = it.height },
+                ) {
+                    CanvasQuickBar(
+                        selectedState = selectedSticker,
+                        stickers = cfg.stickers,
+                        faceSpec = faceSpec,
+                        exportScale = exportScale,
+                        snapEnabled = snapEnabled,
+                        onToggleSnap = { setSnapEnabled(!snapEnabled) },
+                        onJumpToOutput = {
+                            selectedSticker.value = null
+                            tab = 3
+                        },
+                        onRenameSelected = { id ->
+                            retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                            renameStickerId = id
+                        },
+                        onClearSelection = { selectedSticker.value = null },
+                    )
+
+                    EditorModeTabStrip(
+                        selectedState = selectedSticker,
+                        cfg = cfg,
+                        tab = tab,
+                        textSubTab = textSubTab,
+                        imageSubTab = imageSubTab,
+                        onTabSelected = { tab = it },
+                        onTextSubTabSelected = { textSubTab = it },
+                        onImageSubTabSelected = { imageSubTab = it },
+                        onCfgChange = { cfg = it },
+                        onClearSelection = { selectedSticker.value = null },
+                        onRequestRename = { id ->
+                            retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                            renameStickerId = id
+                        },
+                    )
+                }
             }
         }
     }
@@ -1270,157 +1391,166 @@ private fun EditorModeTabStrip(
     onRequestRename: (String) -> Unit,
 ) {
     val active = selectedState.value?.let { id -> cfg.stickers.firstOrNull { it.id == id } }
-    if (active == null) {
-        TabRowWithContour(
-            tabs = listOf("底图", "贴纸", "组件", "输出"),
-            selectedTabIndex = tab,
-            onTabSelected = onTabSelected,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-        )
-    } else {
-        val index = cfg.stickers.indexOfFirst { it.id == active.id }
-        val isFirst = index <= 0
-        val isLast = index < 0 || index >= cfg.stickers.lastIndex
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
+    AnimatedContent(
+        targetState = active?.kind ?: "workspace",
+        transitionSpec = {
+            (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 6 })
+                .togetherWith(fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 6 })
+        },
+        label = "editorModeTabStrip",
+    ) { mode ->
+        if (mode == "workspace" || active == null) {
+            TabRowWithContour(
+                tabs = listOf("底图", "贴纸", "组件", "输出"),
+                selectedTabIndex = tab,
+                onTabSelected = onTabSelected,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        } else {
+            val index = cfg.stickers.indexOfFirst { it.id == active.id }
+            val isFirst = index <= 0
+            val isLast = index < 0 || index >= cfg.stickers.lastIndex
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
-                        .squircleClip(10.dp)
-                        .background(MiuixTheme.colorScheme.secondaryContainer)
-                        .clickable { onClearSelection() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MiuixSymbolIcon(
-                        symbol = MiuixIcons.Symbol.Back,
-                        contentDescription = "返回工作台",
-                        tint = MiuixTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "工作台",
-                        style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (active.kind == StickerKind.TEXT) "文字属性" else "图片贴纸属性",
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier
-                        .weight(1f)
-                        .squircleClip(8.dp)
-                        .clickable { onRequestRename(active.id) }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                IconButton(
-                    onClick = {
-                        onCfgChange(
-                            cfg.copy(
-                                stickers = cfg.stickers.update(active.id) { it.copy(visible = !it.visible) },
-                            ),
+                    Row(
+                        modifier = Modifier
+                            .squircleClip(10.dp)
+                            .background(MiuixTheme.colorScheme.secondaryContainer)
+                            .clickable { onClearSelection() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Back,
+                            contentDescription = "返回工作台",
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(14.dp),
                         )
-                    },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    MiuixSymbolIcon(
-                        symbol = if (active.visible) MiuixIcons.Symbol.Show else MiuixIcons.Symbol.Hide,
-                        contentDescription = if (active.visible) "隐藏元素" else "显示元素",
-                        tint = if (active.visible) {
-                            MiuixTheme.colorScheme.primary
-                        } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantActions
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        if (!isFirst) {
-                            onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index - 1)))
-                        }
-                    },
-                    enabled = !isFirst,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    MiuixSymbolIcon(
-                        symbol = EditorIcons.Chevron,
-                        contentDescription = "上移一层",
-                        tint = if (!isFirst) {
-                            MiuixTheme.colorScheme.onSurfaceVariantActions
-                        } else {
-                            MiuixTheme.colorScheme.disabledOnSurface
-                        },
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "工作台",
+                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (active.kind == StickerKind.TEXT) "文字属性" else "图片贴纸属性",
+                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier
-                            .size(16.dp)
-                            .rotate(-90f),
+                            .weight(1f)
+                            .squircleClip(8.dp)
+                            .clickable { onRequestRename(active.id) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-                IconButton(
-                    onClick = {
-                        if (!isLast) {
-                            onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index + 1)))
-                        }
-                    },
-                    enabled = !isLast,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    MiuixSymbolIcon(
-                        symbol = EditorIcons.Chevron,
-                        contentDescription = "下移一层",
-                        tint = if (!isLast) {
-                            MiuixTheme.colorScheme.onSurfaceVariantActions
-                        } else {
-                            MiuixTheme.colorScheme.disabledOnSurface
+                    IconButton(
+                        onClick = {
+                            onCfgChange(
+                                cfg.copy(
+                                    stickers = cfg.stickers.update(active.id) { it.copy(visible = !it.visible) },
+                                ),
+                            )
                         },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        MiuixSymbolIcon(
+                            symbol = if (active.visible) MiuixIcons.Symbol.Show else MiuixIcons.Symbol.Hide,
+                            contentDescription = if (active.visible) "隐藏元素" else "显示元素",
+                            tint = if (active.visible) {
+                                MiuixTheme.colorScheme.primary
+                            } else {
+                                MiuixTheme.colorScheme.onSurfaceVariantActions
+                            },
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (!isFirst) {
+                                onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index - 1)))
+                            }
+                        },
+                        enabled = !isFirst,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        MiuixSymbolIcon(
+                            symbol = EditorIcons.Chevron,
+                            contentDescription = "上移一层",
+                            tint = if (!isFirst) {
+                                MiuixTheme.colorScheme.onSurfaceVariantActions
+                            } else {
+                                MiuixTheme.colorScheme.disabledOnSurface
+                            },
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(-90f),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (!isLast) {
+                                onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index + 1)))
+                            }
+                        },
+                        enabled = !isLast,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        MiuixSymbolIcon(
+                            symbol = EditorIcons.Chevron,
+                            contentDescription = "下移一层",
+                            tint = if (!isLast) {
+                                MiuixTheme.colorScheme.onSurfaceVariantActions
+                            } else {
+                                MiuixTheme.colorScheme.disabledOnSurface
+                            },
+                            modifier = Modifier
+                                .size(16.dp)
+                                .rotate(90f),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            onCfgChange(cfg.copy(stickers = cfg.stickers.filterNot { it.id == active.id }))
+                            onClearSelection()
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Delete,
+                            contentDescription = "删除元素",
+                            tint = MiuixTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                if (active.kind == StickerKind.TEXT) {
+                    TabRowWithContour(
+                        tabs = listOf("内容", "排版", "特效", "变换"),
+                        selectedTabIndex = textSubTab.coerceIn(0, 3),
+                        onTabSelected = onTextSubTabSelected,
                         modifier = Modifier
-                            .size(16.dp)
-                            .rotate(90f),
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                } else {
+                    TabRowWithContour(
+                        tabs = listOf("尺寸", "变换"),
+                        selectedTabIndex = imageSubTab.coerceIn(0, 1),
+                        onTabSelected = onImageSubTabSelected,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
-                IconButton(
-                    onClick = {
-                        onCfgChange(cfg.copy(stickers = cfg.stickers.filterNot { it.id == active.id }))
-                        onClearSelection()
-                    },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    MiuixSymbolIcon(
-                        symbol = MiuixIcons.Symbol.Delete,
-                        contentDescription = "删除元素",
-                        tint = MiuixTheme.colorScheme.error,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            if (active.kind == StickerKind.TEXT) {
-                TabRowWithContour(
-                    tabs = listOf("内容", "排版", "特效", "变换"),
-                    selectedTabIndex = textSubTab.coerceIn(0, 3),
-                    onTabSelected = onTextSubTabSelected,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            } else {
-                TabRowWithContour(
-                    tabs = listOf("尺寸", "变换"),
-                    selectedTabIndex = imageSubTab.coerceIn(0, 1),
-                    onTabSelected = onImageSubTabSelected,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                )
             }
         }
     }
@@ -1435,17 +1565,20 @@ private fun EditorConsoleBody(
     ctx: Context,
     target: EditorTarget,
     cfg: CardFaceConfig,
+    previewImage: ImageBitmap?,
     imageImporting: Boolean,
     hasCurrentFace: Boolean,
     hasStoredCustomFace: Boolean,
     exportScale: Int,
     faceSpec: FaceGeometry.FaceSpec,
     exportZipRunning: Boolean,
+    exportPngRunning: Boolean,
     importZipRunning: Boolean,
     onPickImage: () -> Unit,
     onUseCurrentFace: () -> Unit,
     onUseSample: () -> Unit,
     onExportZip: () -> Unit,
+    onExportPng: () -> Unit,
     onImportZip: () -> Unit,
     onExportScaleChange: (Int) -> Unit,
     onRestoreOriginal: () -> Unit,
@@ -1458,64 +1591,141 @@ private fun EditorConsoleBody(
     onRequestRename: (String) -> Unit,
 ) {
     val active = selectedState.value?.let { id -> cfg.stickers.firstOrNull { it.id == id } }
-    if (active != null) {
-        StickerStudioPanel(
-            spec = active,
-            textSubTab = textSubTab,
-            imageSubTab = imageSubTab,
-            onOpenFontPicker = onOpenFontPicker,
-            onOpenCustomColor = { colorTarget -> onOpenCustomColor(active, colorTarget) },
-            onCfgChange = { updatedSpec ->
-                onCfgChange(
-                    cfg.copy(stickers = cfg.stickers.update(active.id) { updatedSpec }),
-                )
-            },
-        )
-        return
+    val consolePage: EditorConsolePage = when {
+        active == null -> EditorConsolePage.Workspace(tab)
+        active.kind == StickerKind.TEXT -> EditorConsolePage.TextStudio(active.id, textSubTab.coerceIn(0, 3))
+        else -> EditorConsolePage.ImageStudio(active.id, imageSubTab.coerceIn(0, 1))
     }
 
-    when (tab) {
-        0 -> BackgroundStudioTab(
-            cfg = cfg,
-            imageImporting = imageImporting,
-            hasCurrentFace = hasCurrentFace,
-            onPickImage = onPickImage,
-            onUseCurrentFace = onUseCurrentFace,
-            onUseSample = onUseSample,
-            onCfgChange = onCfgChange,
-        )
-        1 -> StickersTab(
-            cfg = cfg,
-            selectedStickerId = selectedState.value,
-            onCfgChange = onCfgChange,
-            onSelect = onSelectSticker,
-            onAddText = onAddText,
-            onAddImage = onAddImage,
-            onRequestRename = onRequestRename,
-        )
-        2 -> AppElementsTab(
-            ctx = ctx,
-            target = target,
-            cfg = cfg,
-            onCfgChange = onCfgChange,
-        )
-        else -> OutputAndBackupTab(
-            hasStoredCustomFace = hasStoredCustomFace,
-            exportScale = exportScale,
-            faceSpec = faceSpec,
-            exportZipRunning = exportZipRunning,
-            importZipRunning = importZipRunning,
-            onExportScaleChange = onExportScaleChange,
-            onExportZip = onExportZip,
-            onImportZip = onImportZip,
-            onRestoreOriginal = onRestoreOriginal,
-        )
+    AnimatedContent(
+        targetState = consolePage,
+        transitionSpec = {
+            val anim: ContentTransform = when {
+                initialState is EditorConsolePage.Workspace && targetState is EditorConsolePage.Workspace -> {
+                    val forward = (targetState as EditorConsolePage.Workspace).tab >=
+                        (initialState as EditorConsolePage.Workspace).tab
+                    val dir = if (forward) 1 else -1
+                    (slideInHorizontally(tween(220)) { w -> dir * (w / 5) } + fadeIn(tween(220)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(180)) { w -> -dir * (w / 6) } + fadeOut(tween(160)),
+                        )
+                }
+                initialState is EditorConsolePage.TextStudio && targetState is EditorConsolePage.TextStudio &&
+                    (initialState as EditorConsolePage.TextStudio).stickerId ==
+                    (targetState as EditorConsolePage.TextStudio).stickerId -> {
+                    val forward = (targetState as EditorConsolePage.TextStudio).subTab >=
+                        (initialState as EditorConsolePage.TextStudio).subTab
+                    val dir = if (forward) 1 else -1
+                    (slideInHorizontally(tween(220)) { w -> dir * (w / 5) } + fadeIn(tween(220)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(180)) { w -> -dir * (w / 6) } + fadeOut(tween(160)),
+                        )
+                }
+                initialState is EditorConsolePage.ImageStudio && targetState is EditorConsolePage.ImageStudio &&
+                    (initialState as EditorConsolePage.ImageStudio).stickerId ==
+                    (targetState as EditorConsolePage.ImageStudio).stickerId -> {
+                    val forward = (targetState as EditorConsolePage.ImageStudio).subTab >=
+                        (initialState as EditorConsolePage.ImageStudio).subTab
+                    val dir = if (forward) 1 else -1
+                    (slideInHorizontally(tween(220)) { w -> dir * (w / 5) } + fadeIn(tween(220)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(180)) { w -> -dir * (w / 6) } + fadeOut(tween(160)),
+                        )
+                }
+                else -> {
+                    val enterFromBottom = targetState !is EditorConsolePage.Workspace
+                    val sign = if (enterFromBottom) 1 else -1
+                    (slideInVertically(tween(240)) { h -> sign * (h / 10) } + fadeIn(tween(240)))
+                        .togetherWith(
+                            slideOutVertically(tween(180)) { h -> -sign * (h / 12) } + fadeOut(tween(160)),
+                        )
+                }
+            }
+            anim.using(SizeTransform(clip = false))
+        },
+        label = "editorConsolePageTransition",
+    ) { page ->
+        Column(modifier = Modifier.fillMaxWidth()) {
+            when (page) {
+                is EditorConsolePage.TextStudio, is EditorConsolePage.ImageStudio -> {
+                    val sticker = active ?: cfg.stickers.firstOrNull {
+                        it.id == when (page) {
+                            is EditorConsolePage.TextStudio -> page.stickerId
+                            is EditorConsolePage.ImageStudio -> page.stickerId
+                            else -> ""
+                        }
+                    }
+                    if (sticker != null) {
+                        val sub = when (page) {
+                            is EditorConsolePage.TextStudio -> page.subTab
+                            is EditorConsolePage.ImageStudio -> page.subTab
+                            else -> 0
+                        }
+                        StickerStudioPanel(
+                            spec = sticker,
+                            textSubTab = if (sticker.kind == StickerKind.TEXT) sub else 0,
+                            imageSubTab = if (sticker.kind == StickerKind.IMAGE) sub else 0,
+                            onOpenFontPicker = onOpenFontPicker,
+                            onOpenCustomColor = { colorTarget -> onOpenCustomColor(sticker, colorTarget) },
+                            onCfgChange = { updatedSpec ->
+                                onCfgChange(
+                                    cfg.copy(stickers = cfg.stickers.update(sticker.id) { updatedSpec }),
+                                )
+                            },
+                        )
+                    }
+                }
+                is EditorConsolePage.Workspace -> {
+                    when (page.tab) {
+                        0 -> BackgroundStudioTab(
+                            cfg = cfg,
+                            previewImage = previewImage,
+                            imageImporting = imageImporting,
+                            hasCurrentFace = hasCurrentFace,
+                            onPickImage = onPickImage,
+                            onUseCurrentFace = onUseCurrentFace,
+                            onUseSample = onUseSample,
+                            onCfgChange = onCfgChange,
+                        )
+                        1 -> StickersTab(
+                            cfg = cfg,
+                            selectedStickerId = selectedState.value,
+                            onCfgChange = onCfgChange,
+                            onSelect = onSelectSticker,
+                            onAddText = onAddText,
+                            onAddImage = onAddImage,
+                            onRequestRename = onRequestRename,
+                        )
+                        2 -> AppElementsTab(
+                            ctx = ctx,
+                            target = target,
+                            cfg = cfg,
+                            onCfgChange = onCfgChange,
+                        )
+                        else -> OutputAndBackupTab(
+                            hasStoredCustomFace = hasStoredCustomFace,
+                            exportScale = exportScale,
+                            faceSpec = faceSpec,
+                            exportZipRunning = exportZipRunning,
+                            exportPngRunning = exportPngRunning,
+                            importZipRunning = importZipRunning,
+                            onExportScaleChange = onExportScaleChange,
+                            onExportZip = onExportZip,
+                            onExportPng = onExportPng,
+                            onImportZip = onImportZip,
+                            onRestoreOriginal = onRestoreOriginal,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun BackgroundStudioTab(
     cfg: CardFaceConfig,
+    previewImage: ImageBitmap?,
     imageImporting: Boolean,
     hasCurrentFace: Boolean,
     onPickImage: () -> Unit,
@@ -1523,9 +1733,8 @@ private fun BackgroundStudioTab(
     onUseSample: () -> Unit,
     onCfgChange: (CardFaceConfig) -> Unit,
 ) {
-    val image = com.cardpersonality.honor.ui.util.rememberFaceImageBitmap(cfg.imagePath)
-    val containScale = remember(image) {
-        val bitmap = image
+    val containScale = remember(previewImage) {
+        val bitmap = previewImage
         if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) {
             1f
         } else {
@@ -1659,6 +1868,34 @@ private fun BackgroundStudioTab(
                 insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                 modifier = Modifier.weight(1f),
             ) { Text(if (cfg.flipY) "已垂直翻转" else "垂直翻转", maxLines = 1, softWrap = false) }
+        }
+    }
+
+    SettingsGroup {
+        SwitchPreference(
+            title = "背景高斯模糊",
+            summary = "对卡面底图应用高斯模糊，贴纸与文字保持清晰",
+            checked = cfg.bgBlurEnabled,
+            onCheckedChange = { onCfgChange(cfg.copy(bgBlurEnabled = it)) },
+        )
+        AnimatedVisibility(
+            visible = cfg.bgBlurEnabled,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column {
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
+                LabeledSlider(
+                    title = "模糊半径",
+                    valueText = String.format("%.1f", cfg.bgBlurRadius),
+                    value = cfg.bgBlurRadius,
+                    defaultValue = 10f,
+                    valueRange = 1f..30f,
+                    unit = "",
+                    inputDecimals = 1,
+                    onValueChange = { onCfgChange(cfg.copy(bgBlurRadius = it)) },
+                )
+            }
         }
     }
 
@@ -1841,9 +2078,11 @@ private fun OutputAndBackupTab(
     exportScale: Int,
     faceSpec: FaceGeometry.FaceSpec,
     exportZipRunning: Boolean,
+    exportPngRunning: Boolean,
     importZipRunning: Boolean,
     onExportScaleChange: (Int) -> Unit,
     onExportZip: () -> Unit,
+    onExportPng: () -> Unit,
     onImportZip: () -> Unit,
     onRestoreOriginal: () -> Unit,
 ) {
@@ -1897,10 +2136,10 @@ private fun OutputAndBackupTab(
         )
     }
 
-    SmallTitle("卡面备份与恢复")
+    SmallTitle("卡面导出与恢复")
     SettingsGroup {
         ArrowPreference(
-            title = "导出当前卡面（ZIP）",
+            title = "导出可编辑卡面（ZIP）",
             summary = if (exportZipRunning) {
                 "正在打包配置与资源…"
             } else {
@@ -1916,6 +2155,25 @@ private fun OutputAndBackupTab(
             },
             onClick = onExportZip,
             enabled = !exportZipRunning,
+        )
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+        ArrowPreference(
+            title = "导出纯图片卡面（PNG）",
+            summary = if (exportPngRunning) {
+                "正在渲染导出 PNG…"
+            } else {
+                "导出合成后的无损卡面图片到 Download/${FaceRepository.DOWNLOAD_EXPORT_DIR}"
+            },
+            startAction = {
+                MiuixSymbolIcon(
+                    symbol = MiuixIcons.Symbol.ImageIcon,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
+                )
+            },
+            onClick = onExportPng,
+            enabled = !exportPngRunning,
         )
         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         ArrowPreference(

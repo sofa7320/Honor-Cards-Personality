@@ -423,6 +423,12 @@ object FaceImageLoader {
         }
     }
 
+    /** Non-blocking cache lookup for UI state initialization (never performs disk IO). */
+    fun peekCached(path: String?, maxDimension: Int = 2560): Bitmap? {
+        if (path.isNullOrEmpty()) return null
+        return cache.get("$path@$maxDimension")?.takeIf { !it.isRecycled }
+    }
+
     fun load(path: String?, maxDimension: Int = 2560): Bitmap? {
         if (path.isNullOrEmpty()) return null
         val file = File(path)
@@ -591,8 +597,8 @@ object FaceRenderer {
     ): Boolean {
         val bitmap = render(ctx, cfg, width, height, walletPackage) ?: return false
         // Round 26: reject a blank output (e.g. background silently missing) instead of writing a
-        // corrupted card face.
-        if (cfg.imagePath != null && !hasVisualVariation(bitmap)) {
+        // corrupted card face. Heavy Gaussian blur reduces contrast, so use a softer threshold then.
+        if (cfg.imagePath != null && !hasVisualVariation(bitmap, if (cfg.bgBlurEnabled) 6 else 24)) {
             Log.e("CARD_PERSONALITY_PERF", "render aborted: output looks blank path=${cfg.imagePath}")
             bitmap.recycle()
             return false
@@ -634,18 +640,7 @@ object FaceRenderer {
         designWidth: Float = FaceGeometry.DESIGN_WIDTH,
         designHeight: Float = FaceGeometry.DESIGN_HEIGHT,
     ): Boolean {
-        var drewBackground = false
-        // 1. background
-        bgPaint.shader = LinearGradient(
-            0f, 0f, width, height,
-            intArrayOf(0xFF2B2F3A.toInt(), 0xFF16181D.toInt(), 0xFF0E0F12.toInt()),
-            floatArrayOf(0f, 0.6f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(0f, 0f, width, height, bgPaint)
-        bgPaint.shader = null
-
-        // 2. source image (cover fit + user zoom/pan)
+        // 1 & 2. background gradient + source image (cover fit + user zoom/pan + optional Gaussian blur)
         val imagePath = FaceImageLoader.resolvePath(ctx, cfg.imagePath)
         // Round 26: cap the decoded size near the output size (avoid OOM on 8K photos), and retry
         // with a fresh full decode when the cached/sampled decode fails (background loss bug).
@@ -658,6 +653,66 @@ object FaceRenderer {
             image = FaceImageLoader.load(imagePath, 4096)
             Log.e("CARD_PERSONALITY_PERF", "render|background decode retry path=$imagePath cap=$decodeCap -> ${image != null}")
         }
+        var drewBackground = false
+        val blurPx = if (cfg.bgBlurEnabled && cfg.bgBlurRadius > 0.1f) {
+            (cfg.bgBlurRadius * (width / designWidth)).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        if (blurPx >= 0.5f && width >= 4f && height >= 4f) {
+            val downscale = (blurPx / 8f).coerceIn(1f, 6f)
+            val workW = (width / downscale).roundToInt().coerceIn(8, width.roundToInt().coerceAtLeast(8))
+            val workH = (height / downscale).roundToInt().coerceIn(8, height.roundToInt().coerceAtLeast(8))
+            val workBitmap = Bitmap.createBitmap(workW, workH, Bitmap.Config.ARGB_8888)
+            val workCanvas = Canvas(workBitmap)
+            drewBackground = drawBackgroundLayer(
+                workCanvas, workW.toFloat(), workH.toFloat(), cfg, image, imagePath,
+            )
+            val blurred = BackgroundBlur.blur(workBitmap, blurPx / downscale)
+            canvas.drawBitmap(
+                blurred,
+                Rect(0, 0, blurred.width, blurred.height),
+                Rect(0, 0, width.roundToInt(), height.roundToInt()),
+                bitmapPaint,
+            )
+            if (blurred !== workBitmap) {
+                blurred.recycle()
+            }
+            workBitmap.recycle()
+        } else {
+            drewBackground = drawBackgroundLayer(canvas, width, height, cfg, image, imagePath)
+        }
+
+        // 3. user stickers: list index 0 is the TOP-most layer, so draw in reverse order.
+        val designScale = width / designWidth
+        for (spec in cfg.stickers.asReversed()) {
+            if (!spec.visible) continue
+            when (spec.kind) {
+                StickerKind.IMAGE -> drawImageSticker(ctx, canvas, spec, width, height)
+                else -> drawTextSticker(canvas, spec, width, height, designScale)
+            }
+        }
+        return drewBackground
+    }
+
+    private fun drawBackgroundLayer(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        cfg: CardFaceConfig,
+        image: Bitmap?,
+        imagePath: String?,
+    ): Boolean {
+        var drewBackground = false
+        bgPaint.shader = LinearGradient(
+            0f, 0f, width, height,
+            intArrayOf(0xFF2B2F3A.toInt(), 0xFF16181D.toInt(), 0xFF0E0F12.toInt()),
+            floatArrayOf(0f, 0.6f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, width, height, bgPaint)
+        bgPaint.shader = null
+
         if (image != null && !image.isRecycled && image.width > 0 && image.height > 0) {
             drewBackground = true
             val p = FaceGeometry.placement(
@@ -670,9 +725,9 @@ object FaceRenderer {
                 (p.dy + p.destHeight).toInt(),
             )
             if (dst.width() > 0 && dst.height() > 0) {
-                // Round 25: high-quality downscale with Lanczos3 (linear light) instead of the
-                // canvas' bilinear filtering; draw 1:1 afterwards.
-                val base = if (image.width > dst.width() + 1 || image.height > dst.height() + 1) {
+                // High-quality downscale when not blurring; blurred path already downsamples cleanly.
+                val skipLanczos = cfg.bgBlurEnabled && cfg.bgBlurRadius >= 2f
+                val base = if (!skipLanczos && (image.width > dst.width() + 1 || image.height > dst.height() + 1)) {
                     ScaledFaceCache.get(imagePath, image, dst.width(), dst.height())
                 } else {
                     image
@@ -693,16 +748,6 @@ object FaceRenderer {
                 } else {
                     canvas.drawBitmap(base, src, dst, bitmapPaint)
                 }
-            }
-        }
-
-        // 3. user stickers: list index 0 is the TOP-most layer, so draw in reverse order.
-        val designScale = width / designWidth
-        for (spec in cfg.stickers.asReversed()) {
-            if (!spec.visible) continue
-            when (spec.kind) {
-                StickerKind.IMAGE -> drawImageSticker(ctx, canvas, spec, width, height)
-                else -> drawTextSticker(canvas, spec, width, height, designScale)
             }
         }
         return drewBackground
@@ -855,7 +900,7 @@ object FaceRenderer {
     }
 
     /** Cheap blank-image check: samples a grid and requires some colour variance. */
-    private fun hasVisualVariation(bitmap: Bitmap): Boolean {
+    private fun hasVisualVariation(bitmap: Bitmap, minSpread: Int = 24): Boolean {
         if (bitmap.width <= 0 || bitmap.height <= 0) return false
         var minR = 255
         var maxR = 0
@@ -883,7 +928,7 @@ object FaceRenderer {
             }
             y += stepY
         }
-        return (maxR - minR) + (maxG - minG) + (maxB - minB) > 24
+        return (maxR - minR) + (maxG - minG) + (maxB - minB) > minSpread
     }
 
     /** Multiplies an ARGB colour's alpha by [factor] (0..1). */
@@ -1169,6 +1214,90 @@ object Lanczos3 {
         } else {
             val pix = Math.PI.toFloat() * x
             (kotlin.math.sin(pix) / pix) * (kotlin.math.sin(pix / A) / (pix / A))
+        }
+    }
+}
+
+/**
+ * Fast O(1)-per-pixel 3-pass separable box blur approximating a true Gaussian kernel.
+ * Uses sliding-window sums with clamped edges (no dark edge halos) on ARGB_8888 bitmaps.
+ */
+object BackgroundBlur {
+    fun blur(src: Bitmap, radiusPx: Float): Bitmap {
+        val r = radiusPx.roundToInt().coerceIn(0, 64)
+        if (r <= 0 || src.width < 2 || src.height < 2) return src
+        val w = src.width
+        val h = src.height
+        val pixA = IntArray(w * h)
+        val pixB = IntArray(w * h)
+        src.getPixels(pixA, 0, w, 0, 0, w, h)
+        // Three iterated box blurs of radius rBox approximate a Gaussian of sigma ~= rBox.
+        val rBox = r.coerceAtLeast(1)
+        repeat(3) {
+            boxBlurHorizontal(pixA, pixB, w, h, rBox)
+            boxBlurVertical(pixB, pixA, w, h, rBox)
+        }
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixA, 0, w, 0, 0, w, h)
+        return out
+    }
+
+    private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
+        val window = r * 2 + 1
+        for (y in 0 until h) {
+            val rowOffset = y * w
+            var sa = 0
+            var sr = 0
+            var sg = 0
+            var sb = 0
+            for (i in -r..r) {
+                val c = src[rowOffset + i.coerceIn(0, w - 1)]
+                sa += (c ushr 24) and 0xFF
+                sr += (c ushr 16) and 0xFF
+                sg += (c ushr 8) and 0xFF
+                sb += c and 0xFF
+            }
+            for (x in 0 until w) {
+                dst[rowOffset + x] =
+                    ((sa / window) shl 24) or ((sr / window) shl 16) or ((sg / window) shl 8) or (sb / window)
+                val addIdx = (x + r + 1).coerceAtMost(w - 1)
+                val subIdx = (x - r).coerceAtLeast(0)
+                val add = src[rowOffset + addIdx]
+                val sub = src[rowOffset + subIdx]
+                sa += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
+                sr += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
+                sg += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
+                sb += (add and 0xFF) - (sub and 0xFF)
+            }
+        }
+    }
+
+    private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
+        val window = r * 2 + 1
+        for (x in 0 until w) {
+            var sa = 0
+            var sr = 0
+            var sg = 0
+            var sb = 0
+            for (i in -r..r) {
+                val c = src[i.coerceIn(0, h - 1) * w + x]
+                sa += (c ushr 24) and 0xFF
+                sr += (c ushr 16) and 0xFF
+                sg += (c ushr 8) and 0xFF
+                sb += c and 0xFF
+            }
+            for (y in 0 until h) {
+                dst[y * w + x] =
+                    ((sa / window) shl 24) or ((sr / window) shl 16) or ((sg / window) shl 8) or (sb / window)
+                val addIdx = (y + r + 1).coerceAtMost(h - 1)
+                val subIdx = (y - r).coerceAtLeast(0)
+                val add = src[addIdx * w + x]
+                val sub = src[subIdx * w + x]
+                sa += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
+                sr += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
+                sg += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
+                sb += (add and 0xFF) - (sub and 0xFF)
+            }
         }
     }
 }

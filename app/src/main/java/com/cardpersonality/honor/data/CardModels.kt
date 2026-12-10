@@ -299,6 +299,10 @@ data class CardFaceConfig(
     /** Mirror the source image horizontally / vertically inside the card canvas. */
     val flipX: Boolean = false,
     val flipY: Boolean = false,
+    /** Apply Gaussian blur to the card background image (stickers stay crisp). */
+    val bgBlurEnabled: Boolean = false,
+    /** Blur radius in card design units (336-wide canvas); scaled with export/preview size. */
+    val bgBlurRadius: Float = 10f,
     val stickers: List<StickerSpec> = emptyList(),
     /** Wallet-drawn overlay element ids to hide; everything else is kept untouched. */
     val hiddenAppElements: List<String> = emptyList(),
@@ -314,6 +318,8 @@ data class CardFaceConfig(
         put("rotate", rotate.toDouble())
         put("flipX", flipX)
         put("flipY", flipY)
+        put("bgBlurEnabled", bgBlurEnabled)
+        put("bgBlurRadius", bgBlurRadius.toDouble())
         val arr = JSONArray()
         stickers.forEach { arr.put(it.toJson()) }
         put("stickers", arr)
@@ -323,7 +329,7 @@ data class CardFaceConfig(
     }
 
     fun isEmptyCustomization(): Boolean =
-        imagePath == null && stickers.isEmpty() && hiddenAppElements.isEmpty()
+        imagePath == null && stickers.isEmpty() && hiddenAppElements.isEmpty() && !bgBlurEnabled
 
     companion object {
         val EMPTY = CardFaceConfig()
@@ -347,6 +353,8 @@ data class CardFaceConfig(
                 rotate = o.optDouble("rotate", 0.0).toFloat(),
                 flipX = o.optBoolean("flipX", false),
                 flipY = o.optBoolean("flipY", false),
+                bgBlurEnabled = o.optBoolean("bgBlurEnabled", false),
+                bgBlurRadius = o.optDouble("bgBlurRadius", 10.0).toFloat().coerceIn(0f, 50f),
                 stickers = stickers,
                 hiddenAppElements = o.optJSONArray("hiddenAppElements").toStringList(),
                 updatedAt = o.optLong("updatedAt", 0L),

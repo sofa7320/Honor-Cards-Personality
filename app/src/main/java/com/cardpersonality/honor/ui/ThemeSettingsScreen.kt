@@ -166,9 +166,26 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(
                             title = "悬浮底栏",
-                            summary = "使用类 Apple 风格的悬浮底栏",
+                            summary = if (appearance.liquidGlassBottomBar && shaderSupported) {
+                                "已由液态玻璃底栏接管"
+                            } else {
+                                "使用类 Apple 风格的悬浮底栏"
+                            },
                             checked = appearance.miuixFloatingBottomBar,
+                            enabled = !(appearance.liquidGlassBottomBar && shaderSupported),
                             onCheckedChange = { appearance.updateMiuixFloatingBottomBar(it) },
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        SwitchPreference(
+                            title = "液态玻璃底栏",
+                            summary = if (shaderSupported) {
+                                "使用 AndroidLiquidGlass 实时折射液态玻璃底栏"
+                            } else {
+                                "当前系统版本不支持液态玻璃折射（需 Android 13+）"
+                            },
+                            checked = appearance.liquidGlassBottomBar,
+                            enabled = shaderSupported,
+                            onCheckedChange = { appearance.updateLiquidGlassBottomBar(it) },
                         )
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                         SwitchPreference(

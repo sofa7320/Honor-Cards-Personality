@@ -7,6 +7,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.cardpersonality.honor.FaceImageLoader
 import com.cardpersonality.honor.data.StickerKind
 import com.cardpersonality.honor.data.StickerSpec
 import kotlinx.coroutines.Dispatchers
@@ -15,15 +16,19 @@ import kotlinx.coroutines.withContext
 /** Loads the source face image for the live preview (off the main thread). */
 @Composable
 fun rememberFaceImageBitmap(path: String?, maxDimension: Int = 2048): ImageBitmap? {
-    // Round 26: include the file stamp so an overwritten import (same path) refreshes immediately.
-    val stamp = com.cardpersonality.honor.FaceImageLoader.fileStamp(path)
-    val state by produceState<ImageBitmap?>(initialValue = null, path, maxDimension, stamp) {
-        value = if (path.isNullOrEmpty()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                FaceImageDecoder.decode(path, maxDimension)?.asImageBitmap()
-            }
+    // Non-blocking memory cache seed so returning/re-opening the editor has zero first-frame hitch.
+    val cachedInitial = remember(path, maxDimension) {
+        FaceImageLoader.peekCached(path, maxDimension)?.asImageBitmap()
+    }
+    val state by produceState<ImageBitmap?>(initialValue = cachedInitial, path, maxDimension) {
+        if (path.isNullOrEmpty()) {
+            value = null
+            return@produceState
+        }
+        value = withContext(Dispatchers.IO) {
+            // Inspect fileStamp on IO rather than the composition thread.
+            val stamp = FaceImageLoader.fileStamp(path)
+            if (stamp == 0L) null else FaceImageDecoder.decode(path, maxDimension)?.asImageBitmap()
         }
     }
     return state

@@ -1,5 +1,6 @@
 package com.cardpersonality.honor.ui.components
 
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -16,6 +17,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -517,6 +520,7 @@ fun CardFacePreview(
         val previewStyleKey = buildString {
             append(viewCfg.imagePath).append('|').append(backgroundImagePath).append('|')
             append(viewCfg.flipX).append(viewCfg.flipY).append('|')
+            append(viewCfg.bgBlurEnabled).append(':').append(viewCfg.bgBlurRadius).append('|')
             append(measureKey).append('|').append(sizePx.width).append('x').append(sizePx.height)
             // Sticker transforms are part of the cached scene: stable during a drag, changes on commit.
             viewCfg.stickers.forEach { spec ->
@@ -524,6 +528,27 @@ fun CardFacePreview(
                     .append(',').append(spec.rot).append(';')
             }
         }
+        val blurPx = if (viewCfg.bgBlurEnabled && viewCfg.bgBlurRadius > 0.1f && sizePx.width > 0) {
+            (viewCfg.bgBlurRadius * previewDesignScale).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        val bgBlurModifier = if (blurPx >= 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blurDp = with(density) { blurPx.toDp() }
+            Modifier.blur(radius = blurDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+        } else {
+            Modifier
+        }
+        // Bottom layer: background gradient + image (isolated blur so stickers stay sharp)
+        Canvas(modifier = Modifier.fillMaxSize().then(bgBlurModifier)) {
+            val drawCfg = cfgState?.value ?: viewCfg
+            drawPreviewBackground(
+                drawCfg = drawCfg,
+                image = image,
+                backgroundImage = backgroundImage,
+            )
+        }
+        // Top layer: user stickers (with drag-cached staticScene) + gestures
         Canvas(modifier = Modifier.fillMaxSize().then(gestureModifier)) {
             // Round 29/30: live cfg is read in the draw phase; during a sticker drag a cached
             // static scene bitmap is reused and only the dragged sticker is painted live.
@@ -538,14 +563,11 @@ fun CardFacePreview(
                         canvas = androidx.compose.ui.graphics.Canvas(bmp),
                         size = size,
                     ) {
-                        drawPreviewScene(
+                        drawPreviewStickers(
                             drawCfg = drawCfg,
                             skipStickerId = dragId,
-                            image = image,
-                            backgroundImage = backgroundImage,
                             stickerBitmaps = stickerBitmaps,
                             textPlans = textPlans,
-                            faceSpec = faceSpec,
                         )
                     }
                     staticScene.value = bmp
@@ -560,14 +582,11 @@ fun CardFacePreview(
                     }
                 }
             } else {
-                drawPreviewScene(
+                drawPreviewStickers(
                     drawCfg = drawCfg,
                     skipStickerId = null,
-                    image = image,
-                    backgroundImage = backgroundImage,
                     stickerBitmaps = stickerBitmaps,
                     textPlans = textPlans,
-                    faceSpec = faceSpec,
                 )
             }
         }        // Selection chrome + snap guides live in their own Canvas that reads the selection State,
@@ -585,15 +604,11 @@ fun CardFacePreview(
     }
 }
 
-/** Draws gradient + background image + all stickers (optionally skipping the actively dragged one). */
-private fun DrawScope.drawPreviewScene(
+/** Draws gradient + background image (separated so Compose blur affects only the background). */
+private fun DrawScope.drawPreviewBackground(
     drawCfg: CardFaceConfig,
-    skipStickerId: String?,
     image: ImageBitmap?,
     backgroundImage: ImageBitmap?,
-    stickerBitmaps: Map<String, ImageBitmap>,
-    textPlans: Map<String, TextStickerPlan>,
-    faceSpec: FaceGeometry.FaceSpec,
 ) {
     drawRect(
         brush = Brush.linearGradient(
@@ -645,6 +660,15 @@ private fun DrawScope.drawPreviewScene(
         }
         drawRect(color = Color(0x33000000))
     }
+}
+
+/** Draws all visible user stickers (optionally skipping the actively dragged one). */
+private fun DrawScope.drawPreviewStickers(
+    drawCfg: CardFaceConfig,
+    skipStickerId: String?,
+    stickerBitmaps: Map<String, ImageBitmap>,
+    textPlans: Map<String, TextStickerPlan>,
+) {
     for (spec in drawCfg.stickers.asReversed()) {
         if (!spec.visible) continue
         if (skipStickerId != null && spec.id == skipStickerId) continue
@@ -1117,6 +1141,8 @@ fun CardFaceConfig.sameVisual(other: CardFaceConfig): Boolean {
     if (abs(offsetX - other.offsetX) > 0.0001f) return false
     if (abs(offsetY - other.offsetY) > 0.0001f) return false
     if (flipX != other.flipX || flipY != other.flipY) return false
+    if (bgBlurEnabled != other.bgBlurEnabled) return false
+    if (abs(bgBlurRadius - other.bgBlurRadius) > 0.0001f) return false
     if (hiddenAppElements != other.hiddenAppElements) return false
     if (stickers.size != other.stickers.size) return false
     return stickers.zip(other.stickers).all { (a, b) ->

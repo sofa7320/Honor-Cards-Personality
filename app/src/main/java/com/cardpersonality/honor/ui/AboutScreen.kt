@@ -55,7 +55,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Theme
@@ -64,25 +63,20 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import kotlin.math.roundToInt
 
 private const val GITHUB_REPO_URL = "https://github.com/sofa7320/Honor-Cards-Personality"
 private const val GITHUB_ISSUES_URL = "https://github.com/sofa7320/Honor-Cards-Personality/issues/new"
-private const val MIUIX_URL = "https://github.com/compose-miuix-ui/miuix"
-private const val LSPOSED_URL = "https://github.com/LSPosed/LSPosed"
-private const val OPLUS_CARD_CUSTOMIZER_URL = "https://github.com/crrashh1542/oplus-card-customizer"
-private const val CARDFACE_MIUIX_URL = "https://github.com/MiamBao/cardface-miuix"
 
 /**
  * Pure Miuix "About" tab (Tab 1 in bottom navigation):
- * Renders over the video-calibrated HyperOS fluid pastel gradient with translucent cards,
- * dynamic hero title tint, theme settings entry, prominent diagnostic log export, supported wallets,
- * feedback, open-source credits, and acknowledgements.
+ * Renders over the HyperOS fluid pastel aurora with translucent cards, dynamic hero title tint,
+ * theme settings entry, diagnostic log export, supported wallets, open-source entry, and credits.
  */
 @Composable
 fun AboutTabContent(
     ctx: Context,
     onOpenThemeSettings: () -> Unit,
+    onOpenOpenSource: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 0.dp,
 ) {
@@ -245,18 +239,17 @@ fun AboutTabContent(
             }
 
             item(key = "appearance_card") {
-                val scalePct = (appearance.uiScale * 100f).roundToInt()
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 5.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     cornerRadius = 16.dp,
                     insideMargin = PaddingValues(0.dp),
                     colors = cardColors,
                 ) {
                     ArrowPreference(
                         title = "外观设置",
-                        summary = "${appearance.themeMode.label} · 缩放 $scalePct%",
+                        summary = "主题模式、模糊、界面缩放等",
                         startAction = {
                             MiuixSymbolIcon(
                                 symbol = MiuixIcons.Symbol.Theme,
@@ -272,12 +265,11 @@ fun AboutTabContent(
                 }
             }
 
-            item(key = "diag_title") { SmallTitle("诊断与反馈") }
             item(key = "diag_card") {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     cornerRadius = 16.dp,
                     insideMargin = PaddingValues(0.dp),
                     colors = cardColors,
@@ -308,12 +300,11 @@ fun AboutTabContent(
                 }
             }
 
-            item(key = "wallets_title") { SmallTitle("支持的钱包") }
             item(key = "wallets_card") {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     cornerRadius = 16.dp,
                     insideMargin = PaddingValues(0.dp),
                     colors = cardColors,
@@ -338,62 +329,34 @@ fun AboutTabContent(
                 }
             }
 
-            item(key = "opensource_title") { SmallTitle("开源支持") }
             item(key = "opensource_card") {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     cornerRadius = 16.dp,
                     insideMargin = PaddingValues(0.dp),
                     colors = cardColors,
                 ) {
                     ArrowPreference(
-                        title = "Miuix",
-                        summary = "界面组件与设计规范",
-                        onClick = { openUrl(MIUIX_URL) },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ArrowPreference(
-                        title = "LSPosed",
-                        summary = "Xposed 框架与模块加载",
-                        onClick = { openUrl(LSPOSED_URL) },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ArrowPreference(
-                        title = "oplus-card-customizer",
-                        summary = "OPPO 钱包卡面自定义支持（实现参考）",
-                        onClick = { openUrl(OPLUS_CARD_CUSTOMIZER_URL) },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ArrowPreference(
-                        title = "卡面工坊",
-                        summary = "为我提供了小米智能卡卡面自定义支持",
-                        onClick = { openUrl(CARDFACE_MIUIX_URL) },
+                        title = "开源支持",
+                        summary = "查看第三方开源组件与致谢项目",
+                        onClick = onOpenOpenSource,
                     )
                 }
             }
 
-            item(key = "credits_title") { SmallTitle("致谢与隐私") }
             item(key = "credits_card") {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     cornerRadius = 16.dp,
                     insideMargin = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
                     colors = cardColors,
                 ) {
                     Text(
-                        text = "感谢 Miuix（界面组件）、LSPosed（模块框架）以及所有开源贡献者。\n" +
-                            "本应用只在本机修改卡面显示，图片与排版全部离线处理，不收集、不上传任何数据。",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "本软件使用 DeepSeek V4.1-Flash 制作，可能存在部分问题。若您在使用过程中遇到问题，" +
-                            "请导出诊断报告，并通过“发送错误报告”向我反馈问题，感谢各位的支持。",
+                        text = "本软件使用DeepSeek V4.1-Flash实现卡面自定义的核心功能、由Gemini 4 Neon/Hydrogen进行界面与软件体验优化。AI制作可能存在部分缺陷，若您在使用过程中遇到问题，请导出诊断报告，并通过“发送错误报告”向我反馈问题，感谢各位的支持。",
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )

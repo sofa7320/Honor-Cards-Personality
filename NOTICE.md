@@ -23,6 +23,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | 组件 | 用途 | 许可证 |
 |---|---|---|
 | [Miuix](https://github.com/compose-miuix-ui/miuix)（`top.yukonga.miuix.kmp:miuix-ui`、`miuix-preference`、`miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav`） | 界面组件与设计规范 | Apache License 2.0 |
+| [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（`io.github.kyant0:backdrop:2.0.2`、`io.github.kyant0:shapes:1.2.1`） | 液态玻璃实时采样与光学折射底栏渲染 | Apache License 2.0 |
 | [AndroidX / Jetpack Compose](https://developer.android.com/jetpack)（core-ktx、activity-compose、lifecycle、compose-ui/foundation/runtime） | Android/Compose 基础库 | Apache License 2.0 |
 | [Kotlin Standard Library / kotlinx.serialization](https://kotlinlang.org/) | Kotlin 运行时与路由序列化 | Apache License 2.0 |
 

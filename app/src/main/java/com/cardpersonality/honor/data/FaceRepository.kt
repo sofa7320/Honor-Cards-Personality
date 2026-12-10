@@ -911,10 +911,7 @@ object FaceRepository {
         OpLog.record(ctx, "zip", "export", "key=${key.fileKey} title=$title")
         return try {
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            val safeTitle = title.ifBlank { key.fileKey }
-                .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
-                .take(40)
-                .ifBlank { "card" }
+            val safeTitle = safeExportBaseName(key, title)
             val fileName = "${safeTitle}_$stamp.zip"
 
             val files = LinkedHashMap<String, File>()
@@ -960,12 +957,56 @@ object FaceRepository {
         files: Map<String, File>,
         configJson: String,
         manifest: String,
+    ): ImportResult = writeToDownloads(ctx, fileName, "application/zip") { out ->
+        writeZipStream(out, files, configJson, manifest)
+    }
+
+    /**
+     * Renders and exports the composite card image as a flat lossless PNG into
+     * `Download/honor_cards_personality/` (same directory as editable ZIP exports).
+     */
+    fun exportCardPng(
+        ctx: Context,
+        key: CardKey,
+        cfg: CardFaceConfig,
+        title: String,
+        walletPackage: String? = null,
+    ): ImportResult {
+        OpLog.record(ctx, "png", "export", "key=${key.fileKey} title=$title")
+        if (cfg.imagePath == null && cfg.stickers.isEmpty()) {
+            return ImportResult(null, "请先选择底图或添加贴纸后再导出")
+        }
+        var bitmap: Bitmap? = null
+        return try {
+            bitmap = FaceRenderer.render(ctx, cfg, walletPackage = walletPackage)
+                ?: return ImportResult(null, "渲染卡面失败，请检查底图后重试")
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val safeTitle = safeExportBaseName(key, title)
+            val fileName = "${safeTitle}_$stamp.png"
+            writeToDownloads(ctx, fileName, "image/png") { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw java.io.IOException("PNG 编码失败")
+                }
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "png export failed key=${key.fileKey}", t)
+            ImportResult(null, "导出失败：" + friendlyImportError(t))
+        } finally {
+            bitmap?.recycle()
+        }
+    }
+
+    private fun writeToDownloads(
+        ctx: Context,
+        fileName: String,
+        mimeType: String,
+        writer: (java.io.OutputStream) -> Unit,
     ): ImportResult {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val resolver = ctx.contentResolver
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/$DOWNLOAD_EXPORT_DIR")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
@@ -973,7 +1014,8 @@ object FaceRepository {
             if (uri != null) {
                 try {
                     resolver.openOutputStream(uri)?.use { out ->
-                        writeZipStream(out, files, configJson, manifest)
+                        writer(out)
+                        out.flush()
                     } ?: throw java.io.IOException("无法打开输出流")
                     val done = ContentValues().apply {
                         put(MediaStore.MediaColumns.IS_PENDING, 0)
@@ -981,16 +1023,40 @@ object FaceRepository {
                     resolver.update(uri, done, null, null)
                     return ImportResult("Download/$DOWNLOAD_EXPORT_DIR/$fileName")
                 } catch (t: Throwable) {
-                    Log.e(TAG, "MediaStore zip write failed, trying app external dir", t)
+                    Log.e(TAG, "MediaStore download write failed, trying fallback dir", t)
                     runCatching { resolver.delete(uri, null, null) }
                 }
             }
         }
+        val legacyPublic = runCatching {
+            @Suppress("DEPRECATION")
+            val base = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS,
+            )
+            val dir = File(base, DOWNLOAD_EXPORT_DIR).apply { mkdirs() }
+            val out = File(dir, fileName)
+            out.outputStream().use { stream ->
+                writer(stream)
+                stream.flush()
+            }
+            out.absolutePath
+        }.getOrNull()
+        if (legacyPublic != null) return ImportResult(legacyPublic)
+
         val dir = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "exports").apply { mkdirs() }
         val out = File(dir, fileName)
-        out.outputStream().use { writeZipStream(it, files, configJson, manifest) }
+        out.outputStream().use { stream ->
+            writer(stream)
+            stream.flush()
+        }
         return ImportResult(out.absolutePath)
     }
+
+    private fun safeExportBaseName(key: CardKey, title: String): String =
+        title.ifBlank { key.fileKey }
+            .replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_")
+            .take(40)
+            .ifBlank { "card" }
 
     private fun writeZipStream(
         out: java.io.OutputStream,

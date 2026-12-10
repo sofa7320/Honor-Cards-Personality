@@ -13,6 +13,7 @@ object EditorPrefs {
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_MIUIX_BLUR = "miuix_blur_enabled"
     private const val KEY_MIUIX_FLOATING_BAR = "miuix_floating_bottom_bar"
+    private const val KEY_LIQUID_GLASS_BAR = "liquid_glass_bottom_bar"
     private const val KEY_PREDICTIVE_BACK = "predictive_back_enabled"
     private const val KEY_SWIPE_BACK = "swipe_back_enabled"
     private const val KEY_UI_SCALE = "ui_scale"
@@ -61,6 +62,13 @@ object EditorPrefs {
 
     fun setMiuixFloatingBottomBar(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_MIUIX_FLOATING_BAR, enabled).apply()
+    }
+
+    fun isLiquidGlassBottomBar(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_LIQUID_GLASS_BAR, false)
+
+    fun setLiquidGlassBottomBar(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_LIQUID_GLASS_BAR, enabled).apply()
     }
 
     fun isPredictiveBackEnabled(ctx: Context): Boolean =

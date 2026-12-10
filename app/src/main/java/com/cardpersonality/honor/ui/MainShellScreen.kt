@@ -2,15 +2,28 @@ package com.cardpersonality.honor.ui
 
 import android.content.Context
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.cardpersonality.honor.ui.components.LiquidGlassBottomBar
+import com.cardpersonality.honor.ui.components.captureLiquidGlassBackdrop
+import com.cardpersonality.honor.ui.components.rememberLiquidGlassBackdrop
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
@@ -43,6 +56,7 @@ fun MainShellScreen(
     onSelectTab: (Int) -> Unit,
     onOpenEditor: (EditorTarget) -> Unit,
     onOpenThemeSettings: () -> Unit,
+    onOpenOpenSource: () -> Unit,
     homeSnapshot: HomeSnapshot?,
     onSnapshot: (HomeSnapshot) -> Unit,
     homeListState: LazyListState,
@@ -57,13 +71,67 @@ fun MainShellScreen(
         MiuixIcons.Symbol.Info.toImageVector(weight = SymbolWeights.Regular)
     }
 
-    val blurEnabled = appearance.miuixBlurEnabled && remember { isRuntimeShaderSupported() }
+    val shaderSupported = remember { isRuntimeShaderSupported() }
+    val liquidGlassActive = appearance.liquidGlassBottomBar && shaderSupported
+    val blurEnabled = appearance.miuixBlurEnabled && shaderSupported
     val surfaceColor = MiuixTheme.colorScheme.surface
+    val isDark = surfaceColor.luminance() <= 0.5f
+
+    if (liquidGlassActive) {
+        val liquidBackdrop = rememberLiquidGlassBackdrop(surfaceColor)
+        val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val liquidBottomPadding = navBottomInset + 90.dp
+        Box(modifier = Modifier.fillMaxSize()) {
+            MainShellTabBody(
+                ctx = ctx,
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                onOpenEditor = onOpenEditor,
+                onOpenThemeSettings = onOpenThemeSettings,
+                onOpenOpenSource = onOpenOpenSource,
+                homeSnapshot = homeSnapshot,
+                onSnapshot = onSnapshot,
+                homeListState = homeListState,
+                aboutListState = aboutListState,
+                allowAutoRefresh = allowAutoRefresh,
+                bottomContentPadding = liquidBottomPadding,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .captureLiquidGlassBackdrop(liquidBackdrop),
+            )
+            LiquidGlassBottomBar(
+                backdrop = liquidBackdrop,
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                isDark = isDark,
+                cardIcon = cardIconVector,
+                aboutIcon = aboutIconVector,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        return
+    }
+
     val bottomBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+    // Lower-opacity translucent bottom bar on About (blur ON, Liquid Glass OFF) to match About cards
+    val targetBarTint = if (blurEnabled && selectedTab == 1) {
+        if (isDark) {
+            MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.36f)
+        } else {
+            Color.White.copy(alpha = 0.44f)
+        }
+    } else {
+        surfaceColor.copy(alpha = 0.78f)
+    }
+    val animatedBarTint by animateColorAsState(
+        targetValue = targetBarTint,
+        animationSpec = tween(220),
+        label = "mainBottomBarTint",
+    )
     val bottomBarBlurColors = BlurDefaults.blurColors(
         blendColors = listOf(
             BlendColorEntry(
-                color = surfaceColor.copy(alpha = 0.78f),
+                color = animatedBarTint,
                 mode = BlurBlendMode.SrcOver,
             ),
         ),
@@ -131,35 +199,67 @@ fun MainShellScreen(
             }
         },
     ) { innerPadding ->
-        Box(
+        MainShellTabBody(
+            ctx = ctx,
+            selectedTab = selectedTab,
+            onSelectTab = onSelectTab,
+            onOpenEditor = onOpenEditor,
+            onOpenThemeSettings = onOpenThemeSettings,
+            onOpenOpenSource = onOpenOpenSource,
+            homeSnapshot = homeSnapshot,
+            onSnapshot = onSnapshot,
+            homeListState = homeListState,
+            aboutListState = aboutListState,
+            allowAutoRefresh = allowAutoRefresh,
+            bottomContentPadding = innerPadding.calculateBottomPadding(),
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (blurEnabled) Modifier.layerBackdrop(bottomBackdrop) else Modifier),
-        ) {
-            Crossfade(
-                targetState = selectedTab,
-                modifier = Modifier.fillMaxSize(),
-                label = "miuixMainTabCrossfade",
-            ) { tab ->
-                if (tab == 0) {
-                    HomeScreen(
-                        ctx = ctx,
-                        onOpenEditor = onOpenEditor,
-                        onOpenAbout = { onSelectTab(1) },
-                        initialSnapshot = homeSnapshot,
-                        onSnapshot = onSnapshot,
-                        listState = homeListState,
-                        allowAutoRefresh = allowAutoRefresh,
-                        bottomContentPadding = innerPadding.calculateBottomPadding(),
-                    )
-                } else {
-                    AboutTabContent(
-                        ctx = ctx,
-                        onOpenThemeSettings = onOpenThemeSettings,
-                        listState = aboutListState,
-                        bottomContentPadding = innerPadding.calculateBottomPadding(),
-                    )
-                }
+        )
+    }
+}
+
+@Composable
+private fun MainShellTabBody(
+    ctx: Context,
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+    onOpenEditor: (EditorTarget) -> Unit,
+    onOpenThemeSettings: () -> Unit,
+    onOpenOpenSource: () -> Unit,
+    homeSnapshot: HomeSnapshot?,
+    onSnapshot: (HomeSnapshot) -> Unit,
+    homeListState: LazyListState,
+    aboutListState: LazyListState,
+    allowAutoRefresh: Boolean,
+    bottomContentPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Crossfade(
+            targetState = selectedTab,
+            modifier = Modifier.fillMaxSize(),
+            label = "miuixMainTabCrossfade",
+        ) { tab ->
+            if (tab == 0) {
+                HomeScreen(
+                    ctx = ctx,
+                    onOpenEditor = onOpenEditor,
+                    onOpenAbout = { onSelectTab(1) },
+                    initialSnapshot = homeSnapshot,
+                    onSnapshot = onSnapshot,
+                    listState = homeListState,
+                    allowAutoRefresh = allowAutoRefresh,
+                    bottomContentPadding = bottomContentPadding,
+                )
+            } else {
+                AboutTabContent(
+                    ctx = ctx,
+                    onOpenThemeSettings = onOpenThemeSettings,
+                    onOpenOpenSource = onOpenOpenSource,
+                    listState = aboutListState,
+                    bottomContentPadding = bottomContentPadding,
+                )
             }
         }
     }
