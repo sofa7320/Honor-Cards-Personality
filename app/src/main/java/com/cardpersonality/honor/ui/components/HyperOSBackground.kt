@@ -32,6 +32,7 @@ uniform float4 uBaseColor;
 uniform float4 uPinkCloud;
 uniform float4 uBlueCloud;
 uniform float4 uVioletCloud;
+uniform float4 uHighlight;
 
 float ribbonGlow(float2 d, float angle, float rx, float ry) {
     float cs = cos(angle);
@@ -46,38 +47,48 @@ float4 main(float2 fragCoord) {
     float aspect = res.x / res.y;
     float2 p = float2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
-    float t = uTime * 0.72;
+    // Slow, calm ~26s full cycle matching the reference HyperOS recordings
+    float t = uTime * 0.24;
 
-    // Smooth diagonal fluid wave distortion mimicking HyperOS aurora silk
-    float2 q = float2(
-        sin(p.y * 2.4 + t * 0.95) + 0.45 * cos(p.x * 2.0 - t * 0.70),
-        cos(p.x * 2.2 - t * 0.85) - 0.45 * sin(p.y * 1.9 + t * 0.75)
+    // Smooth low-frequency fluid domain warp
+    float2 warp = float2(
+        sin(uv.y * 2.6 + t * 0.75) * 0.14 + cos(uv.x * 2.1 - t * 0.55) * 0.08,
+        cos(uv.x * 2.4 - t * 0.65) * 0.13 - sin(uv.y * 2.0 + t * 0.50) * 0.07
     );
-    float2 pw = p + 0.11 * q;
+    float2 pw = p + warp;
 
-    // 3 separated sweeping ribbons ~120deg apart in phase so pink, sky-blue & lavender never collapse into one flat tone
+    // Pink & sky-blue sweep in opposite phase (~PI apart) so upper hero smoothly alternates pink <-> blue
     float2 cPink = float2(
-        0.48 * aspect * sin(t * 0.65),
-        0.46 * cos(t * 0.48) - 0.08
+        0.34 * aspect * sin(t * 0.60 + 0.35) - 0.06,
+        -0.36 * cos(t * 0.55) - 0.06
     );
     float2 cBlue = float2(
-        0.48 * aspect * sin(t * 0.65 + 2.15),
-        0.46 * cos(t * 0.48 + 2.05) - 0.04
+        0.36 * aspect * sin(t * 0.60 + 3.40) + 0.05,
+        -0.38 * cos(t * 0.55 + 3.05) - 0.08
     );
     float2 cViolet = float2(
-        0.44 * aspect * sin(t * 0.65 + 4.30),
-        0.44 * cos(t * 0.48 + 4.10) - 0.06
+        0.32 * aspect * sin(t * 0.48 + 1.85),
+        0.28 * cos(t * 0.42 + 1.40)
+    );
+    float2 cWhite = float2(
+        0.34 * aspect * cos(t * 0.52 + 0.80) + 0.12,
+        -0.30 * sin(t * 0.46 + 0.50) - 0.14
     );
 
-    float wPink   = uPinkCloud.a   * ribbonGlow(pw - cPink,   0.55 + t * 0.15, 2.6, 3.8);
-    float wBlue   = uBlueCloud.a   * ribbonGlow(pw - cBlue,  -0.65 - t * 0.12, 2.4, 3.6);
-    float wViolet = uVioletCloud.a * ribbonGlow(pw - cViolet, 0.25 + t * 0.10, 2.8, 3.9);
+    float pinkBreath = 0.78 + 0.22 * cos(t * 0.55);
+    float blueBreath = 0.78 - 0.22 * cos(t * 0.55);
 
-    // Layer cleanly over the bright pearl base without normalizing away highlights
+    float wViolet = uVioletCloud.a * ribbonGlow(pw - cViolet, 0.35 + t * 0.08, 1.55, 2.05);
+    float wPink   = uPinkCloud.a   * pinkBreath * ribbonGlow(pw - cPink,   0.48 + t * 0.10, 1.35, 1.85);
+    float wBlue   = uBlueCloud.a   * blueBreath * ribbonGlow(pw - cBlue,  -0.52 - t * 0.09, 1.40, 1.90);
+    float wWhite  = uHighlight.a   * ribbonGlow(pw - cWhite, -0.35 + t * 0.07, 1.50, 1.95);
+
+    // Layer softly over bright pearl base while keeping luminous ice-white breathing zones
     float3 col = uBaseColor.rgb;
-    col = mix(col, uVioletCloud.rgb, clamp(wViolet, 0.0, 0.78));
-    col = mix(col, uBlueCloud.rgb,   clamp(wBlue,   0.0, 0.82));
-    col = mix(col, uPinkCloud.rgb,   clamp(wPink,   0.0, 0.84));
+    col = mix(col, uVioletCloud.rgb, clamp(wViolet, 0.0, 0.68));
+    col = mix(col, uBlueCloud.rgb,   clamp(wBlue,   0.0, 0.78));
+    col = mix(col, uPinkCloud.rgb,   clamp(wPink,   0.0, 0.80));
+    col = mix(col, uHighlight.rgb,   clamp(wWhite,  0.0, 0.62));
 
     // Tiny triangular dither to eliminate 8-bit gradient banding
     float dither = (fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453) - 0.5) * (1.4 / 255.0);
@@ -90,31 +101,38 @@ private data class HyperOSPalette(
     val pink: Color,
     val blue: Color,
     val violet: Color,
+    val highlight: Color,
+    val highlightStrength: Float,
 )
 
-// Calibrated directly from screen-20261210-145751.mp4 keyframes
+// Calibrated from the 3 HyperOS About reference clips (videos/HnVideoEditor_2026_12_10_1557*.mp4)
 private val LIGHT_HYPER_OS_PALETTE = HyperOSPalette(
-    base = Color(0xFFFAF9FF),   // crisp airy pearl white (#FFF4FD ~ #F9F5FE)
-    pink = Color(0xFFF3AEDD),   // luminous sakura rose (#E7B8DB ~ #FCD8F1)
-    blue = Color(0xFFA7C4FE),   // airy cornflower sky blue (#BDC9FA ~ #BCCDFA)
-    violet = Color(0xFFD2BEFC), // soft orchid lavender (#D2C2F8 ~ #E6DBFE)
+    base = Color(0xFFFAF9FF),
+    pink = Color(0xFFF3BEE6),
+    blue = Color(0xFFA2C4FF),
+    violet = Color(0xFFDDC2FA),
+    highlight = Color(0xFFFFFFFF),
+    highlightStrength = 0.60f,
 )
 
 private val DARK_HYPER_OS_PALETTE = HyperOSPalette(
-    base = Color(0xFF0A0D18),
-    pink = Color(0xFF5D2354),
-    blue = Color(0xFF1B3A7C),
-    violet = Color(0xFF422878),
+    base = Color(0xFF080B14),
+    pink = Color(0xFF5E2457),
+    blue = Color(0xFF193B80),
+    violet = Color(0xFF3D2574),
+    highlight = Color.Transparent,
+    highlightStrength = 0f,
 )
 
 /**
- * Lifecycle-aware clock for the HyperOS fluid gradient (pauses cleanly when not RESUMED).
+ * Lifecycle-aware clock for the HyperOS fluid gradient (pauses cleanly when disabled or not RESUMED).
  */
 @Composable
-fun rememberHyperOSClock(): State<Float> {
+fun rememberHyperOSClock(enabled: Boolean = true): State<Float> {
     val timeSec = remember { mutableFloatStateOf(0f) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner) {
+    LaunchedEffect(lifecycleOwner, enabled) {
+        if (!enabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var lastNanos = 0L
             while (true) {
@@ -132,22 +150,19 @@ fun rememberHyperOSClock(): State<Float> {
 }
 
 /**
- * Computes a harmonious hero-title accent tint synced smoothly to the fluid aurora phase,
- * matching the color-shifting brand title observed in the reference recording.
+ * Computes a harmonious hero-title accent tint synced smoothly to the upper-half aurora dominance,
+ * shifting between indigo-blue and plum-rose across the slow breathing cycle.
  */
 fun hyperOSHeroTitleColor(timeSec: Float, isDark: Boolean): Color {
-    val phase = ((sin(timeSec * 0.72f * 0.65f) * 0.5f + 0.5f)).coerceIn(0f, 1f)
-    val subPhase = ((cos(timeSec * 0.72f * 0.48f) * 0.5f + 0.5f)).coerceIn(0f, 1f)
+    val pinkWeight = (cos(timeSec * 0.24f * 0.55f) * 0.5f + 0.5f).coerceIn(0f, 1f)
     return if (isDark) {
-        val violet = Color(0xFFDDD2FF)
-        val rose = Color(0xFFF6CBE9)
-        val sky = Color(0xFFC6DBFF)
-        lerp(lerp(violet, rose, phase), sky, subPhase * 0.45f)
+        val sky = Color(0xFFC2D7FF)
+        val rose = Color(0xFFF3C4E8)
+        lerp(sky, rose, pinkWeight)
     } else {
-        val violet = Color(0xFF694897)
-        val rose = Color(0xFF8C397A)
-        val cobalt = Color(0xFF3A52A4)
-        lerp(lerp(violet, rose, phase), cobalt, subPhase * 0.45f)
+        val indigo = Color(0xFF4259A8)
+        val plum = Color(0xFF7D3D87)
+        lerp(indigo, plum, pinkWeight)
     }
 }
 
@@ -193,7 +208,7 @@ private fun AgslFluidAuroraBox(
 ) {
     val shader = remember { RuntimeShader(HYPER_OS_FLUID_AGSL) }
     val brush = remember(shader) { ShaderBrush(shader) }
-    val strength = if (isDark) 0.85f else 0.88f
+    val strength = if (isDark) 0.85f else 0.90f
 
     Box(
         modifier = modifier.drawBehind {
@@ -202,7 +217,14 @@ private fun AgslFluidAuroraBox(
             shader.setFloatUniform("uBaseColor", palette.base.red, palette.base.green, palette.base.blue, 1f)
             shader.setFloatUniform("uPinkCloud", palette.pink.red, palette.pink.green, palette.pink.blue, strength)
             shader.setFloatUniform("uBlueCloud", palette.blue.red, palette.blue.green, palette.blue.blue, strength)
-            shader.setFloatUniform("uVioletCloud", palette.violet.red, palette.violet.green, palette.violet.blue, strength * 0.86f)
+            shader.setFloatUniform("uVioletCloud", palette.violet.red, palette.violet.green, palette.violet.blue, strength * 0.82f)
+            shader.setFloatUniform(
+                "uHighlight",
+                palette.highlight.red,
+                palette.highlight.green,
+                palette.highlight.blue,
+                palette.highlightStrength,
+            )
             drawRect(brush = brush)
         },
     )
@@ -215,19 +237,19 @@ private fun FallbackFluidAuroraBox(
     readTime: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val alpha = if (isDark) 0.78f else 0.74f
+    val alpha = if (isDark) 0.76f else 0.72f
     Box(
         modifier = modifier.drawBehind {
             drawRect(color = palette.base)
-            val t = readTime() * 0.72f
+            val t = readTime() * 0.24f
             val w = size.width
             val h = size.height
-            val r = maxOf(w, h) * 0.62f
+            val r = maxOf(w, h) * 0.68f
 
             val clouds = listOf(
-                palette.violet to Offset(w * (0.5f + 0.44f * sin(t * 0.65f + 4.30f)), h * (0.44f + 0.36f * cos(t * 0.48f + 4.10f))),
-                palette.blue to Offset(w * (0.5f + 0.46f * sin(t * 0.65f + 2.15f)), h * (0.46f + 0.36f * cos(t * 0.48f + 2.05f))),
-                palette.pink to Offset(w * (0.5f + 0.46f * sin(t * 0.65f)), h * (0.42f + 0.36f * cos(t * 0.48f))),
+                palette.violet to Offset(w * (0.5f + 0.32f * sin(t * 0.48f + 1.85f)), h * (0.5f + 0.28f * cos(t * 0.42f + 1.40f))),
+                palette.blue to Offset(w * (0.55f + 0.36f * sin(t * 0.60f + 3.40f)), h * (0.42f - 0.38f * cos(t * 0.55f + 3.05f))),
+                palette.pink to Offset(w * (0.44f + 0.34f * sin(t * 0.60f + 0.35f)), h * (0.44f - 0.36f * cos(t * 0.55f))),
             )
             clouds.forEach { (col, center) ->
                 drawCircle(

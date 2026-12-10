@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -79,7 +80,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -96,13 +96,11 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
@@ -284,45 +282,34 @@ fun HomeScreen(
         ),
     )
 
+    val baseTextStyles = MiuixTheme.textStyles
+    val homeTopBarTextStyles = remember(baseTextStyles) {
+        baseTextStyles.copy(title1 = baseTextStyles.title1.copy(fontSize = 38.sp))
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = stringResource(R.string.app_name),
-                largeTitle = stringResource(R.string.app_name),
-                subtitle = "钱包卡面自定义",
-                scrollBehavior = scrollBehavior,
-                color = if (blurEnabled) Color.Transparent else surfaceColor,
-                modifier = if (blurEnabled) {
-                    Modifier.textureBlur(
-                        backdrop = backdrop,
-                        shape = RectangleShape,
-                        blurRadius = 24f,
-                        colors = topBarBlurColors,
-                    )
-                } else {
-                    Modifier
-                },
-                actions = {
-                    IconButton(onClick = { triggerRefresh(fromPull = false) }) {
-                        if (loading) {
-                            Box(
-                                modifier = Modifier.size(22.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(size = 20.dp, strokeWidth = 2.dp)
-                            }
-                        } else {
-                            MiuixSymbolIcon(
-                                symbol = MiuixIcons.Symbol.Refresh,
-                                contentDescription = "刷新",
-                                tint = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(22.dp),
-                                weight = SymbolWeights.Medium,
-                            )
-                        }
-                    }
-                },
-            )
+            MiuixTheme(
+                colors = MiuixTheme.colorScheme,
+                textStyles = homeTopBarTextStyles,
+            ) {
+                TopAppBar(
+                    title = stringResource(R.string.app_name),
+                    largeTitle = stringResource(R.string.app_name),
+                    scrollBehavior = scrollBehavior,
+                    color = if (blurEnabled) Color.Transparent else surfaceColor,
+                    modifier = if (blurEnabled) {
+                        Modifier.textureBlur(
+                            backdrop = backdrop,
+                            shape = RectangleShape,
+                            blurRadius = 24f,
+                            colors = topBarBlurColors,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
+            }
         },
     ) { innerPadding ->
         Box(
@@ -336,6 +323,7 @@ fun HomeScreen(
                 pullToRefreshState = pullToRefreshState,
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
                 topAppBarScrollBehavior = scrollBehavior,
+                refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新…", "刷新成功"),
             ) {
                 LazyColumn(
                     state = listState,

@@ -686,11 +686,16 @@ fun EditorScreen(
         if (dirty) showExitDialog = true else onDone()
     }
 
+    val surfaceColor = MiuixTheme.colorScheme.surface
     Scaffold(
         topBar = {
             SmallTopAppBar(
                 title = target.title,
                 subtitle = target.subtitle,
+                color = surfaceColor,
+                modifier = Modifier
+                    .background(surfaceColor)
+                    .padding(top = 12.dp),
                 navigationIcon = {
                     IconButton(onClick = { if (dirty) showExitDialog = true else onDone() }) {
                         MiuixSymbolIcon(
@@ -733,7 +738,7 @@ fun EditorScreen(
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Pinned preview + pinned TabRowWithContour above the scrolling tab body.
-            Column(modifier = Modifier.padding(top = innerPadding.calculateTopPadding() + 4.dp)) {
+            Column(modifier = Modifier.padding(top = innerPadding.calculateTopPadding() + 6.dp)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1166,7 +1171,8 @@ private fun CanvasQuickBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .squircleBackground(MiuixTheme.colorScheme.tertiaryContainer, 10.dp)
+                    .squircleClip(10.dp)
+                    .background(MiuixTheme.colorScheme.tertiaryContainer)
                     .clickable { onRenameSelected(selectedSpec.id) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1205,13 +1211,13 @@ private fun CanvasQuickBar(
         Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .squircleBackground(
-                    color = if (snapEnabled) {
+                .squircleClip(10.dp)
+                .background(
+                    if (snapEnabled) {
                         MiuixTheme.colorScheme.primaryContainer
                     } else {
                         MiuixTheme.colorScheme.secondaryContainer
                     },
-                    cornerRadius = 10.dp,
                 )
                 .clickable { onToggleSnap() }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1224,13 +1230,16 @@ private fun CanvasQuickBar(
                 } else {
                     MiuixTheme.colorScheme.onSurfaceVariantSummary
                 },
+                maxLines = 1,
+                softWrap = false,
             )
         }
         if (selectedSpec != null) {
             Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .squircleBackground(MiuixTheme.colorScheme.primary, 10.dp)
+                    .squircleClip(10.dp)
+                    .background(MiuixTheme.colorScheme.primary)
                     .clickable { onClearSelection() }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
@@ -1238,6 +1247,8 @@ private fun CanvasQuickBar(
                     text = "完成",
                     style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
                     color = MiuixTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -1281,7 +1292,8 @@ private fun EditorModeTabStrip(
             ) {
                 Row(
                     modifier = Modifier
-                        .squircleBackground(MiuixTheme.colorScheme.secondaryContainer, 10.dp)
+                        .squircleClip(10.dp)
+                        .background(MiuixTheme.colorScheme.secondaryContainer)
                         .clickable { onClearSelection() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1298,14 +1310,16 @@ private fun EditorModeTabStrip(
                         style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (active.kind == StickerKind.TEXT) "文字属性" else "图片贴纸属性",
                     style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onRequestRename(active.id) },
+                        .squircleClip(8.dp)
+                        .clickable { onRequestRename(active.id) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1634,13 +1648,17 @@ private fun BackgroundStudioTab(
             Button(
                 onClick = { onCfgChange(cfg.copy(flipX = !cfg.flipX)) },
                 colors = if (cfg.flipX) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                minWidth = 0.dp,
+                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text(if (cfg.flipX) "已水平翻转" else "水平翻转") }
+            ) { Text(if (cfg.flipX) "已水平翻转" else "水平翻转", maxLines = 1, softWrap = false) }
             Button(
                 onClick = { onCfgChange(cfg.copy(flipY = !cfg.flipY)) },
                 colors = if (cfg.flipY) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                minWidth = 0.dp,
+                insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text(if (cfg.flipY) "已垂直翻转" else "垂直翻转") }
+            ) { Text(if (cfg.flipY) "已垂直翻转" else "垂直翻转", maxLines = 1, softWrap = false) }
         }
     }
 
@@ -1673,7 +1691,8 @@ private fun QuickSourceTile(
     }
     Column(
         modifier = modifier
-            .squircleBackground(bgColor, 14.dp)
+            .squircleClip(14.dp)
+            .background(bgColor)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1702,7 +1721,8 @@ private fun MiniActionChip(
 ) {
     Box(
         modifier = Modifier
-            .squircleBackground(MiuixTheme.colorScheme.secondaryContainer, 8.dp)
+            .squircleClip(8.dp)
+            .background(MiuixTheme.colorScheme.secondaryContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
@@ -1710,6 +1730,8 @@ private fun MiniActionChip(
             text = label,
             style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
             color = MiuixTheme.colorScheme.onSecondaryContainer,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -2103,13 +2125,17 @@ private fun StickerStudioPanel(
                         Button(
                             onClick = { onCfgChange(spec.copy(italic = !spec.italic)) },
                             colors = if (spec.italic) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            minWidth = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.italic) "斜体 · 开" else "斜体") }
+                        ) { Text(if (spec.italic) "斜体 · 开" else "斜体", maxLines = 1, softWrap = false) }
                         Button(
                             onClick = { onCfgChange(spec.copy(underline = !spec.underline)) },
                             colors = if (spec.underline) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            minWidth = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.underline) "下划线 · 开" else "下划线") }
+                        ) { Text(if (spec.underline) "下划线 · 开" else "下划线", maxLines = 1, softWrap = false) }
                     }
                 }
             }
@@ -2232,13 +2258,17 @@ private fun StickerStudioPanel(
                         Button(
                             onClick = { onCfgChange(spec.copy(flipX = !spec.flipX)) },
                             colors = if (spec.flipX) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            minWidth = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.flipX) "已水平翻转" else "水平翻转") }
+                        ) { Text(if (spec.flipX) "已水平翻转" else "水平翻转", maxLines = 1, softWrap = false) }
                         Button(
                             onClick = { onCfgChange(spec.copy(flipY = !spec.flipY)) },
                             colors = if (spec.flipY) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
+                            minWidth = 0.dp,
+                            insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.flipY) "已垂直翻转" else "垂直翻转") }
+                        ) { Text(if (spec.flipY) "已垂直翻转" else "垂直翻转", maxLines = 1, softWrap = false) }
                     }
                 }
             }
@@ -2291,16 +2321,29 @@ private fun StickerTransformCard(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(-90f to "-90°", 0f to "0°", 90f to "+90°").forEach { (angle, label) ->
+            listOf(
+                Triple(-90f, "-90°", 1f),
+                Triple(0f, "0°", 0.85f),
+                Triple(90f, "+90°", 1f),
+            ).forEach { (angle, label, weight) ->
                 Button(
                     onClick = { onCfgChange(spec.copy(rot = angle)) },
-                    modifier = Modifier.weight(0.7f),
+                    modifier = Modifier.weight(weight),
+                    minWidth = 0.dp,
+                    insideMargin = PaddingValues(horizontal = 6.dp, vertical = 12.dp),
                     colors = if (abs(spec.rot - angle) < 0.5f) {
                         ButtonDefaults.buttonColorsPrimary()
                     } else {
                         ButtonDefaults.buttonColors()
                     },
-                ) { Text(label) }
+                ) {
+                    Text(
+                        text = label,
+                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
             Button(
                 onClick = {
@@ -2316,8 +2359,17 @@ private fun StickerTransformCard(
                         ),
                     )
                 },
-                modifier = Modifier.weight(1.1f),
-            ) { Text("居中重置") }
+                modifier = Modifier.weight(1.45f),
+                minWidth = 0.dp,
+                insideMargin = PaddingValues(horizontal = 6.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "居中重置",
+                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
@@ -2718,10 +2770,12 @@ private fun StickerRow(
                 style = MiuixTheme.textStyles.body1,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongPressName,
-                ),
+                modifier = Modifier
+                    .squircleClip(6.dp)
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongPressName,
+                    ),
             )
             Text(
                 text = if (spec.visible) "显示中" else "已隐藏",
@@ -2898,7 +2952,8 @@ private fun LabeledSlider(
             Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .squircleBackground(MiuixTheme.colorScheme.tertiaryContainer, 6.dp)
+                    .squircleClip(6.dp)
+                    .background(MiuixTheme.colorScheme.tertiaryContainer)
                     .clickable { showInputDialog = true }
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {

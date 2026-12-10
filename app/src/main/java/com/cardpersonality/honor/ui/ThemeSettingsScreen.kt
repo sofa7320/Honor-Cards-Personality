@@ -54,6 +54,7 @@ import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -154,7 +155,7 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                         SwitchPreference(
                             title = "模糊",
                             summary = if (shaderSupported) {
-                                "启用顶栏和底栏的模糊效果"
+                                "启用顶栏、底栏模糊及关于页动态背景"
                             } else {
                                 "当前系统版本不支持实时渲染模糊（需 Android 13+）"
                             },
@@ -192,7 +193,9 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { showScaleDialog = true },
+                                    .squircleClip(8.dp)
+                                    .clickable { showScaleDialog = true }
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {

@@ -103,7 +103,7 @@ fun MainShellScreen(
             } else {
                 NavigationBar(
                     color = dockedBarColor,
-                    showDivider = !blurEnabled && selectedTab == 0,
+                    showDivider = !blurEnabled,
                     modifier = if (blurEnabled) {
                         Modifier.textureBlur(
                             backdrop = bottomBackdrop,

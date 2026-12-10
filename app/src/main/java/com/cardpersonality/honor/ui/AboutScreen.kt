@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,14 +30,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.ui.components.HyperOSDynamicBackground
@@ -55,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Theme
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -147,17 +152,41 @@ fun AboutTabContent(
     }
 
     val isDark = MiuixTheme.colorScheme.surface.luminance() <= 0.5f
-    val clockState = rememberHyperOSClock()
-    val cardColors = CardDefaults.defaultColors(
-        color = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (isDark) 0.72f else 0.78f),
-    )
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        HyperOSDynamicBackground(
-            isDark = isDark,
-            readTime = { clockState.value },
-            modifier = Modifier.fillMaxSize(),
+    val dynamicBgEnabled = appearance.miuixBlurEnabled && remember { isRuntimeShaderSupported() }
+    val clockState = rememberHyperOSClock(enabled = dynamicBgEnabled)
+    val cardColors = if (dynamicBgEnabled) {
+        CardDefaults.defaultColors(
+            color = if (isDark) {
+                MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f)
+            } else {
+                Color.White.copy(alpha = 0.52f)
+            },
         )
+    } else {
+        CardDefaults.defaultColors()
+    }
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val heroTopSpace = (screenHeight * 0.13f).coerceIn(76.dp, 132.dp)
+    val heroBottomSpace = (screenHeight * 0.085f).coerceIn(52.dp, 88.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (!dynamicBgEnabled) {
+                    Modifier.background(MiuixTheme.colorScheme.surface)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        if (dynamicBgEnabled) {
+            HyperOSDynamicBackground(
+                isDark = isDark,
+                readTime = { clockState.value },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         LazyColumn(
             state = listState,
@@ -174,7 +203,12 @@ fun AboutTabContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = 24.dp, vertical = 26.dp),
+                        .padding(
+                            start = 24.dp,
+                            end = 24.dp,
+                            top = heroTopSpace,
+                            bottom = heroBottomSpace,
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (launcherIcon != null) {
@@ -182,7 +216,7 @@ fun AboutTabContent(
                             bitmap = launcherIcon,
                             contentDescription = null,
                             modifier = Modifier
-                                .size(88.dp)
+                                .size(92.dp)
                                 .squircleClip(24.dp),
                         )
                     } else {
@@ -190,17 +224,18 @@ fun AboutTabContent(
                             painter = painterResource(R.drawable.ic_launcher_foreground),
                             contentDescription = null,
                             modifier = Modifier
-                                .size(88.dp)
+                                .size(92.dp)
                                 .squircleClip(24.dp),
                         )
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(18.dp))
                     HeroDynamicTitle(
                         text = stringResource(R.string.app_name),
                         clockState = clockState,
                         isDark = isDark,
+                        dynamicTint = dynamicBgEnabled,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         text = "版本 ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         style = MiuixTheme.textStyles.footnote1,
@@ -373,11 +408,20 @@ private fun HeroDynamicTitle(
     text: String,
     clockState: State<Float>,
     isDark: Boolean,
+    dynamicTint: Boolean,
 ) {
-    val tint = hyperOSHeroTitleColor(timeSec = clockState.value, isDark = isDark)
+    val tint = if (dynamicTint) {
+        hyperOSHeroTitleColor(timeSec = clockState.value, isDark = isDark)
+    } else {
+        MiuixTheme.colorScheme.onSurface
+    }
     Text(
         text = text,
-        style = MiuixTheme.textStyles.title1.copy(fontWeight = FontWeight.SemiBold),
+        style = MiuixTheme.textStyles.title1.copy(
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.5.sp,
+        ),
         color = tint,
     )
 }

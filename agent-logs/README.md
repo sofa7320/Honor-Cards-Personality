@@ -38,3 +38,4 @@
 | 2026-12-10 | Antigravity | Miuix 更新至最新 (`0.9.5-rc05`) 与全量 UI/UX 优化 (`v0.2.26`) | 已完成 | [2026-12-10_antigravity_miuix-ui-ux-upgrade.md](./2026-12-10_antigravity_miuix-ui-ux-upgrade.md) |
 | 2026-12-10 | Antigravity | 双设计规范探索与首版 `v0.2.27` Pre-release | 已完成 | [2026-12-10_antigravity_v0227-dual-theme-and-prerelease.md](./2026-12-10_antigravity_v0227-dual-theme-and-prerelease.md) |
 | 2026-12-10 | Antigravity | 纯 Miuix 大规模 UI/UX 重构、HyperOS 视频校准背景与编辑页工作台升级 | 已完成 | [2026-12-10_antigravity_v0227-pure-miuix-redesign.md](./2026-12-10_antigravity_v0227-pure-miuix-redesign.md) |
+| 2026-12-10 | Antigravity | 第三轮精细打磨：3 段视频校准 HyperOS 背景、大留白 Hero 与半透卡片、模糊联动、编辑页留白/圆角裁剪/旋转不换行、首页大标题与中文下拉刷新 (`v0.2.27`) | 已完成 | [2026-12-10_antigravity_v0227-ui-polish-r3.md](./2026-12-10_antigravity_v0227-ui-polish-r3.md) |
