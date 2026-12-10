@@ -1,7 +1,7 @@
-# 荣耀卡面工坊 — Windows 构建脚本（PowerShell 7 / Windows PowerShell 5.1）
+﻿# 荣耀卡面工坊 — Windows 构建脚本（PowerShell 7 / Windows PowerShell 5.1）
 #
 # 用法：
-#   $env:JAVA_HOME    = "C:\path\to\jdk-17"
+#   $env:JAVA_HOME    = "C:\path\to\jdk-21"
 #   $env:ANDROID_HOME = "C:\path\to\android-sdk"
 #   pwsh -File scripts/build.ps1                          # 默认 :app:assembleDebug
 #   pwsh -File scripts/build.ps1 -Tasks "clean :app:assembleDebug"
@@ -25,7 +25,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
 if (-not $JavaHome -or -not (Test-Path $JavaHome)) {
-    throw "JAVA_HOME 未设置或不存在。请设置 env:JAVA_HOME 为 JDK 17 目录（或用 -JavaHome 指定）。"
+    throw "JAVA_HOME 未设置或不存在。请设置 env:JAVA_HOME 为 JDK 21+ 目录（或用 -JavaHome 指定）。"
 }
 if (-not $AndroidHome -or -not (Test-Path $AndroidHome)) {
     throw "ANDROID_HOME 未设置或不存在。请设置 env:ANDROID_HOME 为 Android SDK 目录（或用 -AndroidHome 指定）。"
@@ -47,7 +47,7 @@ if (-not $gradle) {
     } else {
         $cmd = Get-Command gradle.bat -ErrorAction SilentlyContinue
         if (-not $cmd) { $cmd = Get-Command gradle -ErrorAction SilentlyContinue }
-        if (-not $cmd) { throw "未找到 gradle。请安装 Gradle 8.13、生成 wrapper 或用 -GradleCmd 指定。" }
+        if (-not $cmd) { throw "未找到 gradle。请安装 Gradle 9.9.3、生成 wrapper 或用 -GradleCmd 指定。" }
         $gradle = $cmd.Source
     }
 }

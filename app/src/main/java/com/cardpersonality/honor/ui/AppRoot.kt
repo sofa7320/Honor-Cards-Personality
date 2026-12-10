@@ -1,153 +1,174 @@
 package com.cardpersonality.honor.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme
-import kotlinx.coroutines.delay
+import com.cardpersonality.honor.ui.theme.DesignSystem
+import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
+import kotlinx.serialization.Serializable
+import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
+import top.yukonga.miuix.kmp.nav.core.NavDisplay
+import top.yukonga.miuix.kmp.nav.core.NavKey
+import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
+import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
+import top.yukonga.miuix.kmp.nav.transition.NavTransitions
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * Immutable navigation entry. Each transition renders from its own entry snapshot, so the outgoing
- * editor keeps showing the editor (with its target) while sliding out — it never flips to Home.
- */
-sealed interface NavEntry {
-    val key: String
-    val depth: Int
+@Serializable
+sealed interface AppRoute : NavKey {
+    @Serializable
+    data object Home : AppRoute
 
-    data class Home(val snapshot: HomeSnapshot?) : NavEntry {
-        override val key: String = "__home__"
-        override val depth: Int = 0
-    }
+    @Serializable
+    data object ThemeSettings : AppRoute
 
-    data class Editor(val target: EditorTarget) : NavEntry {
-        override val key: String = "editor:${target.key.fileKey}"
-        override val depth: Int = 1
-    }
+    @Serializable
+    data class Editor(
+        val type: String,
+        val id: String,
+        val title: String,
+        val subtitle: String = "",
+        val appElementIds: List<String> = emptyList(),
+        val walletPackage: String? = null,
+        val faceUrl: String? = null,
+    ) : AppRoute {
+        fun toTarget(): EditorTarget = EditorTarget(
+            key = CardKey(type, id),
+            title = title,
+            subtitle = subtitle,
+            appElementIds = appElementIds,
+            walletPackage = walletPackage,
+            faceUrl = faceUrl,
+        )
 
-    data object About : NavEntry {
-        override val key: String = "__about__"
-        override val depth: Int = 1
+        companion object {
+            fun fromTarget(target: EditorTarget): Editor = Editor(
+                type = target.key.type,
+                id = target.key.id,
+                title = target.title,
+                subtitle = target.subtitle,
+                appElementIds = target.appElementIds,
+                walletPackage = target.walletPackage,
+                faceUrl = target.faceUrl,
+            )
+        }
     }
 }
 
 /**
  * Root composable of 药做卡面 (hosted by [com.cardpersonality.honor.MainActivity]).
  *
- * Round 31: navigation uses immutable [NavEntry] snapshots kept in a registry for the duration of
- * the transition. The outgoing page therefore renders its own entry (editor stays an editor) and
- * Home refresh/thumbnail work is paused until the slide finishes.
+ * Uses Miuix's [NavDisplay] (`miuix-nav`) with continuous depth-driven transitions, configurable
+ * predictive back & edge swipe-dismiss gestures, and hoisted tab/scroll state so returning from
+ * the editor or Theme Settings preserves tab selection and scroll position.
  */
 @Composable
 fun CardPersonalityApp() {
+    val ctx = LocalContext.current
+    var homeSnapshot by remember { mutableStateOf<HomeSnapshot?>(null) }
+    val homeListState = rememberLazyListState()
+    val aboutListState = rememberLazyListState()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val backStack = rememberNavBackStack<AppRoute>(AppRoute.Home)
+
     CardPersonalityTheme {
-        val ctx = LocalContext.current
-        var homeSnapshot by remember { mutableStateOf<HomeSnapshot?>(null) }
-        val homeListState = androidx.compose.foundation.lazy.rememberLazyListState()
-        var navEntry by remember { mutableStateOf<NavEntry>(NavEntry.Home(null)) }
-        val entries = remember { mutableStateMapOf<String, NavEntry>() }
-        var transitionActive by remember { mutableStateOf(false) }
+        val appearance = LocalAppAppearanceState.current
 
-        // Keep every visited entry until its slide-out has finished (outgoing content needs it).
-        LaunchedEffect(navEntry) { entries[navEntry.key] = navEntry }
-
-        val navKey = navEntry.key
-        LaunchedEffect(navKey) {
-            transitionActive = true
-            delay(400)
-            transitionActive = false
-            // Drop stale entries only after the transition has completed.
-            entries.keys.filter { it != navKey }.forEach { entries.remove(it) }
+        fun popTop() {
+            if (backStack.size > 1) {
+                backStack.removeLastOrNull()
+            }
         }
 
-        fun go(entry: NavEntry) {
-            transitionActive = true
-            navEntry = entry
+        val rootBg = if (appearance.designSystem == DesignSystem.MATERIAL_EXPRESSIVE) {
+            MaterialTheme.colorScheme.surfaceContainer
+        } else {
+            MiuixTheme.colorScheme.surface
         }
 
-        val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
-            durationMillis = 300,
-            easing = FastOutSlowInEasing,
-        )
-        val fadeSpec = tween<Float>(durationMillis = 300, easing = FastOutSlowInEasing)
-
-        // Round 12: system back from About returns to the app's Home screen, not the launcher.
-        BackHandler(enabled = navEntry is NavEntry.About) {
-            go(NavEntry.Home(homeSnapshot))
+        val swipeDismissForSubpage = if (appearance.swipeBackEnabled) {
+            NavSwipeDirection.LeftToRight
+        } else {
+            NavSwipeDirection.None
         }
 
-        AnimatedContent(
-            targetState = navKey,
-            transitionSpec = {
-                // Forward: Home -> (Editor/About): new page from the right, old page to the left.
-                // Back: current page slides out to the right, Home enters from the left. Only one
-                // transition can run because targetState only changes when navEntry changes.
-                val forward = initialState == "__home__" && targetState != "__home__"
-                if (forward) {
-                    (slideInHorizontally(slideSpec) { it } + fadeIn(fadeSpec)) togetherWith
-                        (slideOutHorizontally(slideSpec) { -it / 4 } + fadeOut(fadeSpec))
-                } else {
-                    (slideInHorizontally(slideSpec) { -it / 4 } + fadeIn(fadeSpec)) togetherWith
-                        (slideOutHorizontally(slideSpec) { it } + fadeOut(fadeSpec))
-                }
-            },
-            label = "screen-slide",
-        ) { currentKey ->
-            val entry = entries[currentKey] ?: navEntry
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MiuixTheme.colorScheme.background),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(rootBg),
+        ) {
+            NavDisplay(
+                backStack = backStack,
+                transition = NavTransitions.MiuixDefault,
+                onBack = { popTop() },
             ) {
-                when (entry) {
-                    is NavEntry.Editor -> EditorScreen(
+                entry<AppRoute.Home> {
+                    val navTransition = LocalNavTransitionScope.current
+                    MainShellScreen(
                         ctx = ctx,
-                        target = entry.target,
-                        onDone = {
-                            if (navEntry is NavEntry.Editor) {
-                                go(NavEntry.Home(homeSnapshot))
+                        selectedTab = selectedTab,
+                        onSelectTab = { selectedTab = it },
+                        onOpenEditor = { target ->
+                            val route = AppRoute.Editor.fromTarget(target)
+                            if (backStack.lastOrNull() != route) {
+                                backStack.add(route)
                             }
                         },
-                    )
-                    NavEntry.About -> AboutScreen(
-                        ctx = ctx,
-                        onBack = { go(NavEntry.Home(homeSnapshot)) },
-                    )
-                    is NavEntry.Home -> HomeScreen(
-                        ctx = ctx,
-                        onOpenEditor = { go(NavEntry.Editor(it)) },
-                        onOpenAbout = { go(NavEntry.About) },
-                        initialSnapshot = entry.snapshot ?: homeSnapshot,
-                        onSnapshot = { snapshot ->
-                            homeSnapshot = snapshot
-                            entries["__home__"] = NavEntry.Home(snapshot)
+                        onOpenThemeSettings = {
+                            if (backStack.lastOrNull() != AppRoute.ThemeSettings) {
+                                backStack.add(AppRoute.ThemeSettings)
+                            }
                         },
-                        listState = homeListState,
-                        allowAutoRefresh = !transitionActive,
+                        homeSnapshot = homeSnapshot,
+                        onSnapshot = { snapshot -> homeSnapshot = snapshot },
+                        homeListState = homeListState,
+                        aboutListState = aboutListState,
+                        allowAutoRefresh = !navTransition.isRunning,
+                    )
+                }
+
+                entry<AppRoute.ThemeSettings>(
+                    swipeDismiss = swipeDismissForSubpage,
+                ) {
+                    // When predictive back is turned off, intercept standard back cleanly without predictive preview.
+                    BackHandler(enabled = !appearance.predictiveBackEnabled && backStack.size > 1) {
+                        popTop()
+                    }
+                    ThemeSettingsScreen(
+                        onBack = { popTop() },
+                    )
+                }
+
+                // Editor owns canvas drag/pinch gestures and has its own unsaved-changes BackHandler,
+                // so edge swipe-dismiss is disabled here to prevent gesture conflicts.
+                entry<AppRoute.Editor>(
+                    swipeDismiss = NavSwipeDirection.None,
+                ) { route ->
+                    val target = remember(route) { route.toTarget() }
+                    EditorScreen(
+                        ctx = ctx,
+                        target = target,
+                        onDone = {
+                            if (backStack.lastOrNull() == route) {
+                                popTop()
+                            }
+                        },
                     )
                 }
             }
         }
     }
 }
-
-private val NavEntry.CompanionHolder: Unit get() = Unit
-

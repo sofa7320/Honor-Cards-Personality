@@ -16,10 +16,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  COMPILE_SDK: '37'
-  BUILD_TOOLS: '36.0.0'
-  GRADLE_VERSION: '8.13'
-  JAVA_VERSION: '17'
+  COMPILE_SDK: '37.2'
+  BUILD_TOOLS: '37.0.0'
+  GRADLE_VERSION: '9.9.3'
+  JAVA_VERSION: '21'
 
 jobs:
   build:

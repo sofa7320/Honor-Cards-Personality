@@ -22,9 +22,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 | 组件 | 用途 | 许可证 |
 |---|---|---|
-| [Miuix](https://github.com/compose-miuix-ui/miuix)（`top.yukonga.miuix.kmp:miuix-ui`、`miuix-icons`、`miuix-preference`、`miuix-blur`） | 界面组件与设计规范 | Apache License 2.0 |
-| [AndroidX / Jetpack Compose](https://developer.android.com/jetpack)（core-ktx、activity-compose、lifecycle、compose-ui/foundation/runtime、material3） | Android/Compose 基础库 | Apache License 2.0 |
-| [Kotlin Standard Library](https://kotlinlang.org/) | Kotlin 运行时 | Apache License 2.0 |
+| [Miuix](https://github.com/compose-miuix-ui/miuix)（`top.yukonga.miuix.kmp:miuix-ui`、`miuix-preference`、`miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav`） | 界面组件与设计规范 | Apache License 2.0 |
+| [AndroidX / Jetpack Compose](https://developer.android.com/jetpack)（core-ktx、activity-compose、lifecycle、compose-ui/foundation/runtime、material3） | Android/Compose 基础库与 Material 3 Expressive | Apache License 2.0 |
+| [MaterialKolor `material-color-utilities`](https://github.com/jordond/MaterialKolor) | Material 3 动态调色板算法与色彩规范 | Apache License 2.0 |
+| [Kotlin Standard Library / kotlinx.serialization](https://kotlinlang.org/) | Kotlin 运行时与路由序列化 | Apache License 2.0 |
 
 ## 构建期依赖（不随 APK 分发）
 

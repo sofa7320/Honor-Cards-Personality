@@ -1,56 +1,57 @@
 package com.cardpersonality.honor.ui.components
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowBottomSheet
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 /**
- * Miuix-styled modal dialog backed by a plain Compose [Dialog].
+ * Miuix-native modal dialog backed by [WindowDialog].
  *
- * Deliberately NOT Miuix's OverlayDialog: that one needs `LocalDialogStates`/`MiuixPopupHost`
- * from a Scaffold ancestor, which made dialogs composed outside the Scaffold content invisible.
- * A real Dialog window always renders and still inherits the Miuix theme composition locals.
+ * Callers must keep this composable mounted unconditionally and drive visibility with [show] so
+ * Miuix's enter/exit spring motion completes smoothly.
  */
 @Composable
 fun PanelDialog(
+    show: Boolean,
     title: String,
     summary: String? = null,
     onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismissRequest) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp),
-            cornerRadius = 22.dp,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp),
-            ) {
-                Text(title, style = MiuixTheme.textStyles.title4)
-                if (!summary.isNullOrEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = summary,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    )
-                }
-                Spacer(Modifier.height(18.dp))
-                content()
-            }
-        }
-    }
+    WindowDialog(
+        show = show,
+        modifier = modifier,
+        title = title,
+        summary = summary,
+        onDismissRequest = onDismissRequest,
+        content = content,
+    )
+}
+
+/**
+ * Miuix-native draggable bottom sheet backed by [WindowBottomSheet].
+ *
+ * Callers must keep this composable mounted unconditionally and drive visibility with [show].
+ */
+@Composable
+fun PanelBottomSheet(
+    show: Boolean,
+    title: String? = null,
+    startAction: @Composable (() -> Unit)? = null,
+    endAction: @Composable (() -> Unit)? = null,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    WindowBottomSheet(
+        show = show,
+        modifier = modifier,
+        title = title,
+        startAction = startAction,
+        endAction = endAction,
+        onDismissRequest = onDismissRequest,
+        content = content,
+    )
 }
