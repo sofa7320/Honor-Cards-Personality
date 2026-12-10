@@ -28,8 +28,7 @@
   - AGP `9.5.3`（使用 AGP 9 内置 Kotlin，勿再应用 `org.jetbrains.kotlin.android`）
   - Kotlin `2.5.0`（Compose Compiler + Serialization）
   - Android `compileSdk 37.2` + `buildToolsVersion 37.0.0`（`minSdk 28`，`targetSdk 36`）
-  - Miuix `0.9.5-rc05`（`miuix-ui`、`miuix-preference`、`miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav`）
-  - Material 3 Expressive：`androidx.compose.material3:material3:1.5.0` + `com.materialkolor:material-color-utilities:6.1.0`
+  - 纯 Miuix `0.9.5-rc05`（`miuix-ui`、`miuix-preference`、`miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav`；已按用户要求移除 Material 3）
 - **版本策略**：`versionCode` 永久固定为 `1`，`versionName` 随版本递增（当前 `0.2.27`）。
 
 ## 工作进度索引
@@ -37,4 +36,5 @@
 | 日期 | 智能体 | 任务主题 | 状态 | 日志文件 |
 | --- | --- | --- | --- | --- |
 | 2026-12-10 | Antigravity | Miuix 更新至最新 (`0.9.5-rc05`) 与全量 UI/UX 优化 (`v0.2.26`) | 已完成 | [2026-12-10_antigravity_miuix-ui-ux-upgrade.md](./2026-12-10_antigravity_miuix-ui-ux-upgrade.md) |
-| 2026-12-10 | Antigravity | 双设计规范、底栏/关于重构、HyperOS 动态背景、调色盘重做与 Pre-release (`v0.2.27`) | 已完成 | [2026-12-10_antigravity_v0227-dual-theme-and-prerelease.md](./2026-12-10_antigravity_v0227-dual-theme-and-prerelease.md) |
+| 2026-12-10 | Antigravity | 双设计规范探索与首版 `v0.2.27` Pre-release | 已完成 | [2026-12-10_antigravity_v0227-dual-theme-and-prerelease.md](./2026-12-10_antigravity_v0227-dual-theme-and-prerelease.md) |
+| 2026-12-10 | Antigravity | 纯 Miuix 大规模 UI/UX 重构、HyperOS 视频校准背景与编辑页工作台升级 | 已完成 | [2026-12-10_antigravity_v0227-pure-miuix-redesign.md](./2026-12-10_antigravity_v0227-pure-miuix-redesign.md) |

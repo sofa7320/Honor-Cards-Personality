@@ -123,7 +123,5 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-squircle:0.9.5-rc05")
     implementation("top.yukonga.miuix.kmp:miuix-blur:0.9.5-rc05")
     implementation("top.yukonga.miuix.kmp:miuix-nav:0.9.5-rc05")
-    implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("com.materialkolor:material-color-utilities:6.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 }

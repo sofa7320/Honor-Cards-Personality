@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -16,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme
-import com.cardpersonality.honor.ui.theme.DesignSystem
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
@@ -69,7 +67,7 @@ sealed interface AppRoute : NavKey {
 }
 
 /**
- * Root composable of 药做卡面 (hosted by [com.cardpersonality.honor.MainActivity]).
+ * Pure Miuix root composable of 药做卡面 (hosted by [com.cardpersonality.honor.MainActivity]).
  *
  * Uses Miuix's [NavDisplay] (`miuix-nav`) with continuous depth-driven transitions, configurable
  * predictive back & edge swipe-dismiss gestures, and hoisted tab/scroll state so returning from
@@ -93,12 +91,6 @@ fun CardPersonalityApp() {
             }
         }
 
-        val rootBg = if (appearance.designSystem == DesignSystem.MATERIAL_EXPRESSIVE) {
-            MaterialTheme.colorScheme.surfaceContainer
-        } else {
-            MiuixTheme.colorScheme.surface
-        }
-
         val swipeDismissForSubpage = if (appearance.swipeBackEnabled) {
             NavSwipeDirection.LeftToRight
         } else {
@@ -108,7 +100,7 @@ fun CardPersonalityApp() {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(rootBg),
+                .background(MiuixTheme.colorScheme.surface),
         ) {
             NavDisplay(
                 backStack = backStack,
@@ -143,7 +135,6 @@ fun CardPersonalityApp() {
                 entry<AppRoute.ThemeSettings>(
                     swipeDismiss = swipeDismissForSubpage,
                 ) {
-                    // When predictive back is turned off, intercept standard back cleanly without predictive preview.
                     BackHandler(enabled = !appearance.predictiveBackEnabled && backStack.size > 1) {
                         popTop()
                     }
