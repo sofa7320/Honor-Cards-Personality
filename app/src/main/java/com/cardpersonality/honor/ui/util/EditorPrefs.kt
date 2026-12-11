@@ -11,12 +11,10 @@ object EditorPrefs {
     private const val KEY_SNAP = "auto_snap"
     private const val KEY_EXPORT_SCALE = "export_scale"
     private const val KEY_THEME_MODE = "theme_mode"
-    private const val KEY_DESIGN_SYSTEM = "design_system"
     private const val KEY_MIUIX_BLUR = "miuix_blur_enabled"
     private const val KEY_MIUIX_FLOATING_BAR = "miuix_floating_bottom_bar"
-    private const val KEY_M3_SEED_COLOR = "m3_seed_color"
-    private const val KEY_M3_PALETTE_STYLE = "m3_palette_style"
-    private const val KEY_M3_COLOR_SPEC = "m3_color_spec"
+    private const val KEY_LIQUID_GLASS_BAR = "liquid_glass_bottom_bar"
+    private const val KEY_BOTTOM_BAR_STYLE = "bottom_bar_style"
     private const val KEY_PREDICTIVE_BACK = "predictive_back_enabled"
     private const val KEY_SWIPE_BACK = "swipe_back_enabled"
     private const val KEY_UI_SCALE = "ui_scale"
@@ -40,17 +38,9 @@ object EditorPrefs {
         prefs(ctx).edit().putInt(KEY_EXPORT_SCALE, scale.coerceIn(1, 10)).apply()
     }
 
-    /** Design system: 0 = Miuix, 1 = Material 3 Expressive. */
-    fun getDesignSystem(ctx: Context): Int =
-        prefs(ctx).getInt(KEY_DESIGN_SYSTEM, 0).coerceIn(0, 1)
-
-    fun setDesignSystem(ctx: Context, index: Int) {
-        prefs(ctx).edit().putInt(KEY_DESIGN_SYSTEM, index.coerceIn(0, 1)).apply()
-    }
-
     /**
      * Theme mode index (0..2): System, Light, Dark.
-     * Coerces legacy v0.2.26 Monet indices (3..5) down via modulo 3 so Miuix never enables Monet.
+     * Coerces legacy Monet indices (3..5) via modulo 3 so Miuix never enables Monet.
      */
     fun getThemeModeIndex(ctx: Context): Int {
         val raw = prefs(ctx).getInt(KEY_THEME_MODE, 0).coerceIn(0, 5)
@@ -68,37 +58,25 @@ object EditorPrefs {
         prefs(ctx).edit().putBoolean(KEY_MIUIX_BLUR, enabled).apply()
     }
 
-    fun isMiuixFloatingBottomBar(ctx: Context): Boolean =
-        prefs(ctx).getBoolean(KEY_MIUIX_FLOATING_BAR, false)
-
-    fun setMiuixFloatingBottomBar(ctx: Context, enabled: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_MIUIX_FLOATING_BAR, enabled).apply()
+    fun getBottomBarStyleIndex(ctx: Context): Int {
+        val p = prefs(ctx)
+        if (p.contains(KEY_BOTTOM_BAR_STYLE)) {
+            return p.getInt(KEY_BOTTOM_BAR_STYLE, 0).coerceIn(0, 2)
+        }
+        return when {
+            p.getBoolean(KEY_LIQUID_GLASS_BAR, false) -> 2
+            p.getBoolean(KEY_MIUIX_FLOATING_BAR, false) -> 1
+            else -> 0
+        }
     }
 
-    /** Material 3 Expressive Monet seed color ARGB; null = default (system/wallpaper accent). */
-    fun getM3SeedColor(ctx: Context): Int? {
-        val raw = prefs(ctx).getInt(KEY_M3_SEED_COLOR, 0)
-        return if (raw == 0) null else raw
-    }
-
-    fun setM3SeedColor(ctx: Context, argb: Int?) {
-        prefs(ctx).edit().putInt(KEY_M3_SEED_COLOR, argb ?: 0).apply()
-    }
-
-    /** Material 3 Expressive palette style index (0..8). */
-    fun getM3PaletteStyle(ctx: Context): Int =
-        prefs(ctx).getInt(KEY_M3_PALETTE_STYLE, 0).coerceIn(0, 8)
-
-    fun setM3PaletteStyle(ctx: Context, index: Int) {
-        prefs(ctx).edit().putInt(KEY_M3_PALETTE_STYLE, index.coerceIn(0, 8)).apply()
-    }
-
-    /** Material 3 Expressive color spec: 0 = Expressive (2025), 1 = Standard (2021). */
-    fun getM3ColorSpec(ctx: Context): Int =
-        prefs(ctx).getInt(KEY_M3_COLOR_SPEC, 0).coerceIn(0, 1)
-
-    fun setM3ColorSpec(ctx: Context, index: Int) {
-        prefs(ctx).edit().putInt(KEY_M3_COLOR_SPEC, index.coerceIn(0, 1)).apply()
+    fun setBottomBarStyleIndex(ctx: Context, index: Int) {
+        val v = index.coerceIn(0, 2)
+        prefs(ctx).edit()
+            .putInt(KEY_BOTTOM_BAR_STYLE, v)
+            .putBoolean(KEY_MIUIX_FLOATING_BAR, v == 1)
+            .putBoolean(KEY_LIQUID_GLASS_BAR, v == 2)
+            .apply()
     }
 
     fun isPredictiveBackEnabled(ctx: Context): Boolean =

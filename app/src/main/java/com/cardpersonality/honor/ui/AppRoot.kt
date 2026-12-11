@@ -1,12 +1,14 @@
 package com.cardpersonality.honor.ui
 
+import android.app.Activity
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,66 +16,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.cardpersonality.honor.data.CardKey
+import com.cardpersonality.honor.EditorActivity
+import com.cardpersonality.honor.FaceTypefaces
+import com.cardpersonality.honor.OpenSourceActivity
+import com.cardpersonality.honor.ThemeSettingsActivity
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme
-import com.cardpersonality.honor.ui.theme.DesignSystem
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
-import kotlinx.serialization.Serializable
-import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
-import top.yukonga.miuix.kmp.nav.core.NavDisplay
-import top.yukonga.miuix.kmp.nav.core.NavKey
-import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
-import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
-import top.yukonga.miuix.kmp.nav.transition.NavTransitions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@Serializable
-sealed interface AppRoute : NavKey {
-    @Serializable
-    data object Home : AppRoute
-
-    @Serializable
-    data object ThemeSettings : AppRoute
-
-    @Serializable
-    data class Editor(
-        val type: String,
-        val id: String,
-        val title: String,
-        val subtitle: String = "",
-        val appElementIds: List<String> = emptyList(),
-        val walletPackage: String? = null,
-        val faceUrl: String? = null,
-    ) : AppRoute {
-        fun toTarget(): EditorTarget = EditorTarget(
-            key = CardKey(type, id),
-            title = title,
-            subtitle = subtitle,
-            appElementIds = appElementIds,
-            walletPackage = walletPackage,
-            faceUrl = faceUrl,
-        )
-
-        companion object {
-            fun fromTarget(target: EditorTarget): Editor = Editor(
-                type = target.key.type,
-                id = target.key.id,
-                title = target.title,
-                subtitle = target.subtitle,
-                appElementIds = target.appElementIds,
-                walletPackage = target.walletPackage,
-                faceUrl = target.faceUrl,
-            )
-        }
-    }
-}
-
 /**
- * Root composable of 药做卡面 (hosted by [com.cardpersonality.honor.MainActivity]).
+ * Pure Miuix root composable of 药做卡面 (hosted by [com.cardpersonality.honor.MainActivity]).
  *
- * Uses Miuix's [NavDisplay] (`miuix-nav`) with continuous depth-driven transitions, configurable
- * predictive back & edge swipe-dismiss gestures, and hoisted tab/scroll state so returning from
- * the editor or Theme Settings preserves tab selection and scroll position.
+ * Subpages (`ThemeSettingsActivity`, `OpenSourceActivity`, `EditorActivity`) run as dedicated
+ * Android Activities so system edge back uses native `TYPE_CROSS_ACTIVITY` and `MainActivity`
+ * back-to-home uses native `TYPE_RETURN_TO_HOME` predictive-back animations with the OS indicator.
  */
 @Composable
 fun CardPersonalityApp() {
@@ -82,93 +40,59 @@ fun CardPersonalityApp() {
     val homeListState = rememberLazyListState()
     val aboutListState = rememberLazyListState()
     var selectedTab by remember { mutableIntStateOf(0) }
-    val backStack = rememberNavBackStack<AppRoute>(AppRoute.Home)
+
+    // Pre-warm system font resolution off the main thread so opening the Editor after cold start
+    // does not stutter while scanning/resolving CJK & Latin font families.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                FaceTypefaces.BUILT_IN_FAMILIES
+                FaceTypefaces.resolve(null, null, 700, false)
+            }
+        }
+    }
 
     CardPersonalityTheme {
         val appearance = LocalAppAppearanceState.current
-
-        fun popTop() {
-            if (backStack.size > 1) {
-                backStack.removeLastOrNull()
+        if (!appearance.predictiveBackEnabled) {
+            BackHandler(enabled = true) {
+                (ctx as? Activity)?.finish()
             }
-        }
-
-        val rootBg = if (appearance.designSystem == DesignSystem.MATERIAL_EXPRESSIVE) {
-            MaterialTheme.colorScheme.surfaceContainer
-        } else {
-            MiuixTheme.colorScheme.surface
-        }
-
-        val swipeDismissForSubpage = if (appearance.swipeBackEnabled) {
-            NavSwipeDirection.LeftToRight
-        } else {
-            NavSwipeDirection.None
         }
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(rootBg),
+                .background(MiuixTheme.colorScheme.surface),
         ) {
-            NavDisplay(
-                backStack = backStack,
-                transition = NavTransitions.MiuixDefault,
-                onBack = { popTop() },
-            ) {
-                entry<AppRoute.Home> {
-                    val navTransition = LocalNavTransitionScope.current
-                    MainShellScreen(
-                        ctx = ctx,
-                        selectedTab = selectedTab,
-                        onSelectTab = { selectedTab = it },
-                        onOpenEditor = { target ->
-                            val route = AppRoute.Editor.fromTarget(target)
-                            if (backStack.lastOrNull() != route) {
-                                backStack.add(route)
-                            }
-                        },
-                        onOpenThemeSettings = {
-                            if (backStack.lastOrNull() != AppRoute.ThemeSettings) {
-                                backStack.add(AppRoute.ThemeSettings)
-                            }
-                        },
-                        homeSnapshot = homeSnapshot,
-                        onSnapshot = { snapshot -> homeSnapshot = snapshot },
-                        homeListState = homeListState,
-                        aboutListState = aboutListState,
-                        allowAutoRefresh = !navTransition.isRunning,
+            MainShellScreen(
+                ctx = ctx,
+                selectedTab = selectedTab,
+                onSelectTab = { selectedTab = it },
+                onOpenEditor = { target ->
+                    ctx.startActivity(
+                        EditorActivity.createIntent(ctx, target)
+                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     )
-                }
-
-                entry<AppRoute.ThemeSettings>(
-                    swipeDismiss = swipeDismissForSubpage,
-                ) {
-                    // When predictive back is turned off, intercept standard back cleanly without predictive preview.
-                    BackHandler(enabled = !appearance.predictiveBackEnabled && backStack.size > 1) {
-                        popTop()
-                    }
-                    ThemeSettingsScreen(
-                        onBack = { popTop() },
+                },
+                onOpenThemeSettings = {
+                    ctx.startActivity(
+                        Intent(ctx, ThemeSettingsActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     )
-                }
-
-                // Editor owns canvas drag/pinch gestures and has its own unsaved-changes BackHandler,
-                // so edge swipe-dismiss is disabled here to prevent gesture conflicts.
-                entry<AppRoute.Editor>(
-                    swipeDismiss = NavSwipeDirection.None,
-                ) { route ->
-                    val target = remember(route) { route.toTarget() }
-                    EditorScreen(
-                        ctx = ctx,
-                        target = target,
-                        onDone = {
-                            if (backStack.lastOrNull() == route) {
-                                popTop()
-                            }
-                        },
+                },
+                onOpenOpenSource = {
+                    ctx.startActivity(
+                        Intent(ctx, OpenSourceActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     )
-                }
-            }
+                },
+                homeSnapshot = homeSnapshot,
+                onSnapshot = { snapshot -> homeSnapshot = snapshot },
+                homeListState = homeListState,
+                aboutListState = aboutListState,
+                allowAutoRefresh = true,
+            )
         }
     }
 }

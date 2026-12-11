@@ -6,10 +6,9 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -17,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -25,14 +25,21 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val HYPER_OS_AURORA_AGSL = """
+private const val HYPER_OS_FLUID_AGSL = """
 uniform float2 uResolution;
 uniform float uTime;
 uniform float4 uBaseColor;
-uniform float4 uColor1;
-uniform float4 uColor2;
-uniform float4 uColor3;
-uniform float4 uColor4;
+uniform float4 uPinkCloud;
+uniform float4 uBlueCloud;
+uniform float4 uVioletCloud;
+uniform float4 uHighlight;
+
+float ribbonGlow(float2 d, float angle, float rx, float ry) {
+    float cs = cos(angle);
+    float sn = sin(angle);
+    float2 r = float2(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
+    return exp(-(r.x * r.x * rx + r.y * r.y * ry));
+}
 
 float4 main(float2 fragCoord) {
     float2 res = max(uResolution, float2(1.0, 1.0));
@@ -40,105 +47,157 @@ float4 main(float2 fragCoord) {
     float aspect = res.x / res.y;
     float2 p = float2((uv.x - 0.5) * aspect, uv.y - 0.5);
 
-    float t = uTime * 0.24;
-    // Gentle organic flow warp matching HyperOS mesh gradient
-    p += 0.08 * float2(
-        sin(p.y * 2.4 + t * 1.1) + cos(p.x * 1.7 - t * 0.8),
-        cos(p.x * 2.2 + t * 0.9) - sin(p.y * 1.9 + t * 0.7)
+    // Fluid, sweeping ~8s primary flow with asymmetric silk-wave interference
+    float t = uTime * 0.78;
+
+    // Two-stage fluid domain warp so color currents visibly glide and curl
+    float2 q = float2(
+        sin(uv.y * 2.9 + t * 0.92) * 0.16 + cos(uv.x * 2.3 - t * 0.74) * 0.11,
+        cos(uv.x * 2.7 - t * 0.86) * 0.15 - sin(uv.y * 2.2 + t * 0.68) * 0.10
+    );
+    float2 r = float2(
+        sin((uv.y + q.y) * 3.4 - t * 0.58) * 0.09,
+        cos((uv.x + q.x) * 3.1 + t * 0.64) * 0.09
+    );
+    float2 pw = p + q + r;
+
+    // Pink, sky-blue, iris-violet, warm blush & luminous white drift smoothly across screen
+    float2 cPink = float2(
+        0.44 * aspect * sin(t * 0.68 + 0.30) - 0.05,
+        -0.42 * cos(t * 0.62) - 0.04
+    );
+    float2 cBlue = float2(
+        0.46 * aspect * sin(t * 0.68 + 3.35) + 0.06,
+        -0.44 * cos(t * 0.62 + 3.00) - 0.06
+    );
+    float2 cViolet = float2(
+        0.40 * aspect * sin(t * 0.54 + 1.85),
+        0.36 * cos(t * 0.48 + 1.35)
+    );
+    float2 cWhite = float2(
+        0.40 * aspect * cos(t * 0.60 + 0.85) + 0.10,
+        -0.36 * sin(t * 0.52 + 0.45) - 0.10
     );
 
-    float2 c1 = float2(-0.32 * aspect + 0.16 * sin(t * 0.9), -0.34 + 0.14 * cos(t * 0.7));
-    float2 c2 = float2( 0.34 * aspect + 0.15 * cos(t * 0.8), -0.04 + 0.18 * sin(t * 0.6));
-    float2 c3 = float2(-0.22 * aspect + 0.18 * cos(t * 0.7),  0.30 + 0.15 * sin(t * 0.9));
-    float2 c4 = float2( 0.30 * aspect + 0.14 * sin(t * 0.6),  0.34 + 0.14 * cos(t * 0.8));
+    float pinkBreath = 0.76 + 0.24 * cos(t * 0.62);
+    float blueBreath = 0.76 - 0.24 * cos(t * 0.62);
+    float silkWave = 0.86 + 0.14 * sin((pw.x * 2.1 - pw.y * 1.7) + t * 0.95);
 
-    float w1 = exp(-dot(p - c1, p - c1) * 1.85);
-    float w2 = exp(-dot(p - c2, p - c2) * 1.65);
-    float w3 = exp(-dot(p - c3, p - c3) * 1.75);
-    float w4 = exp(-dot(p - c4, p - c4) * 1.70);
+    float wViolet = uVioletCloud.a * ribbonGlow(pw - cViolet, 0.35 + t * 0.18, 1.35, 1.85);
+    float wPink   = uPinkCloud.a   * pinkBreath * silkWave * ribbonGlow(pw - cPink,   0.48 + t * 0.22, 1.22, 1.72);
+    float wBlue   = uBlueCloud.a   * blueBreath * silkWave * ribbonGlow(pw - cBlue,  -0.52 - t * 0.20, 1.28, 1.78);
+    float wWhite  = uHighlight.a   * ribbonGlow(pw - cWhite, -0.35 + t * 0.16, 1.38, 1.82);
 
+    // Layer vividly enough for translucent About cards & bottom bar blur to catch motion
     float3 col = uBaseColor.rgb;
-    col = mix(col, uColor1.rgb, clamp(w1 * uColor1.a, 0.0, 1.0));
-    col = mix(col, uColor2.rgb, clamp(w2 * uColor2.a, 0.0, 1.0));
-    col = mix(col, uColor3.rgb, clamp(w3 * uColor3.a, 0.0, 1.0));
-    col = mix(col, uColor4.rgb, clamp(w4 * uColor4.a, 0.0, 1.0));
+    col = mix(col, uVioletCloud.rgb, clamp(wViolet, 0.0, 0.74));
+    col = mix(col, uBlueCloud.rgb,   clamp(wBlue,   0.0, 0.84));
+    col = mix(col, uPinkCloud.rgb,   clamp(wPink,   0.0, 0.86));
+    col = mix(col, uHighlight.rgb,   clamp(wWhite,  0.0, 0.60));
 
     // Tiny triangular dither to eliminate 8-bit gradient banding
-    float dither = (fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453) - 0.5) * (1.5 / 255.0);
+    float dither = (fract(sin(dot(fragCoord, float2(12.9898, 78.233))) * 43758.5453) - 0.5) * (1.4 / 255.0);
     return float4(clamp(col + dither, 0.0, 1.0), 1.0);
 }
 """
 
 private data class HyperOSPalette(
     val base: Color,
-    val c1: Color,
-    val c2: Color,
-    val c3: Color,
-    val c4: Color,
+    val pink: Color,
+    val blue: Color,
+    val violet: Color,
+    val highlight: Color,
+    val highlightStrength: Float,
 )
 
+// Calibrated from the 3 HyperOS About reference clips with enhanced fluid contrast
 private val LIGHT_HYPER_OS_PALETTE = HyperOSPalette(
-    base = Color(0xFFF6F6FC),
-    c1 = Color(0xFFC5BFFF), // soft periwinkle lavender (top-left)
-    c2 = Color(0xFFF6CFE6), // blush pink (right-mid)
-    c3 = Color(0xFFD6E6FF), // airy mist blue (lower-left)
-    c4 = Color(0xFFC7E2FE), // sky azure (lower-right)
+    base = Color(0xFFF9F8FF),
+    pink = Color(0xFFF5A9E1),
+    blue = Color(0xFF8ABFFF),
+    violet = Color(0xFFD0AEFF),
+    highlight = Color(0xFFFFFFFF),
+    highlightStrength = 0.62f,
 )
 
 private val DARK_HYPER_OS_PALETTE = HyperOSPalette(
-    base = Color(0xFF0A0D18),
-    c1 = Color(0xFF281F52), // deep indigo-violet
-    c2 = Color(0xFF3E1D41), // muted cosmic plum
-    c3 = Color(0xFF14274E), // midnight blue
-    c4 = Color(0xFF1A3152), // deep slate-blue
+    base = Color(0xFF070A13),
+    pink = Color(0xFF6B2662),
+    blue = Color(0xFF1A4394),
+    violet = Color(0xFF472986),
+    highlight = Color.Transparent,
+    highlightStrength = 0f,
 )
 
 /**
- * Animated HyperOS-style flowing pastel mesh gradient background (Fig 1).
- * Uses GPU AGSL [RuntimeShader] on API 33+ and falls back to multi-radial Canvas gradients below 33.
- * Pauses animation automatically when lifecycle is not RESUMED and reads time only in Draw scope.
+ * Lifecycle-aware clock for the HyperOS fluid gradient (pauses cleanly when disabled or not RESUMED).
  */
 @Composable
-fun HyperOSDynamicBackground(
-    isDark: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val palette = if (isDark) DARK_HYPER_OS_PALETTE else LIGHT_HYPER_OS_PALETTE
-    val alphaFactor = if (isDark) 0.78f else 0.72f
-    var timeSec by remember { mutableFloatStateOf(0f) }
+fun rememberHyperOSClock(enabled: Boolean = true): State<Float> {
+    val timeSec = remember { mutableFloatStateOf(0f) }
     val lifecycleOwner = LocalLifecycleOwner.current
-
-    LaunchedEffect(lifecycleOwner) {
+    LaunchedEffect(lifecycleOwner, enabled) {
+        if (!enabled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var lastNanos = 0L
             while (true) {
                 withFrameNanos { nanos ->
                     if (lastNanos != 0L) {
                         val dt = ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                        timeSec = (timeSec + dt) % (240f * PI.toFloat())
+                        timeSec.floatValue = (timeSec.floatValue + dt) % (360f * PI.toFloat())
                     }
                     lastNanos = nanos
                 }
             }
         }
     }
+    return timeSec
+}
 
+/**
+ * Computes a harmonious hero-title accent tint synced smoothly to the upper-half aurora dominance,
+ * shifting between indigo-blue and plum-rose across the slow breathing cycle.
+ */
+fun hyperOSHeroTitleColor(timeSec: Float, isDark: Boolean): Color {
+    val pinkWeight = (cos(timeSec * 0.78f * 0.62f) * 0.5f + 0.5f).coerceIn(0f, 1f)
+    return if (isDark) {
+        val sky = Color(0xFFC2D7FF)
+        val rose = Color(0xFFF3C4E8)
+        lerp(sky, rose, pinkWeight)
+    } else {
+        val indigo = Color(0xFF4259A8)
+        val plum = Color(0xFF7D3D87)
+        lerp(indigo, plum, pinkWeight)
+    }
+}
+
+/**
+ * Video-calibrated HyperOS flowing pastel mesh gradient background.
+ * Uses GPU AGSL [RuntimeShader] on API 33+ and falls back to multi-radial Canvas gradients below 33.
+ */
+@Composable
+fun HyperOSDynamicBackground(
+    isDark: Boolean,
+    readTime: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val palette = if (isDark) DARK_HYPER_OS_PALETTE else LIGHT_HYPER_OS_PALETTE
     val useAgsl = remember {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && isRuntimeShaderSupported()
     }
 
     if (useAgsl && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        AgslAuroraBox(
+        AgslFluidAuroraBox(
             palette = palette,
-            alphaFactor = alphaFactor,
-            readTime = { timeSec },
+            isDark = isDark,
+            readTime = readTime,
             modifier = modifier,
         )
     } else {
-        FallbackAuroraBox(
+        FallbackFluidAuroraBox(
             palette = palette,
-            alphaFactor = alphaFactor,
-            readTime = { timeSec },
+            isDark = isDark,
+            readTime = readTime,
             modifier = modifier,
         )
     }
@@ -146,98 +205,68 @@ fun HyperOSDynamicBackground(
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
-private fun AgslAuroraBox(
+private fun AgslFluidAuroraBox(
     palette: HyperOSPalette,
-    alphaFactor: Float,
+    isDark: Boolean,
     readTime: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val shader = remember { RuntimeShader(HYPER_OS_AURORA_AGSL) }
+    val shader = remember { RuntimeShader(HYPER_OS_FLUID_AGSL) }
     val brush = remember(shader) { ShaderBrush(shader) }
+    val strength = if (isDark) 0.85f else 0.90f
 
     Box(
         modifier = modifier.drawBehind {
-            val t = readTime()
             shader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-            shader.setFloatUniform("uTime", t)
+            shader.setFloatUniform("uTime", readTime())
             shader.setFloatUniform("uBaseColor", palette.base.red, palette.base.green, palette.base.blue, 1f)
-            shader.setFloatUniform("uColor1", palette.c1.red, palette.c1.green, palette.c1.blue, alphaFactor)
-            shader.setFloatUniform("uColor2", palette.c2.red, palette.c2.green, palette.c2.blue, alphaFactor * 0.92f)
-            shader.setFloatUniform("uColor3", palette.c3.red, palette.c3.green, palette.c3.blue, alphaFactor * 0.85f)
-            shader.setFloatUniform("uColor4", palette.c4.red, palette.c4.green, palette.c4.blue, alphaFactor * 0.95f)
+            shader.setFloatUniform("uPinkCloud", palette.pink.red, palette.pink.green, palette.pink.blue, strength)
+            shader.setFloatUniform("uBlueCloud", palette.blue.red, palette.blue.green, palette.blue.blue, strength)
+            shader.setFloatUniform("uVioletCloud", palette.violet.red, palette.violet.green, palette.violet.blue, strength * 0.82f)
+            shader.setFloatUniform(
+                "uHighlight",
+                palette.highlight.red,
+                palette.highlight.green,
+                palette.highlight.blue,
+                palette.highlightStrength,
+            )
             drawRect(brush = brush)
         },
     )
 }
 
 @Composable
-private fun FallbackAuroraBox(
+private fun FallbackFluidAuroraBox(
     palette: HyperOSPalette,
-    alphaFactor: Float,
+    isDark: Boolean,
     readTime: () -> Float,
     modifier: Modifier = Modifier,
 ) {
+    val alpha = if (isDark) 0.76f else 0.72f
     Box(
         modifier = modifier.drawBehind {
             drawRect(color = palette.base)
-            val t = readTime() * 0.24f
+            val t = readTime() * 0.78f
             val w = size.width
             val h = size.height
-            val r = maxOf(w, h) * 0.72f
+            val r = maxOf(w, h) * 0.74f
 
-            val p1 = Offset(
-                x = w * (0.20f + 0.14f * sin(t * 0.9f)),
-                y = h * (0.18f + 0.12f * cos(t * 0.7f)),
+            val clouds = listOf(
+                palette.violet to Offset(w * (0.5f + 0.40f * sin(t * 0.54f + 1.85f)), h * (0.5f + 0.36f * cos(t * 0.48f + 1.35f))),
+                palette.blue to Offset(w * (0.56f + 0.46f * sin(t * 0.68f + 3.35f)), h * (0.42f - 0.44f * cos(t * 0.62f + 3.00f))),
+                palette.pink to Offset(w * (0.45f + 0.44f * sin(t * 0.68f + 0.30f)), h * (0.44f - 0.42f * cos(t * 0.62f))),
             )
-            val p2 = Offset(
-                x = w * (0.82f + 0.12f * cos(t * 0.8f)),
-                y = h * (0.45f + 0.15f * sin(t * 0.6f)),
-            )
-            val p3 = Offset(
-                x = w * (0.28f + 0.15f * cos(t * 0.7f)),
-                y = h * (0.78f + 0.12f * sin(t * 0.9f)),
-            )
-            val p4 = Offset(
-                x = w * (0.80f + 0.12f * sin(t * 0.6f)),
-                y = h * (0.82f + 0.12f * cos(t * 0.8f)),
-            )
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.c1.copy(alpha = alphaFactor * 0.85f), Color.Transparent),
-                    center = p1,
+            clouds.forEach { (col, center) ->
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(col.copy(alpha = alpha), Color.Transparent),
+                        center = center,
+                        radius = r,
+                    ),
+                    center = center,
                     radius = r,
-                ),
-                center = p1,
-                radius = r,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.c2.copy(alpha = alphaFactor * 0.78f), Color.Transparent),
-                    center = p2,
-                    radius = r,
-                ),
-                center = p2,
-                radius = r,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.c3.copy(alpha = alphaFactor * 0.72f), Color.Transparent),
-                    center = p3,
-                    radius = r,
-                ),
-                center = p3,
-                radius = r,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(palette.c4.copy(alpha = alphaFactor * 0.82f), Color.Transparent),
-                    center = p4,
-                    radius = r,
-                ),
-                center = p4,
-                radius = r,
-            )
+                )
+            }
         },
     )
 }

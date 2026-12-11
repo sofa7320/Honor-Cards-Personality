@@ -2,24 +2,28 @@ package com.cardpersonality.honor.ui
 
 import android.content.Context
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar as M3NavigationBar
-import androidx.compose.material3.NavigationBarItem as M3NavigationBarItem
-import androidx.compose.material3.Scaffold as M3Scaffold
-import androidx.compose.material3.Text as M3Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cardpersonality.honor.ui.theme.DesignSystem
+import com.cardpersonality.honor.ui.components.LiquidGlassBottomBar
+import com.cardpersonality.honor.ui.components.captureLiquidGlassBackdrop
+import com.cardpersonality.honor.ui.components.rememberLiquidGlassBackdrop
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBar
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
@@ -41,9 +45,9 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * Main root shell hosting the bottom navigation bar separating:
+ * Pure Miuix root shell hosting the bottom navigation bar separating:
  * - Tab 0 ("卡面"): card face list and per-type defaults ([HomeScreen])
- * - Tab 1 ("关于"): design system & theme settings, HyperOS gradient, wallet support, diagnostics & credits ([AboutTabContent])
+ * - Tab 1 ("关于"): theme settings, diagnostics, wallet support, and acknowledgements ([AboutTabContent])
  */
 @Composable
 fun MainShellScreen(
@@ -52,6 +56,7 @@ fun MainShellScreen(
     onSelectTab: (Int) -> Unit,
     onOpenEditor: (EditorTarget) -> Unit,
     onOpenThemeSettings: () -> Unit,
+    onOpenOpenSource: () -> Unit,
     homeSnapshot: HomeSnapshot?,
     onSnapshot: (HomeSnapshot) -> Unit,
     homeListState: LazyListState,
@@ -66,169 +71,195 @@ fun MainShellScreen(
         MiuixIcons.Symbol.Info.toImageVector(weight = SymbolWeights.Regular)
     }
 
-    if (appearance.designSystem == DesignSystem.MATERIAL_EXPRESSIVE) {
-        M3Scaffold(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            bottomBar = {
-                M3NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    val shaderSupported = remember { isRuntimeShaderSupported() }
+    val liquidGlassActive = appearance.liquidGlassBottomBar && shaderSupported
+    val blurEnabled = appearance.miuixBlurEnabled && shaderSupported
+    val surfaceColor = MiuixTheme.colorScheme.surface
+    val isDark = surfaceColor.luminance() <= 0.5f
+
+    if (liquidGlassActive) {
+        val liquidBackdrop = rememberLiquidGlassBackdrop(surfaceColor)
+        val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val liquidBottomPadding = navBottomInset + 90.dp
+        Box(modifier = Modifier.fillMaxSize()) {
+            MainShellTabBody(
+                ctx = ctx,
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                onOpenEditor = onOpenEditor,
+                onOpenThemeSettings = onOpenThemeSettings,
+                onOpenOpenSource = onOpenOpenSource,
+                homeSnapshot = homeSnapshot,
+                onSnapshot = onSnapshot,
+                homeListState = homeListState,
+                aboutListState = aboutListState,
+                allowAutoRefresh = allowAutoRefresh,
+                bottomContentPadding = liquidBottomPadding,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .captureLiquidGlassBackdrop(liquidBackdrop),
+            )
+            LiquidGlassBottomBar(
+                backdrop = liquidBackdrop,
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                isDark = isDark,
+                cardIcon = cardIconVector,
+                aboutIcon = aboutIconVector,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        return
+    }
+
+    val bottomBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+    // Lower-opacity translucent bottom bar on About (blur ON, Liquid Glass OFF) to match About cards
+    val targetBarTint = if (blurEnabled && selectedTab == 1) {
+        if (isDark) {
+            MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.36f)
+        } else {
+            Color.White.copy(alpha = 0.44f)
+        }
+    } else {
+        surfaceColor.copy(alpha = 0.78f)
+    }
+    val animatedBarTint by animateColorAsState(
+        targetValue = targetBarTint,
+        animationSpec = tween(220),
+        label = "mainBottomBarTint",
+    )
+    val bottomBarBlurColors = BlurDefaults.blurColors(
+        blendColors = listOf(
+            BlendColorEntry(
+                color = animatedBarTint,
+                mode = BlurBlendMode.SrcOver,
+            ),
+        ),
+    )
+
+    val dockedBarColor = if (blurEnabled) Color.Transparent else surfaceColor
+
+    Scaffold(
+        bottomBar = {
+            if (appearance.miuixFloatingBottomBar) {
+                FloatingNavigationBar(
+                    color = if (blurEnabled) Color.Transparent else surfaceColor,
+                    modifier = if (blurEnabled) {
+                        Modifier.textureBlur(
+                            backdrop = bottomBackdrop,
+                            shape = CircleShape,
+                            blurRadius = 24f,
+                            colors = bottomBarBlurColors,
+                        )
+                    } else {
+                        Modifier
+                    },
                 ) {
-                    M3NavigationBarItem(
+                    FloatingNavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = { onSelectTab(0) },
-                        icon = {
-                            Icon(
-                                imageVector = cardIconVector,
-                                contentDescription = "卡面",
-                                modifier = Modifier.size(22.dp),
-                            )
-                        },
-                        label = { M3Text("卡面") },
+                        icon = cardIconVector,
+                        label = "卡面",
                     )
-                    M3NavigationBarItem(
+                    FloatingNavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { onSelectTab(1) },
-                        icon = {
-                            Icon(
-                                imageVector = aboutIconVector,
-                                contentDescription = "关于",
-                                modifier = Modifier.size(22.dp),
-                            )
-                        },
-                        label = { M3Text("关于") },
+                        icon = aboutIconVector,
+                        label = "关于",
                     )
                 }
-            },
-        ) { innerPadding ->
-            Crossfade(
-                targetState = selectedTab,
-                modifier = Modifier.fillMaxSize(),
-                label = "mainTabCrossfade",
-            ) { tab ->
-                if (tab == 0) {
-                    HomeScreen(
-                        ctx = ctx,
-                        onOpenEditor = onOpenEditor,
-                        onOpenAbout = { onSelectTab(1) },
-                        initialSnapshot = homeSnapshot,
-                        onSnapshot = onSnapshot,
-                        listState = homeListState,
-                        allowAutoRefresh = allowAutoRefresh,
-                        bottomContentPadding = innerPadding.calculateBottomPadding(),
+            } else {
+                NavigationBar(
+                    color = dockedBarColor,
+                    showDivider = !blurEnabled,
+                    modifier = if (blurEnabled) {
+                        Modifier.textureBlur(
+                            backdrop = bottomBackdrop,
+                            shape = RectangleShape,
+                            blurRadius = 24f,
+                            colors = bottomBarBlurColors,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { onSelectTab(0) },
+                        icon = cardIconVector,
+                        label = "卡面",
                     )
-                } else {
-                    AboutTabContent(
-                        ctx = ctx,
-                        onOpenThemeSettings = onOpenThemeSettings,
-                        listState = aboutListState,
-                        bottomContentPadding = innerPadding.calculateBottomPadding(),
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { onSelectTab(1) },
+                        icon = aboutIconVector,
+                        label = "关于",
                     )
                 }
             }
-        }
-    } else {
-        val blurEnabled = appearance.miuixBlurEnabled && remember { isRuntimeShaderSupported() }
-        val surfaceColor = MiuixTheme.colorScheme.surface
-        val bottomBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
-        val bottomBarBlurColors = BlurDefaults.blurColors(
-            blendColors = listOf(
-                BlendColorEntry(
-                    color = MiuixTheme.colorScheme.surface.copy(alpha = 0.78f),
-                    mode = BlurBlendMode.SrcOver,
-                ),
-            ),
+        },
+    ) { innerPadding ->
+        MainShellTabBody(
+            ctx = ctx,
+            selectedTab = selectedTab,
+            onSelectTab = onSelectTab,
+            onOpenEditor = onOpenEditor,
+            onOpenThemeSettings = onOpenThemeSettings,
+            onOpenOpenSource = onOpenOpenSource,
+            homeSnapshot = homeSnapshot,
+            onSnapshot = onSnapshot,
+            homeListState = homeListState,
+            aboutListState = aboutListState,
+            allowAutoRefresh = allowAutoRefresh,
+            bottomContentPadding = innerPadding.calculateBottomPadding(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (blurEnabled) Modifier.layerBackdrop(bottomBackdrop) else Modifier),
         )
+    }
+}
 
-        Scaffold(
-            bottomBar = {
-                if (appearance.miuixFloatingBottomBar) {
-                    FloatingNavigationBar(
-                        color = if (blurEnabled) Color.Transparent else MiuixTheme.colorScheme.surface,
-                        modifier = if (blurEnabled) {
-                            Modifier.textureBlur(
-                                backdrop = bottomBackdrop,
-                                shape = CircleShape,
-                                blurRadius = 24f,
-                                colors = bottomBarBlurColors,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ) {
-                        FloatingNavigationBarItem(
-                            selected = selectedTab == 0,
-                            onClick = { onSelectTab(0) },
-                            icon = cardIconVector,
-                            label = "卡面",
-                        )
-                        FloatingNavigationBarItem(
-                            selected = selectedTab == 1,
-                            onClick = { onSelectTab(1) },
-                            icon = aboutIconVector,
-                            label = "关于",
-                        )
-                    }
-                } else {
-                    NavigationBar(
-                        color = if (blurEnabled) Color.Transparent else MiuixTheme.colorScheme.surface,
-                        showDivider = !blurEnabled,
-                        modifier = if (blurEnabled) {
-                            Modifier.textureBlur(
-                                backdrop = bottomBackdrop,
-                                shape = RectangleShape,
-                                blurRadius = 24f,
-                                colors = bottomBarBlurColors,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ) {
-                        NavigationBarItem(
-                            selected = selectedTab == 0,
-                            onClick = { onSelectTab(0) },
-                            icon = cardIconVector,
-                            label = "卡面",
-                        )
-                        NavigationBarItem(
-                            selected = selectedTab == 1,
-                            onClick = { onSelectTab(1) },
-                            icon = aboutIconVector,
-                            label = "关于",
-                        )
-                    }
-                }
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (blurEnabled) Modifier.layerBackdrop(bottomBackdrop) else Modifier),
-            ) {
-                Crossfade(
-                    targetState = selectedTab,
-                    modifier = Modifier.fillMaxSize(),
-                    label = "miuixMainTabCrossfade",
-                ) { tab ->
-                    if (tab == 0) {
-                        HomeScreen(
-                            ctx = ctx,
-                            onOpenEditor = onOpenEditor,
-                            onOpenAbout = { onSelectTab(1) },
-                            initialSnapshot = homeSnapshot,
-                            onSnapshot = onSnapshot,
-                            listState = homeListState,
-                            allowAutoRefresh = allowAutoRefresh,
-                            bottomContentPadding = innerPadding.calculateBottomPadding(),
-                        )
-                    } else {
-                        AboutTabContent(
-                            ctx = ctx,
-                            onOpenThemeSettings = onOpenThemeSettings,
-                            listState = aboutListState,
-                            bottomContentPadding = innerPadding.calculateBottomPadding(),
-                        )
-                    }
-                }
+@Composable
+private fun MainShellTabBody(
+    ctx: Context,
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
+    onOpenEditor: (EditorTarget) -> Unit,
+    onOpenThemeSettings: () -> Unit,
+    onOpenOpenSource: () -> Unit,
+    homeSnapshot: HomeSnapshot?,
+    onSnapshot: (HomeSnapshot) -> Unit,
+    homeListState: LazyListState,
+    aboutListState: LazyListState,
+    allowAutoRefresh: Boolean,
+    bottomContentPadding: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Crossfade(
+            targetState = selectedTab,
+            modifier = Modifier.fillMaxSize(),
+            label = "miuixMainTabCrossfade",
+        ) { tab ->
+            if (tab == 0) {
+                HomeScreen(
+                    ctx = ctx,
+                    onOpenEditor = onOpenEditor,
+                    onOpenAbout = { onSelectTab(1) },
+                    initialSnapshot = homeSnapshot,
+                    onSnapshot = onSnapshot,
+                    listState = homeListState,
+                    allowAutoRefresh = allowAutoRefresh,
+                    bottomContentPadding = bottomContentPadding,
+                )
+            } else {
+                AboutTabContent(
+                    ctx = ctx,
+                    onOpenThemeSettings = onOpenThemeSettings,
+                    onOpenOpenSource = onOpenOpenSource,
+                    listState = aboutListState,
+                    bottomContentPadding = bottomContentPadding,
+                )
             }
         }
     }

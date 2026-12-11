@@ -27,7 +27,7 @@ android {
         //  - versionCode is permanently pinned to 1 (never auto-incremented; no script bumps it).
         //  - versionName is semantic and user-visible (shown in-app) — bump per release.
         versionCode = 1
-        versionName = "0.2.27"
+        versionName = "0.2.31"
     }
 
     buildFeatures {
@@ -123,7 +123,7 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-squircle:0.9.5-rc05")
     implementation("top.yukonga.miuix.kmp:miuix-blur:0.9.5-rc05")
     implementation("top.yukonga.miuix.kmp:miuix-nav:0.9.5-rc05")
-    implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("com.materialkolor:material-color-utilities:6.1.0")
+    implementation("io.github.kyant0:backdrop:2.0.2")
+    implementation("io.github.kyant0:shapes:1.2.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
 }

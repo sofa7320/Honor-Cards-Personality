@@ -28,18 +28,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.CircularProgressIndicator as M3CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider as M3HorizontalDivider
-import androidx.compose.material3.IconButton as M3IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold as M3Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text as M3Text
-import androidx.compose.material3.TopAppBar as M3TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -81,7 +68,6 @@ import com.cardpersonality.honor.data.CardTypes
 import com.cardpersonality.honor.data.Contract
 import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
-import com.cardpersonality.honor.ui.theme.DesignSystem
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.util.DiagnosticExporter
 import com.cardpersonality.honor.ui.util.OppoEngineProbe
@@ -94,7 +80,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -111,13 +96,11 @@ import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
@@ -132,7 +115,6 @@ data class HomeSnapshot(
 )
 
 /** Home: cards reported by the hook (grouped by family) + per-type default entries. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     ctx: Context,
@@ -163,7 +145,6 @@ fun HomeScreen(
     var refreshOriginalsOnResume by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val appearance = LocalAppAppearanceState.current
-    val isM3 = appearance.designSystem == DesignSystem.MATERIAL_EXPRESSIVE
 
     val walletPackagesText = remember(detectedWallets, walletSnapshot) {
         val installed = walletSnapshot?.installedPackages?.takeIf { it.isNotEmpty() }
@@ -301,188 +282,20 @@ fun HomeScreen(
         ),
     )
 
-    val listContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-        item(key = "status_card") {
-            StatusCard(
-                moduleConnected = moduleConnected,
-                reportUpdatedAt = reportUpdatedAt,
-                cardCount = cards.size,
-                customCardCount = customCardCount,
-                facesReadable = facesReadable,
-                walletPackagesText = walletPackagesText,
-                versionName = BuildConfig.VERSION_NAME,
-                oppoStatus = oppoEngineStatus,
-                oppoDetected = oppoDetected,
-                xiaomiDetected = xiaomiDetected,
-                exportingDiagnostics = exportingDiagnostics,
-                isM3 = isM3,
-                onOpenLsposed = { openLsposed() },
-                onExportDiagnostics = { exportDiagnosticsNow() },
-            )
-        }
-
-        if (cards.isEmpty()) {
-            item(key = "empty_state") {
-                EmptyState(
-                    loading = loading,
-                    walletPackagesText = walletPackagesText,
-                    oppoDetected = oppoDetected,
-                    xiaomiDetected = xiaomiDetected,
-                    oppoNotInjected = oppoNotInjected,
-                    isM3 = isM3,
-                    onOpenLsposed = { openLsposed() },
-                    onRefresh = { triggerRefresh(fromPull = false) },
-                    onOpenAbout = onOpenAbout,
-                    onOpenSample = {
-                        onOpenEditor(
-                            EditorTarget(
-                                key = CardKey(CardTypes.TRANSIT, "sample"),
-                                title = "示例卡片",
-                                subtitle = "交通卡 · 用于预览编辑器效果",
-                            ),
-                        )
-                    },
-                )
-            }
-        } else {
-            item(key = "detected_header") {
-                HomeSectionHeader("已识别的卡片", isM3 = isM3)
-            }
-            val grouped = cards.groupBy { it.type }
-            val orderedTypes = CardTypes.ALL + grouped.keys.filter { it !in CardTypes.ALL }
-            orderedTypes.forEach { type ->
-                val list = grouped[type].orEmpty()
-                if (list.isNotEmpty()) {
-                    item(key = "type_header_$type") {
-                        HomeSectionHeader(CardTypes.displayName(type), isM3 = isM3)
-                    }
-                    item(key = "type_group_$type") {
-                        HomeGroupCard(isM3 = isM3) {
-                            list.forEachIndexed { index, card ->
-                                if (index > 0) {
-                                    HomeGroupDivider(isM3 = isM3, startIndent = 120.dp)
-                                }
-                                DetectedCardRow(
-                                    ctx = ctx,
-                                    card = card,
-                                    refreshToken = reloadKey,
-                                    walletPackage = activeWalletPackage,
-                                    onOpenEditor = onOpenEditor,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "type_default_header") {
-            HomeSectionHeader("按卡类型设置", isM3 = isM3)
-        }
-        item(key = "type_default_hint") {
-            Text(
-                text = "为某一类卡片设置默认卡面；没有单独设置的卡片会使用这里的配置。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-            )
-        }
-        item(key = "type_default_group") {
-            HomeGroupCard(isM3 = isM3) {
-                CardTypes.ALL.forEachIndexed { index, type ->
-                    if (index > 0) {
-                        HomeGroupDivider(isM3 = isM3, startIndent = 120.dp)
-                    }
-                    TypeDefaultRow(
-                        ctx = ctx,
-                        type = type,
-                        refreshToken = reloadKey,
-                        walletPackage = activeWalletPackage,
-                        onOpenEditor = onOpenEditor,
-                    )
-                }
-            }
-        }
-
-        item(key = "bottom_tip") {
-            Text(
-                text = "提示：设置完成后重新打开钱包即可看到新的卡面。卡面仅保存在本机，不上传。",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-            )
-        }
+    val baseTextStyles = MiuixTheme.textStyles
+    val homeTopBarTextStyles = remember(baseTextStyles) {
+        baseTextStyles.copy(title1 = baseTextStyles.title1.copy(fontSize = 38.sp))
     }
 
-    if (isM3) {
-        M3Scaffold(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            topBar = {
-                M3TopAppBar(
-                    title = {
-                        Column {
-                            M3Text(
-                                text = stringResource(R.string.app_name),
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            M3Text(
-                                text = "钱包卡面自定义",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ),
-                    actions = {
-                        M3IconButton(onClick = { triggerRefresh(fromPull = false) }) {
-                            if (loading) {
-                                M3CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                MiuixSymbolIcon(
-                                    symbol = MiuixIcons.Symbol.Refresh,
-                                    contentDescription = "刷新",
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(22.dp),
-                                    weight = SymbolWeights.Medium,
-                                )
-                            }
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            PullToRefreshBox(
-                isRefreshing = showPullIndicator,
-                onRefresh = { triggerRefresh(fromPull = true) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = innerPadding.calculateTopPadding()),
+    Scaffold(
+        topBar = {
+            MiuixTheme(
+                colors = MiuixTheme.colorScheme,
+                textStyles = homeTopBarTextStyles,
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = 4.dp,
-                        bottom = bottomContentPadding + 28.dp,
-                    ),
-                    content = listContent,
-                )
-            }
-        }
-    } else {
-        Scaffold(
-            topBar = {
                 TopAppBar(
                     title = stringResource(R.string.app_name),
                     largeTitle = stringResource(R.string.app_name),
-                    subtitle = "钱包卡面自定义",
                     scrollBehavior = scrollBehavior,
                     color = if (blurEnabled) Color.Transparent else surfaceColor,
                     modifier = if (blurEnabled) {
@@ -495,117 +308,149 @@ fun HomeScreen(
                     } else {
                         Modifier
                     },
-                    actions = {
-                        IconButton(onClick = { triggerRefresh(fromPull = false) }) {
-                            if (loading) {
-                                Box(
-                                    modifier = Modifier.size(22.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(size = 20.dp, strokeWidth = 2.dp)
+                )
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (blurEnabled) Modifier.layerBackdrop(backdrop) else Modifier),
+        ) {
+            PullToRefresh(
+                isRefreshing = showPullIndicator,
+                onRefresh = { triggerRefresh(fromPull = true) },
+                pullToRefreshState = pullToRefreshState,
+                contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
+                topAppBarScrollBehavior = scrollBehavior,
+                refreshTexts = listOf("下拉刷新", "松开刷新", "正在刷新…", "刷新成功"),
+            ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .scrollEndHaptic(),
+                    contentPadding = PaddingValues(
+                        top = innerPadding.calculateTopPadding() + 4.dp,
+                        bottom = bottomContentPadding + 28.dp,
+                    ),
+                ) {
+                    item(key = "status_card") {
+                        StatusCard(
+                            moduleConnected = moduleConnected,
+                            reportUpdatedAt = reportUpdatedAt,
+                            cardCount = cards.size,
+                            customCardCount = customCardCount,
+                            facesReadable = facesReadable,
+                            walletPackagesText = walletPackagesText,
+                            versionName = BuildConfig.VERSION_NAME,
+                            oppoStatus = oppoEngineStatus,
+                            oppoDetected = oppoDetected,
+                            xiaomiDetected = xiaomiDetected,
+                            exportingDiagnostics = exportingDiagnostics,
+                            onOpenLsposed = { openLsposed() },
+                            onExportDiagnostics = { exportDiagnosticsNow() },
+                        )
+                    }
+
+                    if (cards.isEmpty()) {
+                        item(key = "empty_state") {
+                            EmptyState(
+                                loading = loading,
+                                walletPackagesText = walletPackagesText,
+                                oppoDetected = oppoDetected,
+                                xiaomiDetected = xiaomiDetected,
+                                oppoNotInjected = oppoNotInjected,
+                                onOpenLsposed = { openLsposed() },
+                                onRefresh = { triggerRefresh(fromPull = false) },
+                                onOpenAbout = onOpenAbout,
+                                onOpenSample = {
+                                    onOpenEditor(
+                                        EditorTarget(
+                                            key = CardKey(CardTypes.TRANSIT, "sample"),
+                                            title = "示例卡片",
+                                            subtitle = "交通卡 · 用于预览编辑器效果",
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    } else {
+                        val grouped = cards.groupBy { it.type }
+                        val orderedTypes = CardTypes.ALL + grouped.keys.filter { it !in CardTypes.ALL }
+                        orderedTypes.forEach { type ->
+                            val list = grouped[type].orEmpty()
+                            if (list.isNotEmpty()) {
+                                item(key = "type_header_$type") {
+                                    SmallTitle("${CardTypes.displayName(type)} · ${list.size}")
                                 }
-                            } else {
-                                MiuixSymbolIcon(
-                                    symbol = MiuixIcons.Symbol.Refresh,
-                                    contentDescription = "刷新",
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(22.dp),
-                                    weight = SymbolWeights.Medium,
+                                item(key = "type_group_$type") {
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                                        cornerRadius = 16.dp,
+                                        insideMargin = PaddingValues(0.dp),
+                                    ) {
+                                        list.forEachIndexed { index, card ->
+                                            if (index > 0) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(start = 134.dp, end = 16.dp),
+                                                )
+                                            }
+                                            DetectedCardRow(
+                                                ctx = ctx,
+                                                card = card,
+                                                refreshToken = reloadKey,
+                                                walletPackage = activeWalletPackage,
+                                                onOpenEditor = onOpenEditor,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "type_default_header") {
+                        SmallTitle("按卡类型设置（未单独设置时生效）")
+                    }
+                    item(key = "type_default_group") {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            cornerRadius = 16.dp,
+                            insideMargin = PaddingValues(0.dp),
+                        ) {
+                            CardTypes.ALL.forEachIndexed { index, type ->
+                                if (index > 0) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 134.dp, end = 16.dp),
+                                    )
+                                }
+                                TypeDefaultRow(
+                                    ctx = ctx,
+                                    type = type,
+                                    refreshToken = reloadKey,
+                                    walletPackage = activeWalletPackage,
+                                    onOpenEditor = onOpenEditor,
                                 )
                             }
                         }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (blurEnabled) Modifier.layerBackdrop(backdrop) else Modifier),
-            ) {
-                PullToRefresh(
-                    isRefreshing = showPullIndicator,
-                    onRefresh = { triggerRefresh(fromPull = true) },
-                    pullToRefreshState = pullToRefreshState,
-                    contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
-                    topAppBarScrollBehavior = scrollBehavior,
-                ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scrollEndHaptic(),
-                        contentPadding = PaddingValues(
-                            top = innerPadding.calculateTopPadding() + 4.dp,
-                            bottom = bottomContentPadding + 28.dp,
-                        ),
-                        content = listContent,
-                    )
+                    }
+
+                    item(key = "bottom_tip") {
+                        Text(
+                            text = "所有卡面与配置仅离线保存在本机；修改后重新打开钱包即可生效。",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                        )
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HomeSectionHeader(title: String, isM3: Boolean) {
-    if (isM3) {
-        M3Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 24.dp, top = 16.dp, bottom = 6.dp),
-        )
-    } else {
-        SmallTitle(title)
-    }
-}
-
-@Composable
-private fun HomeGroupCard(
-    isM3: Boolean,
-    insideMargin: PaddingValues = PaddingValues(0.dp),
-    content: @Composable () -> Unit,
-) {
-    if (isM3) {
-        val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = if (isLight) {
-                MaterialTheme.colorScheme.surfaceContainerLowest
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-        ) {
-            Column(modifier = Modifier.padding(insideMargin)) {
-                content()
-            }
-        }
-    } else {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            cornerRadius = 16.dp,
-            insideMargin = insideMargin,
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun HomeGroupDivider(isM3: Boolean, startIndent: Dp = 16.dp) {
-    if (isM3) {
-        M3HorizontalDivider(
-            modifier = Modifier.padding(start = startIndent, end = 16.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-        )
-    } else {
-        HorizontalDivider(modifier = Modifier.padding(start = startIndent, end = 16.dp))
     }
 }
 
@@ -622,7 +467,6 @@ private fun StatusCard(
     oppoDetected: Boolean,
     xiaomiDetected: Boolean,
     exportingDiagnostics: Boolean,
-    isM3: Boolean,
     onOpenLsposed: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
@@ -643,7 +487,13 @@ private fun StatusCard(
         hookReported -> "模块已连接，未识别到卡片"
         else -> "等待卡片上报"
     }
-    HomeGroupCard(isM3 = isM3) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        cornerRadius = 16.dp,
+        insideMargin = PaddingValues(0.dp),
+    ) {
         Column {
             Row(
                 modifier = Modifier
@@ -718,7 +568,7 @@ private fun StatusCard(
 
             // OPPO self-diagnosis (only shown when OPPO wallet is installed).
             if (oppoDetected && oppoStatus != null) {
-                HomeGroupDivider(isM3 = isM3, startIndent = 18.dp)
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -930,7 +780,7 @@ private fun StatusCard(
             }
 
             if (xiaomiDetected) {
-                HomeGroupDivider(isM3 = isM3, startIndent = 18.dp)
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1130,9 +980,9 @@ private fun CardFaceRowThumbnail(
     val image = bitmap
     Box(
         modifier = Modifier
-            .width(92.dp)
-            .height(57.dp)
-            .squircleClip(10.dp)
+            .width(104.dp)
+            .height(64.dp)
+            .squircleClip(11.dp)
             .background(
                 Brush.linearGradient(
                     listOf(Color(0xFF343A46), Color(0xFF1C1F26)),
@@ -1141,7 +991,7 @@ private fun CardFaceRowThumbnail(
             .squircleBorder(
                 width = 0.5.dp,
                 color = MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                cornerRadius = 10.dp,
+                cornerRadius = 11.dp,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -1192,14 +1042,14 @@ private fun TypeDefaultThumbnail(
     val image = bitmap
     Box(
         modifier = Modifier
-            .width(92.dp)
-            .height(57.dp)
-            .squircleClip(10.dp)
+            .width(104.dp)
+            .height(64.dp)
+            .squircleClip(11.dp)
             .background(MiuixTheme.colorScheme.secondaryVariant)
             .squircleBorder(
                 width = 0.5.dp,
                 color = MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                cornerRadius = 10.dp,
+                cornerRadius = 11.dp,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -1247,14 +1097,16 @@ private fun EmptyState(
     oppoDetected: Boolean,
     xiaomiDetected: Boolean,
     oppoNotInjected: Boolean,
-    isM3: Boolean,
     onOpenLsposed: () -> Unit,
     onRefresh: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenSample: () -> Unit,
 ) {
-    HomeGroupCard(
-        isM3 = isM3,
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        cornerRadius = 16.dp,
         insideMargin = PaddingValues(horizontal = 24.dp, vertical = 26.dp),
     ) {
         Column(
