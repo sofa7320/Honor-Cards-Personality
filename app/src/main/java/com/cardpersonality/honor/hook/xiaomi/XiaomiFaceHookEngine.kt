@@ -14,11 +14,12 @@ import com.cardpersonality.honor.hook.hookLogged
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.lang.reflect.Field
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.net.URLDecoder
 import java.security.MessageDigest
-import java.util.Collections
-import java.util.WeakHashMap
+import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
@@ -26,53 +27,95 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Xiaomi smart-card (小米智能卡, `com.miui.tsmclient`) card-face engine — NEW in 0.2.13.
+ * Xiaomi smart-card (小米智能卡, `com.miui.tsmclient`) card-face engine — reworked in 0.2.31.
  *
- * Ported from the proven GPL-3.0 reference module `参考仓库/cardface-miuix-main`
- * (`xposed/HookEngine.kt`, `MethodLocator.kt`, `UrlMapper.kt`). The reference replaces a card face by
- * compositing a 960x606 PNG and handing the wallet's Glide chain a `file://` path that lives in the
- * wallet's own private directory; it discovers these hook points:
+ * ## Why this rework
  *
- *   slot 0  `com.miui.tsmclient.util` / source file `CustomGlideUrl.java`
- *           -> a **static `Object x(String)`-style factory** that wraps a face URL for Glide.
- *              The reference hooks it and returns the replacement URL directly (primary path).
- *   slot 1  `com.bumptech.glide.RequestManager` (source `RequestManager.java`)
- *           -> single-argument `load(...)` overloads; the reference replaces the argument.
- *   slot 10 `com.miui.tsmclient.util`, method `String x(CardInfo)` -> super-island face URL.
+ * The shipped wallet (26.10.09.4.f) is fully name-obfuscated: `CustomGlideUrl` is
+ * `com.miui.tsmclient.util.o0` (DEX `source_file = CustomGlideUrl.java`), `RequestManager` is
+ * `com.bumptech.glide.l` (`t(Object) -> com.bumptech.glide.k`) and `RequestBuilder` is
+ * `com.bumptech.glide.k`. The previous "look classes up by their English name" discovery therefore
+ * missed everything; and a `file://` **String** replacement cannot be loaded by Glide's String model
+ * (`UrlUriLoader` only accepts http/https, `StringLoader` only asset paths).
  *
- * We cannot use DexKit (the reference's finder) without adding a native dependency to this module,
- * so the same targets are located with plain reflection:
- *  - Glide classes have stable names (`com.bumptech.glide.RequestManager` / `RequestBuilder`);
- *  - the obfuscated `CustomGlideUrl`-like factory is found by **scanning the wallet's own dex class
- *    names** for `com.miui.tsmclient.util.*` (see [dexClassNames]) and probing for the exact
- *    reference signature: `static (String) -> Object|String`;
- *  - `CardInfo` observers are found the same way (any util method with a
- *    `com.miui.tsmclient.entity.CardInfo` parameter); they give us real card names/types for the
- *    report when available, otherwise the card is identified from its face URL.
+ * ## Discovery (all via [DexClassIndex], which reads the wallet's own `source_file` debug strings)
  *
- * Face replacement: the panel renders the JPEG and pushes it over the loopback bridge
- * ([XiaomiBridge]); the hook writes it into the wallet's own `files/cardpersonality/faces/`
- * directory **in-process** (the injected module runs with the wallet's uid), so unlike the reference
- * no root shell is required for the copy. The replacement handed to Glide is a `file://` URL — the
- * exact scheme the reference validates on device.
+ *  1. `source == "CustomGlideUrl.java"` → the class whose super has `source == "GlideUrl.java"`; hook
+ *     its `public static (String) -> Object` factory. This is the primary interception point: every
+ *     card-face URL goes through it (`CardInfo.getCardArt()` → `o0.i(url)` → `RequestManager.t(...)`).
+ *     Replacement value is a **`java.io.File`** — every one of the 39 call sites in this APK consumes
+ *     the result with `move-result-object` + `invoke-virtual l.t(Object)`, i.e. `RequestManager.load(Object)`,
+ *     so a `File` model is type-safe there and Glide's `FileLoader` decodes it locally.
+ *  2. `source == "RequestManager.java"` → the obfuscated `RequestManager`; hook the single-argument
+ *     `load(...)`-shaped method(s) (param String/Object/Uri/File, return type is a Glide class such as
+ *     `k`). Argument is replaced with the same `File` (type-safe only for Object/File params).
+ *  3. Fallback: any `com.miui.tsmclient.util.*` class with a `static (String) -> Object` method whose
+ *     super's `source_file` is `GlideUrl.java`, in case the exact source string differs in another build.
+ *  4. `CardInfo` (name is stable) + `subclassesOf("…CardInfo")` → after-hook their zero-arg String
+ *     getters (`getCardArt`, `getImageUrl`, `getCarKeyFace`, …) to report the real card id/name/type
+ *     and alias the URL identity. Return value is never modified here.
  *
- * Card enumeration: cards are recorded from intercepted face URLs (the reference's model: a card is
- * its face URL). Identity/type/name are derived as follows:
- *  - identity: stable `cardId`/`id`-style query parameter when present, else a hash of the URL after
- *    dropping volatile segments (size/hash/UUID path segments and resize/signature query keys —
- *    same rules as the reference `UrlMapper.normalizedUrl`);
- *  - type: query/path hints (`door` -> access, `bank` -> bank, `campus` -> campus, ...) with the
- *    default `transit`; a `CardInfo` observer overrides it when available;
- *  - name: `CardInfo` name when available, else a readable URL basename, else 小米+type label.
+ * Everything is fail-open: any failure leaves the wallet's original URL untouched; the discovery runs
+ * on a worker thread only (index build budget < 400 ms, see [DexClassIndex.Stats]).
  *
- * Fail-open by construction: any failure leaves the wallet's original URL untouched. No Xiaomi device
- * is available in this environment — static-only port, see work/re/xiaomi/XIAOMI-PORT.md.
+ * ## r3 (real-device feedback after r2 shipped)
+ *
+ * r2's getter-only evidence missed bank/transit cards because the list adapters read artwork from
+ * fields (`BankCardInfo.mCardArt` + ImageUtil, `CardUIInfo.getBackground()`), and its null→transit
+ * default mislabelled a `MifareCardInfo` ("MIFARE_ENTRANCE") as transit. r3 adds:
+ *  - ThreadLocal binding contexts on `CleanCardListAdapter`, `ChildCardListAdapter` and
+ *    `SlideView.bindCard(CardInfo)`; the first factory call inside the binder attributes the exact
+ *    URL it receives to the live `CardInfo` (positive evidence, no URL-shape guessing);
+ *  - [XiaomiCardClassifier]: live predicates → entity class → raw `mCardType`; unknown types are
+ *    never reported as transit;
+ *  - live `CardInfo.getCardId()` preferred for identity (`m_…`) over the normalized-URL hash.
+ *
+ * Diagnostic state (all surfaced in [engineStateJson]): discovery stats, the discovered
+ * `CustomGlideUrl` class / super source / factory method, the RequestManager method, the hooked
+ * CardInfo classes, installed hook labels, missed targets with reasons, the last replacement
+ * (`src` / masked URL / file path / time) and the last 20 observed URLs (values masked).
  */
 object XiaomiFaceHookEngine {
     const val WALLET_PACKAGE = "com.miui.tsmclient"
 
-    private const val MODULE_VERSION = "0.2.13"
+    private const val MODULE_VERSION = "0.2.31"
     private const val MAX_LOG_LINES = 24
+    private const val MAX_HOOK_LABELS = 30
+    private const val MAX_URL_SAMPLES = 20
+
+    /** DEX `source_file` anchors (stable across rename obfuscation). */
+    private const val CUSTOM_GLIDE_URL_SOURCE = "CustomGlideUrl.java"
+    private const val GLIDE_URL_SOURCE = "GlideUrl.java"
+    private const val REQUEST_MANAGER_SOURCE = "RequestManager.java"
+
+    /**
+     * Card list surfaces whose binders read the artwork URL from entity FIELDS instead of calling a
+     * hooked getter (r3):
+     *  - `CleanCardListAdapter` (z7.a) binds bank art from `BankCardInfo.mCardArt` (through
+     *    ImageUtil thumbnail URL), transit art from `CardUIInfo.getBackground()` and door art from
+     *    `MifareCardInfo.getImageUrl()`; bank/transit never reached the r2 getter hooks.
+     *  - `SlideView` (wallet home / card stack) selects the face URL per card type and loads it via
+     *    its `c(...)` / `d(...)` helpers → `CustomGlideUrl` factory.
+     * Both binders call the `CustomGlideUrl` factory synchronously on the same thread, so a
+     * ThreadLocal binding context lets the factory attribute the exact URL it receives to the live
+     * `CardInfo` being bound — no URL reconstruction/regex heuristics.
+     */
+    private const val CLEAN_CARD_LIST_ADAPTER_SOURCE = "CleanCardListAdapter.java"
+    private const val CHILD_CARD_LIST_ADAPTER_SOURCE = "ChildCardListAdapter.java"
+    private const val SLIDE_VIEW_SOURCE = "SlideView.java"
+
+    /** CardInfo entity class name (not obfuscated in this APK). */
+    private const val CARD_INFO_CLASS = "com.miui.tsmclient.entity.CardInfo"
+
+    /** Car-key product entity: `CarKeyCardInfo.getProduct().getCardArt()` is its face URL. */
+    private const val PRODUCT_CLASS = "com.miui.tsmclient.entity.Product"
+
+    /** Known card-art getters on `CardInfo` / its subclasses (see work/re/xiaomi dumps). */
+    private val CARD_ART_GETTERS = setOf(
+        "getCardArt", "getImageUrl", "getCarKeyFace", "getCardFace", "getFaceUrl",
+    )
+
+    private const val MAX_CARD_INFO_CLASSES = 12
 
     private val handles = CopyOnWriteArrayList<MethodHook.Unhook>()
     @Volatile private var installed = false
@@ -86,50 +129,74 @@ object XiaomiFaceHookEngine {
 
     // detected cards: "<pkg>|<type>:<identity>" -> report JSON object
     private val detected = ConcurrentHashMap<String, JSONObject>()
-    private val urlToIdentity = ConcurrentHashMap<String, CardIdentity>()
+    /**
+     * A URL may be the default artwork of several cards (e.g. two transit cards sharing one
+     * background), so each raw/normalized URL maps to a LIST of positively observed identities.
+     * Replacement for a bound card uses the live binding identity; the URL list is only used when
+     * it is unambiguous (single identity) or for reporting dedupe.
+     */
+    private val artworkIndex = XiaomiArtworkIndex()
     private val metaById = ConcurrentHashMap<String, CardMeta>()
+
+    /**
+     * URLs (exact + normalized) that were returned by a hooked card-art getter — the ONLY positive
+     * card evidence for the generic `CustomGlideUrl` funnel. Written exclusively by
+     * [reportCardInfo]; a URL that merely passed through the factory never lands here (review P1:
+     * no self-reinforcing "known").
+     */
+    private val cardArtObserved = ConcurrentHashMap.newKeySet<String>()
 
     private val observedUrls = AtomicLong(0L)
     private val recordedCards = AtomicLong(0L)
     private val replacedUrls = AtomicLong(0L)
-    private val glideHooks = AtomicLong(0L)
     private val factoryHooks = AtomicLong(0L)
+    private val requestManagerHooks = AtomicLong(0L)
     private val cardInfoHooks = AtomicLong(0L)
+    private val cardArtUrls = AtomicLong(0L)
     private val skippedNonFace = AtomicLong(0L)
     private val lastReportAt = AtomicLong(0L)
     private val attemptedHooks = AtomicLong(0L)
     private val installedHooks = AtomicLong(0L)
+    private val bindingHooks = AtomicLong(0L)
+    private val bindingHits = AtomicLong(0L)
+    private val bindingAdopted = AtomicLong(0L)
     private val missedTargets = CopyOnWriteArrayList<String>()
     private val hitLogged = ConcurrentHashMap<String, AtomicBoolean>()
+
+    /** labels of installed hooks (diagnostics), bounded by [MAX_HOOK_LABELS]. */
+    private val hookLabels = CopyOnWriteArrayList<String>()
+
+    /** Recent observed URLs (masked), newest last, bounded by [MAX_URL_SAMPLES]. */
+    private val urlSamples = ArrayDeque<String>()
+
+    @Volatile private var discovery: DexClassIndex.Stats? = null
+    @Volatile private var customGlideUrlClass: String = "miss"
+    @Volatile private var customGlideUrlSuperSource: String = "miss"
+    @Volatile private var customGlideUrlFactory: String = "miss"
+    @Volatile private var requestManagerClass: String = "miss"
+    @Volatile private var requestManagerMethod: String = "miss"
+    private val cardInfoClasses = CopyOnWriteArrayList<String>()
+
+    @Volatile private var cardListAdapterClass: String = "miss"
+    @Volatile private var cardListBindMethod: String = "miss"
+    private val cardListAdapterClasses = CopyOnWriteArrayList<String>()
+    @Volatile private var slideViewClass: String = "miss"
+    @Volatile private var slideViewBindMethod: String = "miss"
+
+    @Volatile private var lastReplacement: JSONObject? = null
 
     @Volatile private var processName: String = ""
     @Volatile private var isMainProcess: Boolean = false
     @Volatile private var classLoaderName: String = ""
     @Volatile private var lastHookReportAt: Long = 0L
     @Volatile private var heartbeatSent: Boolean = false
-    private val cardInfoObserved = AtomicLong(0L)
-
-    /** CardInfo class name (stable entity name; not obfuscated in the reference module's findings). */
-    private const val CARD_INFO_CLASS = "com.miui.tsmclient.entity.CardInfo"
-
-    /** Glide classes whose single-argument `load(...)` methods are the generic interception point. */
-    private val GLIDE_HOOK_CLASSES = listOf(
-        "com.bumptech.glide.RequestManager",
-        "com.bumptech.glide.RequestBuilder",
-    )
-
-    /** Package scanned in the wallet dex for the two obfuscated MIUI targets. */
-    private val MIUI_UTIL_PACKAGE = "com.miui.tsmclient.util"
-    private val MIUI_PACKAGE_PREFIX = "com.miui.tsmclient"
 
     private data class CardMeta(val name: String, val type: String?)
 
-    private data class ObservedCard(
-        val id: String?,
-        val name: String,
-        val type: String?,
-        val url: String?,
-    )
+    /** Live card currently being bound by a UI adapter; consumed by the first factory call inside it. */
+    private data class BindingContext(val card: Any, val via: String)
+
+    private val bindingContext = ThreadLocal<BindingContext?>()
 
     // ================================================================ install
 
@@ -139,6 +206,7 @@ object XiaomiFaceHookEngine {
         walletPackage = pkg
         this.processName = processName ?: ""
         classLoaderName = classLoader.toString()
+        classLoaderRef = classLoader
         isMainProcess = this.processName.isEmpty() ||
             this.processName == walletPackage ||
             this.processName == "$walletPackage:main"
@@ -155,42 +223,43 @@ object XiaomiFaceHookEngine {
             sendHeartbeat("install")
         } catch (_: Throwable) {
         }
-        try {
-            // Fast path: hook Glide synchronously (its class names are stable and it is the hook that
-            // keeps the wallet's first card page working). The dex scan for the obfuscated MIUI
-            // targets is deliberately moved off the wallet startup thread (see worker below).
-            hookGlide(classLoader)
-            armed = handles.isNotEmpty()
-            HLog.i("Xiaomi engine: glideHooks=${glideHooks.get()} proc=$processName default=$isMainProcess")
-            XiaomiBridge.oplog(
-                "armed",
-                "proc=$processName default=$isMainProcess glideHooks=${glideHooks.get()} " +
-                    "attempted=${attemptedHooks.get()} installed=${installedHooks.get()}",
-            )
-        } catch (t: Throwable) {
-            HLog.e("Xiaomi engine install failed (fail-open)", t)
-            XiaomiBridge.oplog("init-fail", t.javaClass.simpleName + ": " + t.message)
-        }
-        // Slow path: DexKit-free dex scan for the obfuscated MIUI targets (bounded), one retry.
+        // Discovery is deliberately worker-only: building the DEX index costs far too much for the
+        // wallet's startup thread (see DexClassIndex docs). Retry once when the class loader's dex
+        // elements were not readable yet.
         worker.execute {
             try {
-                Thread.sleep(1_200L)
-                hookMiuiTargets(classLoader)
-                if (factoryHooks.get() == 0L || cardInfoHooks.get() == 0L) {
-                    Thread.sleep(3_000L)
-                    hookMiuiTargets(classLoader)
+                // No warm-up sleep: onPackageReady runs before the wallet builds its card list, and the
+                // replacement only wins if the factory is hooked before Glide is asked for a face.
+                var index = buildIndex(classLoader)
+                if (index.classCount == 0) {
+                    Thread.sleep(1_500L)
+                    index = buildIndex(classLoader)
                 }
-            } catch (_: Throwable) {
+                discovery = index.stats
+                hookCustomGlideUrlFactory(index)
+                hookRequestManager(index)
+                if (factoryHooks.get() == 0L) hookFactoryFallback(index)
+                hookCardArtGetters(index)
+                hookCardBindingPaths(index)
+                armed = handles.isNotEmpty()
+                val summary = "discovery dex=${index.dexCount} classes=${index.classCount} " +
+                    "ms=${index.stats.elapsedMs} failed=${index.stats.failedSources.size} " +
+                    "factory=${customGlideUrlFactory} requestManager=${requestManagerClass} " +
+                    "cardInfo=${cardInfoHooks.get()} binders=${bindingHooks.get()} hooks=${handles.size}"
+                HLog.i("Xiaomi engine r3: $summary")
+                XiaomiBridge.oplog("armed", summary)
+                if (factoryHooks.get() == 0L && requestManagerHooks.get() == 0L) {
+                    recordMiss(
+                        "discovery",
+                        "no factory and no RequestManager hook; customGlideUrlClass=$customGlideUrlClass " +
+                            "factory=$customGlideUrlFactory",
+                    )
+                }
+            } catch (t: Throwable) {
+                HLog.e("Xiaomi discovery failed (fail-open)", t)
+                recordMiss("discovery", t.javaClass.simpleName + ": " + t.message)
             } finally {
                 armed = handles.isNotEmpty()
-                try {
-                    XiaomiBridge.oplog(
-                        "miui-armed",
-                        "hooks=${handles.size} factories=${factoryHooks.get()} " +
-                            "cardInfo=${cardInfoHooks.get()} missed=${missedTargets.size}",
-                    )
-                } catch (_: Throwable) {
-                }
             }
         }
         startHeartbeatLoop()
@@ -198,100 +267,241 @@ object XiaomiFaceHookEngine {
 
     fun isArmed(): Boolean = armed
 
-    // ================================================================ Glide hooks (generic)
+    /**
+     * Builds the DEX index from the wallet class loader, with one extra fallback.
+     *
+     * The class-loader route reads hidden `BaseDexClassLoader.pathList → dexElements`; those fields
+     * exist on every ART build we target, but if a future build renames them the index comes back
+     * empty. In that case ask the wallet's own [android.content.pm.ApplicationInfo] for its APK /
+     * split paths (available in the wallet's main process, which is where the card UI lives).
+     */
+    private fun buildIndex(classLoader: ClassLoader): DexClassIndex {
+        var index = DexClassIndex.fromClassLoader(classLoader)
+        if (index.classCount > 0) return index
+        try {
+            val ctx = ProviderClient.appContext()
+            val info = ctx?.applicationInfo ?: return index
+            val files = ArrayList<java.io.File>(2)
+            info.sourceDir?.takeIf { it.isNotBlank() }?.let { files.add(java.io.File(it)) }
+            info.splitSourceDirs?.forEach { path ->
+                if (path.isNotBlank()) files.add(java.io.File(path))
+            }
+            files.removeAll { !it.isFile }
+            if (files.isNotEmpty()) {
+                HLog.i("Xiaomi discovery: dexElements unreadable, falling back to sourceDir (${files.size} apk)")
+                index = DexClassIndex.fromFiles(files)
+            }
+        } catch (_: Throwable) {
+        }
+        return index
+    }
 
-    private fun hookGlide(cl: ClassLoader) {
-        var installedHere = 0
-        for (className in GLIDE_HOOK_CLASSES) {
-            val cls = try {
-                Class.forName(className, false, cl)
-            } catch (t: Throwable) {
-                recordMiss("class:$className", t)
-                continue
+    // ================================================================ 1) CustomGlideUrl factory
+
+    /**
+     * Primary hook: `CustomGlideUrl`'s static `Object x(String)` factory. Located by DEX source file
+     * and verified as `static (String) -> Object` by reflection before hooking.
+     */
+    private fun hookCustomGlideUrlFactory(index: DexClassIndex) {
+        val candidates = index.bySource { it == CUSTOM_GLIDE_URL_SOURCE }
+        if (candidates.isEmpty()) {
+            recordMiss("factory:bySource", "no class with source_file=$CUSTOM_GLIDE_URL_SOURCE")
+            return
+        }
+        var hooked = 0
+        for (ref in candidates) {
+            val superSource = ref.superDescriptor?.let { index.byName(it)?.sourceFile }
+            if (customGlideUrlClass == "miss") {
+                customGlideUrlClass = ref.binaryName()
+                customGlideUrlSuperSource = superSource ?: "unknown"
             }
-            // Candidates:
-            //  - `cls.methods`: public `load(...)` overloads. In Glide 4 the String/Uri/File variants
-            //    are interface default methods inherited from ModelTypes (only reachable via methods,
-            //    not declaredMethods).
-            //  - `cls.declaredMethods`: the private `loadGeneric(Object)` funnel that every Glide
-            //    `load` overload funnels through (covers build variants where the public overloads are
-            //    interface defaults we cannot intercept).
-            val candidates = LinkedHashMap<String, Method>()
-            for (method in cls.methods) {
-                if (method.name == "load") addGlideCandidate(candidates, method)
-            }
+            val cls = loadClass(ref) ?: continue
             for (method in cls.declaredMethods) {
-                if (method.name == "load" || method.name == "loadGeneric") {
-                    addGlideCandidate(candidates, method)
+                if (!isFactoryShape(method)) continue
+                if (hookFactoryMethod(method, cls, "factory")) hooked++
+            }
+        }
+        if (hooked == 0) {
+            recordMiss(
+                "factory:shape",
+                "CustomGlideUrl classes=${candidates.size} but no static (String)->Object method",
+            )
+        }
+    }
+
+    /**
+     * Fallback (spec B3): scan `com.miui.tsmclient.util.*` for a `static (String) -> Object` method on
+     * a class whose super's `source_file` is `GlideUrl.java` — protects against a build where the
+     * `CustomGlideUrl.java` source string is missing/renamed.
+     */
+    private fun hookFactoryFallback(index: DexClassIndex) {
+        if (factoryHooks.get() > 0L) return
+        val utilPrefix = "Lcom/miui/tsmclient/util/"
+        var examined = 0
+        for (ref in index.classes) {
+            if (factoryHooks.get() > 0L) break
+            if (!ref.descriptor.startsWith(utilPrefix)) continue
+            val superSource = ref.superDescriptor?.let { index.byName(it)?.sourceFile }
+            if (superSource != GLIDE_URL_SOURCE) continue
+            examined++
+            val cls = loadClass(ref) ?: continue
+            for (method in cls.declaredMethods) {
+                if (!isFactoryShape(method)) continue
+                if (hookFactoryMethod(method, cls, "factory-fallback")) {
+                    if (customGlideUrlClass == "miss") customGlideUrlClass = ref.binaryName()
+                    if (customGlideUrlSuperSource == "miss") customGlideUrlSuperSource = superSource
+                    break
                 }
             }
-            for ((label, method) in candidates) {
-                if (!hookedTargets.add(label)) continue
-                val unhook = attemptHook(label) {
-                    method.isAccessible = true
-                    HookBridge.hookMethod(method, object : MethodHook() {
-                        override fun beforeHookedMethod(param: MethodHookParam?) {
-                            try {
-                                param ?: return
-                                onGlideLoad(param)
-                            } catch (_: Throwable) {
+        }
+        if (factoryHooks.get() == 0L) {
+            recordMiss("factory:fallback", "util classes with GlideUrl super examined=$examined, none hooked")
+        }
+    }
+
+    /** Reference signature: `static (String) -> Object` (the reference module's slot 0). */
+    private fun isFactoryShape(method: Method): Boolean {
+        if (!Modifier.isStatic(method.modifiers)) return false
+        if (method.isSynthetic || method.name.startsWith("<")) return false
+        if (method.parameterCount != 1) return false
+        if (method.parameterTypes[0] != String::class.java) return false
+        // Must return Object: returning a java.io.File from a narrower declared type would break the
+        // verifier at the call site (the reference relies on the Object-typed factory as well).
+        return method.returnType == Any::class.java
+    }
+
+    private fun hookFactoryMethod(method: Method, owner: Class<*>, labelPrefix: String): Boolean {
+        val label = "$labelPrefix:${owner.name.substringAfterLast('.')}#${method.name}(String)->Object"
+        if (!hookedTargets.add(label)) return false
+        val unhook = attemptHook(label) {
+            method.isAccessible = true
+            HookBridge.hookMethod(method, object : MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam?) {
+                    try {
+                        param ?: return
+                        val url = param.args.firstOrNull() as? String ?: return
+                        if (!isHttpUrl(url)) return
+                        // r3: the adapter/home binder placed the live CardInfo in this thread's
+                        // context. Consume it on the first factory call so an unconsumed context can
+                        // never leak onto a later unrelated image load.
+                        val boundIdentity = adoptPendingCard(url)
+                        val face = resolveFaceFor(url, "factory", boundIdentity) ?: return
+                        // Replacement MUST be a java.io.File: every call site passes the result to
+                        // RequestManager.load(Object), and Glide's FileLoader decodes File models.
+                        param.setResult(face.file)
+                        noteReplacement("factory", url, face)
+                    } catch (_: Throwable) {
+                    }
+                }
+            })
+        }
+        if (unhook == null) return false
+        handles.add(unhook)
+        factoryHooks.incrementAndGet()
+        customGlideUrlFactory = "${owner.name}#${method.name}"
+        addHookLabel(label)
+        HLog.i("Xiaomi factory hook: ${owner.name}#${method.name} (${owner.superclass?.name})")
+        return true
+    }
+
+    // ================================================================ 2) RequestManager fallback
+
+    /**
+     * Fallback hook (spec B2): the obfuscated `RequestManager`'s single-argument `load(...)` overloads.
+     * Shape: one parameter of String/Object/Uri/File whose return type is a Glide class (`k` /
+     * `com.bumptech.glide.*`). The argument is replaced with a `java.io.File` when the face exists and
+     * the parameter is Object/File (type-safe); String/Uri overloads are only recorded.
+     */
+    private fun hookRequestManager(index: DexClassIndex) {
+        val candidates = index.bySource { it == REQUEST_MANAGER_SOURCE }
+        if (candidates.isEmpty()) {
+            recordMiss("requestManager:bySource", "no class with source_file=$REQUEST_MANAGER_SOURCE")
+            return
+        }
+        var hooked = 0
+        for (ref in candidates) {
+            val cls = loadClass(ref) ?: continue
+            for (method in cls.declaredMethods) {
+                if (!isRequestManagerLoadShape(method)) continue
+                if (hookRequestManagerMethod(method, cls, ref)) hooked++
+            }
+        }
+        if (hooked == 0) {
+            recordMiss(
+                "requestManager:shape",
+                "RequestManager classes=${candidates.size} but no load-shaped method",
+            )
+        }
+    }
+
+    private fun isRequestManagerLoadShape(method: Method): Boolean {
+        if (method.isSynthetic || method.name.startsWith("<")) return false
+        if (method.parameterCount != 1) return false
+        val param = method.parameterTypes[0]
+        val paramOk = param == Any::class.java || param == String::class.java ||
+            param == Uri::class.java || param == File::class.java
+        if (!paramOk) return false
+        val ret = method.returnType
+        if (ret == Void.TYPE || ret.isPrimitive) return false
+        val retName = ret.name
+        return retName.contains("bumptech.glide") || ret.simpleName == "k"
+    }
+
+    private fun hookRequestManagerMethod(
+        method: Method,
+        owner: Class<*>,
+        ref: DexClassIndex.ClassRef,
+    ): Boolean {
+        val paramType = method.parameterTypes[0]
+        val label = "requestManager:${owner.name.substringAfterLast('.')}#${method.name}" +
+            "(${paramType.simpleName})->${method.returnType.simpleName}"
+        if (!hookedTargets.add(label)) return false
+        val allowsFile = paramType == Any::class.java || paramType == File::class.java
+        val typeSafe = allowsFile || paramType == String::class.java || paramType == Uri::class.java
+        val unhook = attemptHook(label) {
+            method.isAccessible = true
+            HookBridge.hookMethod(method, object : MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam?) {
+                    try {
+                        param ?: return
+                        val args = param.args
+                        if (args.isEmpty()) return
+                        val raw = args[0] ?: return
+                        val url = when (raw) {
+                            is String -> raw
+                            is Uri -> raw.toString()
+                            is File -> raw.absolutePath
+                            else -> modelUrl(raw)
+                        } ?: return
+                        if (!isHttpUrl(url)) return
+                        val face = resolveFaceFor(url, "requestManager") ?: return
+                        if (allowsFile) {
+                            args[0] = face.file
+                            noteReplacement("requestManager", url, face)
+                        } else {
+                            // `load(String)` / `load(Uri)` cannot carry a File model without breaking
+                            // the declared parameter type; URL was still recorded above.
+                            HLog.lim("xiaomi_rm_skip_${paramType.simpleName}", 5) {
+                                "Xiaomi RequestManager ${method.name}(${paramType.simpleName}) recorded " +
+                                    "but not replaced (type-safe replacement requires Object/File param)"
                             }
                         }
-                    })
+                    } catch (_: Throwable) {
+                    }
                 }
-                if (unhook != null) {
-                    handles.add(unhook)
-                    glideHooks.incrementAndGet()
-                    installedHere++
-                }
-            }
+            })
         }
-        if (installedHere == 0) recordMiss("methods:glide", null)
-        XiaomiBridge.oplog("glide-hooks", "methods=$installedHere")
-    }
-
-    /**
-     * Registers one URL-carrying single-argument Glide method under a declaring-class based label
-     * (so inherited interface defaults reachable from both hook classes are only hooked once).
-     * Returns the label, or null when the signature is not a URL-carrying candidate.
-     */
-    private fun addGlideCandidate(out: MutableMap<String, Method>, method: Method): String? {
-        if (method.parameterCount != 1) return null
-        val paramType = method.parameterTypes[0]
-        if (paramType != String::class.java && paramType != Any::class.java &&
-            paramType != Uri::class.java && paramType != File::class.java
-        ) {
-            return null
+        if (unhook == null) return false
+        handles.add(unhook)
+        requestManagerHooks.incrementAndGet()
+        requestManagerClass = ref.binaryName()
+        requestManagerMethod = "${owner.name}#${method.name}(${paramType.simpleName})"
+        addHookLabel(label)
+        if (!typeSafe) {
+            recordMiss(label, "unexpected parameter type " + paramType.name)
         }
-        val label = "glide:${method.declaringClass.name.substringAfterLast('.')}" +
-            "#${method.name}(${paramType.simpleName})"
-        out[label] = method
-        return label
-    }
-
-    /**
-     * `Glide.load(arg)` interception: replace the argument when we have a rendered face for this
-     * card; otherwise record the URL if it looks like a card face. Never throws into the wallet.
-     */
-    private fun onGlideLoad(param: MethodHook.MethodHookParam) {
-        val args = param.args
-        if (args.isEmpty()) return
-        val raw = args[0] ?: return
-        val rawUrl = when (raw) {
-            is String -> raw
-            is Uri -> raw.toString()
-            is File -> raw.absolutePath
-            else -> modelUrl(raw)
-        } ?: return
-        if (!isHttpUrl(rawUrl)) return
-        val replacement = resolveReplacement(rawUrl, "glide") ?: return
-        args[0] = when (raw) {
-            is Uri -> Uri.parse(replacement)
-            is File -> File(replacement.removePrefix("file://"))
-            else -> replacement // String and Object models both accept a String model in Glide
-        }
-        val n = replacedUrls.get()
-        if (n <= MAX_LOG_LINES) XiaomiBridge.oplog("replace", "#$n glide url=${mask(rawUrl)}")
+        HLog.i("Xiaomi RequestManager hook: ${owner.name}#${method.name}(${paramType.simpleName})")
+        return true
     }
 
     /** Best-effort URL extraction from a custom Glide model object (e.g. a GlideUrl wrapper). */
@@ -326,103 +536,53 @@ object XiaomiFaceHookEngine {
         }
     }
 
-    // ================================================================ MIUI (obfuscated) targets
+    // ================================================================ 3) CardInfo getters
 
     /**
-     * Locates the reference module's two `com.miui.tsmclient.util` targets by scanning the wallet's
-     * dex class names (DexKit-free equivalent of `MethodLocator.locateMiui0/locateMiuiIsland`):
-     *  1. static factory `(String) -> Object|String`   (custom GlideUrl wrapper)
-     *  2. methods taking `com.miui.tsmclient.entity.CardInfo` (super-island / card entity funnel)
+     * Reports real card names/types: hooks zero-arg String card-art getters on `CardInfo` and up to
+     * [MAX_CARD_INFO_CLASSES] of its subclasses, then reads `getCardId/getCardName/getCardType` off the
+     * receiver. The getter's return value is never modified (the factory hook does the replacement).
      */
-    private fun hookMiuiTargets(cl: ClassLoader) {
-        if (factoryHooks.get() >= MAX_FACTORY_HOOKS && cardInfoHooks.get() >= MAX_CARDINFO_HOOKS) return
-        val candidates = dexClassNames(cl, listOf(MIUI_UTIL_PACKAGE), MAX_SCAN_CLASSES)
-        if (candidates.isEmpty()) {
-            recordMiss("dex:$MIUI_UTIL_PACKAGE", null)
+    private fun hookCardArtGetters(index: DexClassIndex) {
+        val targets = ArrayList<DexClassIndex.ClassRef>()
+        index.byName(CARD_INFO_CLASS)?.let { targets.add(it) }
+        targets.addAll(index.subclassesOf(CARD_INFO_CLASS))
+        // Car-key cards use `CarKeyCardInfo.getProduct().getCardArt()`; `Product` is not a CardInfo
+        // subclass, so without this entry their faces would have no positive identity evidence.
+        index.byName(PRODUCT_CLASS)?.let { targets.add(it) }
+        if (targets.isEmpty()) {
+            recordMiss("cardInfo:byName", "no $CARD_INFO_CLASS in index")
             return
         }
-        var factories = 0
-        var cardInfoObservers = 0
-        for (className in candidates) {
-            if (factories >= MAX_FACTORY_HOOKS && cardInfoObservers >= MAX_CARDINFO_HOOKS) break
-            val cls = try {
-                Class.forName(className, false, cl)
-            } catch (_: Throwable) {
-                continue
-            }
-            if (cls.isInterface) continue
-            if (java.lang.reflect.Modifier.isAbstract(cls.modifiers)) continue
+        var hookedClasses = 0
+        for (ref in targets) {
+            if (hookedClasses >= MAX_CARD_INFO_CLASSES) break
+            val cls = loadClass(ref) ?: continue
+            var hookedHere = 0
             for (method in cls.declaredMethods) {
-                if (method.isSynthetic || method.name.startsWith("<")) continue
-                val params = method.parameterTypes
-                if (factories < MAX_FACTORY_HOOKS &&
-                    java.lang.reflect.Modifier.isStatic(method.modifiers) &&
-                    params.size == 1 && params[0] == String::class.java &&
-                    (method.returnType == Any::class.java || method.returnType == String::class.java)
-                ) {
-                    if (hookFactory(method, cls)) factories++
-                }
-                if (cardInfoObservers < MAX_CARDINFO_HOOKS &&
-                    params.any { it.name == CARD_INFO_CLASS }
-                ) {
-                    if (hookCardInfoObserver(method, cls)) cardInfoObservers++
-                }
+                if (!isCardArtGetterShape(method)) continue
+                if (hookedHere >= CARD_ART_GETTERS.size) break
+                if (hookCardArtGetter(method, cls)) hookedHere++
+            }
+            if (hookedHere > 0) {
+                hookedClasses++
+                cardInfoClasses.add(cls.name)
             }
         }
-        XiaomiBridge.oplog(
-            "miui-hooks",
-            "classes=${candidates.size} factories=$factories cardInfo=$cardInfoObservers",
-        )
-        if (factories == 0) recordMiss("methods:customGlideUrlFactory", null)
-        if (cardInfoObservers == 0) recordMiss("methods:cardInfoObserver", null)
-    }
-
-    /**
-     * Hooks the obfuscated `CustomGlideUrl`-style static factory. The reference returns the
-     * replacement URL from this method (declared return type `Object` there, so a `String` is
-     * accepted); a `String` return is also type-safe. Primary replacement path when the wallet wraps
-     * the face URL in its own model before calling Glide.
-     */
-    /** Hooks installed once per label; the delayed retry must not double-hook a method. */
-    private val hookedTargets = ConcurrentHashMap.newKeySet<String>()
-
-    private fun hookFactory(method: Method, owner: Class<*>): Boolean {
-        val label = "factory:${owner.name.substringAfterLast('.')}#${method.name}"
-        if (!hookedTargets.add(label)) return false
-        val unhook = attemptHook(label) {
-            method.isAccessible = true
-            HookBridge.hookMethod(method, object : MethodHook() {
-                override fun beforeHookedMethod(param: MethodHookParam?) {
-                    try {
-                        param ?: return
-                        val url = param.args.firstOrNull() as? String ?: return
-                        if (!isHttpUrl(url)) return
-                        val replacement = resolveReplacement(url, "factory") ?: return
-                        param.setResult(replacement)
-                        val n = replacedUrls.get()
-                        if (n <= MAX_LOG_LINES) {
-                            XiaomiBridge.oplog("replace", "#$n factory url=${mask(url)}")
-                        }
-                    } catch (_: Throwable) {
-                    }
-                }
-            })
+        if (cardInfoClasses.isEmpty()) {
+            recordMiss("cardInfo:getters", "CardInfo classes=${targets.size} but no card-art getter hooked")
         }
-        if (unhook == null) return false
-        handles.add(unhook)
-        factoryHooks.incrementAndGet()
-        val first = hitLogged.getOrPut(label) { AtomicBoolean(false) }.compareAndSet(false, true)
-        if (first) HLog.i("Xiaomi factory hook: ${owner.name}#${method.name}")
-        return true
     }
 
-    /**
-     * Observes `CardInfo` instances to enrich the report with real names/types (read-only). If the
-     * hooked method also returns a card-face URL (the reference's super-island slot), the returned
-     * String is replaced with our face as a bonus (type-safe: declared return type is String).
-     */
-    private fun hookCardInfoObserver(method: Method, owner: Class<*>): Boolean {
-        val label = "cardinfo:${owner.name.substringAfterLast('.')}#${method.name}"
+    private fun isCardArtGetterShape(method: Method): Boolean {
+        if (method.isSynthetic || method.name.startsWith("<")) return false
+        if (method.parameterCount != 0) return false
+        if (method.returnType != String::class.java) return false
+        return method.name in CARD_ART_GETTERS
+    }
+
+    private fun hookCardArtGetter(method: Method, owner: Class<*>): Boolean {
+        val label = "cardArt:${owner.name.substringAfterLast('.')}#${method.name}"
         if (!hookedTargets.add(label)) return false
         val unhook = attemptHook(label) {
             method.isAccessible = true
@@ -430,24 +590,10 @@ object XiaomiFaceHookEngine {
                 override fun afterHookedMethod(param: MethodHookParam?) {
                     try {
                         param ?: return
-                        val card = param.args.firstOrNull {
-                            it != null && it.javaClass.name == CARD_INFO_CLASS
-                        } ?: return
-                        val resultUrl = (param.getResult() as? String)?.takeIf { isHttpUrl(it) }
-                        val extracted = extractCardInfo(card, resultUrl) ?: return
-                        val faceUrl = extracted.url
-                        val replacement = if (faceUrl != null && looksLikeCardFaceLenient(faceUrl)) {
-                            val identity = identityFor(faceUrl, extracted.type, extracted.name)
-                            recordCard(identity, faceUrl, extracted.name, identity.type)
-                            (XiaomiBridge.resolveFaceByUrl(faceUrl)
-                                ?: XiaomiBridge.resolveFace(identity))?.fileUrl
-                        } else {
-                            null
-                        }
-                        if (replacement != null && method.returnType == String::class.java) {
-                            param.setResult(replacement)
-                            replacedUrls.incrementAndGet()
-                        }
+                        val url = param.getResult() as? String ?: return
+                        if (!isHttpUrl(url)) return
+                        val card = param.thisObject ?: return
+                        reportCardInfo(card, url, "getter:${owner.simpleName}#${method.name}")
                     } catch (_: Throwable) {
                     }
                 }
@@ -456,121 +602,541 @@ object XiaomiFaceHookEngine {
         if (unhook == null) return false
         handles.add(unhook)
         cardInfoHooks.incrementAndGet()
-        val first = hitLogged.getOrPut(label) { AtomicBoolean(false) }.compareAndSet(false, true)
-        if (first) HLog.i("Xiaomi CardInfo observer: ${owner.name}#${method.name}")
+        addHookLabel(label)
+        HLog.i("Xiaomi CardInfo getter hook: ${owner.name}#${method.name}")
         return true
     }
 
+    // ================================================================ 3b) UI binding context (r3)
+
     /**
-     * Reads id/name/type/face URL off a CardInfo instance (reflection, obfuscation tolerant) and
-     * caches the result per instance (adapter binds call the hooked funnel repeatedly).
+     * Hooks the two Xiaomi card-list surfaces that load card artwork without going through the r2
+     * getter hooks. The hook itself only records "this CardInfo is being bound on this thread";
+     * the factory hook consumes it together with the exact URL the wallet passes to Glide.
      */
-    private fun extractCardInfo(card: Any, directUrl: String?): ObservedCard? {
-        val cached = synchronized(cardInfoSeen) { cardInfoSeen[card] }
-        if (cached != null) {
-            if (directUrl != null && cached.url == null) {
-                val updated = extractedWithUrl(cached, directUrl)
-                synchronized(cardInfoSeen) { cardInfoSeen[card] = updated }
-                return updated
-            }
-            return cached
+    private fun hookCardBindingPaths(index: DexClassIndex) {
+        hookCleanCardListAdapter(index)
+        hookSlideView(index)
+    }
+
+    private fun hookCleanCardListAdapter(index: DexClassIndex) {
+        // Both list adapters load artwork straight from CardInfo / CardUIInfo fields and end in the
+        // same `void (ViewHolder, int)` onBindViewHolder shape (r3 static verification):
+        //   CleanCardListAdapter (z7.a)  – CleanSeData.getCardInfo()
+        //   ChildCardListAdapter (r3)    – list items are CardInfo directly
+        val sources = setOf(CLEAN_CARD_LIST_ADAPTER_SOURCE, CHILD_CARD_LIST_ADAPTER_SOURCE)
+        val refs = index.classes.filter { it.sourceFile in sources }
+        if (refs.isEmpty()) {
+            recordMiss("binding:adapter", "no class with source_file in $sources")
+            return
         }
-        val id = firstGetter(card, ID_GETTERS)
-        val name = firstGetter(card, NAME_GETTERS) ?: ""
-        val type = mapCardInfoType(firstGetter(card, TYPE_GETTERS))
-        val getterUrl = firstGetter(card, URL_GETTERS)?.takeIf { isHttpUrl(it) }
-        val url = getterUrl ?: directUrl
-        val observed = ObservedCard(id, name, type, url)
-        synchronized(cardInfoSeen) { cardInfoSeen[card] = observed }
-        val observedCount = cardInfoObserved.incrementAndGet()
-        if (observedCount <= MAX_LOG_LINES) {
-            XiaomiBridge.oplog(
-                "cardinfo",
-                "#$observedCount ${card.javaClass.simpleName} id=${mask(id ?: "")} " +
-                    "name=${name.take(24)} type=${type ?: "?"} " +
-                    "url=${if (url != null) mask(url) else "none"}",
+        var hooked = 0
+        for (ref in refs) {
+            val cls = loadClass(ref) ?: continue
+            for (method in cls.declaredMethods) {
+                if (!isRecyclerBindShape(method)) continue
+                if (hookCardBinder(method, cls, "adapter")) {
+                    hooked++
+                    if (cardListAdapterClass == "miss") cardListAdapterClass = ref.binaryName()
+                    if (!cardListAdapterClasses.contains(ref.binaryName())) {
+                        cardListAdapterClasses.add(ref.binaryName())
+                    }
+                    cardListBindMethod = "${cls.name}#${method.name}"
+                }
+            }
+        }
+        if (hooked == 0) {
+            recordMiss(
+                "binding:adapter:shape",
+                "adapter classes=${refs.size} but no void (ViewHolder,int) method",
             )
         }
+    }
+
+    private fun hookSlideView(index: DexClassIndex) {
+        val refs = index.bySource { it == SLIDE_VIEW_SOURCE }
+        if (refs.isEmpty()) {
+            recordMiss("binding:slide", "no class with source_file=$SLIDE_VIEW_SOURCE")
+            return
+        }
+        var hooked = 0
+        for (ref in refs) {
+            val cls = loadClass(ref) ?: continue
+            for (method in cls.declaredMethods) {
+                if (!isSlideBindShape(method)) continue
+                if (hookCardBinder(method, cls, "slide")) {
+                    hooked++
+                    slideViewClass = ref.binaryName()
+                    slideViewBindMethod = "${cls.name}#${method.name}"
+                }
+            }
+        }
+        if (hooked == 0) {
+            recordMiss(
+                "binding:slide:shape",
+                "SlideView classes=${refs.size} but no void (CardInfo) method",
+            )
+        }
+    }
+
+    /**
+     * `CleanCardListAdapter.onBindViewHolder`: non-static, void, two parameters and the second is a
+     * primitive int (position). The first is the obfuscated ViewHolder class (`z7.a$c` here).
+     */
+    private fun isRecyclerBindShape(method: Method): Boolean {
+        if (Modifier.isStatic(method.modifiers)) return false
+        if (method.isSynthetic || method.isBridge || method.name.startsWith("<")) return false
+        if (method.returnType != Void.TYPE) return false
+        if (method.parameterCount != 2) return false
+        if (method.parameterTypes[1] != Integer.TYPE) return false
+        return !method.parameterTypes[0].isPrimitive
+    }
+
+    /** `SlideView.bindCard(CardInfo)`: non-static, void, exactly one CardInfo parameter. */
+    private fun isSlideBindShape(method: Method): Boolean {
+        if (Modifier.isStatic(method.modifiers)) return false
+        if (method.isSynthetic || method.isBridge || method.name.startsWith("<")) return false
+        if (method.returnType != Void.TYPE) return false
+        if (method.parameterCount != 1) return false
+        return method.parameterTypes[0].name == CARD_INFO_CLASS
+    }
+
+    private fun hookCardBinder(method: Method, owner: Class<*>, source: String): Boolean {
+        val shortOwner = owner.name.substringAfterLast('.')
+        val label = "binding:$source:$shortOwner#${method.name}"
+        if (!hookedTargets.add(label)) return false
+        val unhook = attemptHook(label) {
+            method.isAccessible = true
+            HookBridge.hookMethod(method, object : MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam?) {
+                    try {
+                        param ?: return
+                        val card = when (source) {
+                            "adapter" -> cardFromAdapterBinding(param.thisObject, param.args)
+                            "slide" -> cardFromSlideBinding(param.args)
+                            else -> null
+                        }
+                        if (card != null) {
+                            bindingHits.incrementAndGet()
+                            bindingContext.set(BindingContext(card, source))
+                        } else {
+                            bindingContext.remove()
+                        }
+                    } catch (_: Throwable) {
+                        bindingContext.remove()
+                    }
+                }
+
+                override fun afterHookedMethod(param: MethodHookParam?) {
+                    // Fail-open hygiene: never leave a card context behind on this thread.
+                    try {
+                        bindingContext.remove()
+                    } catch (_: Throwable) {
+                    }
+                }
+            })
+        }
+        if (unhook == null) return false
+        handles.add(unhook)
+        bindingHooks.incrementAndGet()
+        addHookLabel(label)
+        HLog.i("Xiaomi card binder hook ($source): ${owner.name}#${method.name}")
+        return true
+    }
+
+    private fun cardFromSlideBinding(args: Array<Any?>?): Any? {
+        val card = args?.firstOrNull() ?: return null
+        return card.takeIf { isCardInfo(it) }
+    }
+
+    /**
+     * Reads the live card behind `CleanCardListAdapter.onBindViewHolder(holder, position)`:
+     * walks the adapter's superclass chain for List-typed fields (the shipped class stores the
+     * CleanSeData list in inherited `g0.l`), takes `[position]`, then calls `getCardInfo()`.
+     * Read-only reflection; any mismatch fails closed (no context → factory leaves the URL alone).
+     */
+    private fun cardFromAdapterBinding(adapter: Any?, args: Array<Any?>?): Any? {
+        adapter ?: return null
+        val position = args?.getOrNull(1) as? Int ?: return null
+        val list = adapterList(adapter, position) ?: return null
+        val item = try {
+            list.getOrNull(position)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        if (isCardInfo(item)) return item
+        val getter = findNoArgMethod(item.javaClass, "getCardInfo") ?: return null
+        return try {
+            getter.invoke(item)?.takeIf { isCardInfo(it) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private val adapterListFields = ConcurrentHashMap<Class<*>, List<Field>>()
+
+    private fun adapterList(adapter: Any, position: Int): List<*>? {
+        val fields = adapterListFields.getOrPut(adapter.javaClass) {
+            val out = ArrayList<Field>()
+            var c: Class<*>? = adapter.javaClass
+            var depth = 0
+            while (c != null && c != Any::class.java && depth < 8) {
+                for (f in c.declaredFields) {
+                    if (Modifier.isStatic(f.modifiers)) continue
+                    if (!List::class.java.isAssignableFrom(f.type)) continue
+                    try {
+                        f.isAccessible = true
+                        out.add(f)
+                    } catch (_: Throwable) {
+                    }
+                }
+                c = c.superclass
+                depth++
+            }
+            // The shipped field is `l`; other List fields (if any in a future build) follow.
+            out.sortedBy { if (it.name == "l") 0 else 1 }
+        }
+        for (field in fields) {
+            val list = try {
+                field.get(adapter) as? List<*>
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            if (position in list.indices) return list
+        }
+        return null
+    }
+
+    private fun isCardInfo(value: Any): Boolean {
+        var c: Class<*>? = value.javaClass
+        var depth = 0
+        while (c != null && depth < 8) {
+            if (c.name == CARD_INFO_CLASS) return true
+            c = c.superclass
+            depth++
+        }
+        return false
+    }
+
+    private fun findNoArgMethod(cls: Class<*>, name: String): Method? {
+        var c: Class<*>? = cls
+        var depth = 0
+        while (c != null && depth < 8) {
+            val method = c.declaredMethods.firstOrNull {
+                it.name == name && it.parameterCount == 0 && !it.isSynthetic && !it.isBridge
+            }
+            if (method != null) {
+                try {
+                    method.isAccessible = true
+                } catch (_: Throwable) {
+                }
+                return method
+            }
+            c = c.superclass
+            depth++
+        }
+        return null
+    }
+
+    /**
+     * Factory-side half: attribute [url] to the card placed in this thread's binding context.
+     *
+     * The live bound card is ALWAYS reported, even when this URL was already seen for another card:
+     * a shared default artwork URL must not collapse multiple cards into one. Returns the bound
+     * identity so the factory can resolve the face for that exact card rather than guessing from a
+     * single URL→card entry.
+     */
+    private fun adoptPendingCard(url: String): CardIdentity? {
+        val ctx = bindingContext.get() ?: return null
+        bindingContext.remove()
+        val identity = reportCardInfo(ctx.card, url, ctx.via) ?: return null
+        bindingAdopted.incrementAndGet()
+        return identity
+    }
+
+    // ================================================================ 3c) card reporting
+
+    /**
+     * Reads id/name/type off a live CardInfo receiver (or car-key Product), records that card and
+     * appends its identity to the URL's alias list. Returns the identity, or null for unknown
+     * families. Safe to call repeatedly: counters/log only fire for a NEW (card, URL) evidence pair,
+     * while every distinct card sharing the URL is recorded in [detected].
+     */
+    private fun reportCardInfo(card: Any, url: String, source: String): CardIdentity? {
+        val isProduct = card.javaClass.name == PRODUCT_CLASS
+        val id = firstGetter(card, ID_GETTERS)
+        val rawName = firstGetter(card, NAME_GETTERS) ?: ""
+        val rawType = firstGetter(card, TYPE_GETTERS)
+        val type = if (isProduct) CardTypes.CARKEY else classifyCard(card, rawType)
+        if (type == null) {
+            // r3: NEVER default an unrecognised card to transit. Record the raw evidence so the
+            // next diagnostic report can extend the classifier if users hit such a card.
+            val n = cardArtUrls.incrementAndGet()
+            if (n <= MAX_LOG_LINES) {
+                XiaomiBridge.oplog(
+                    "card-unknown",
+                    "#$n src=$source class=${card.javaClass.simpleName} rawType=${rawType?.take(40) ?: "?"} " +
+                        "name=${rawName.take(24)} url=${mask(url)}",
+                )
+            }
+            return null
+        }
+        // r4: BankCardInfo.getCardName() is the generic server title ("Mi Pay"). Mirror the wallet's
+        // own TSMCardFunctions.resolveCardName(): prefer the public mBankName field, then the bank
+        // product name, and only then the generic title. Other card families keep rawName.
+        val name = if (type == CardTypes.BANK) {
+            XiaomiCardNaming.displayName(
+                type = type,
+                rawCardName = rawName,
+                bankName = stringField(card, "mBankName"),
+                bankProductName = stringField(card, "mCardProductName"),
+            )
+        } else {
+            rawName
+        }
+        // POSITIVE evidence, recorded before the card is stored: this exact URL came out of the
+        // wallet's real card-art getter OR was passed to Glide while the wallet was binding this
+        // live CardInfo in a known card-list surface. A generic image load has no context/evidence.
+        val normalizedKey = normalizedUrl(url)
+        // r3: prefer the live card's own stable id (CardInfo.getCardId() → mAid). The old URL-hash
+        // identity collapsed two cards that share one default art URL into a single entry. URL hash
+        // remains only as a fallback when the entity has no usable id.
+        val identity = identityForCard(id, url, type, name)
+        val alreadyForThisCard = identitiesForUrl(url).any { it.type == type && it.id == identity.id }
+        if (!alreadyForThisCard) sampleUrl(url)
+        cardArtObserved.add(url)
+        normalizedKey?.let { cardArtObserved.add(it) }
+        // A URL-hash `u_…` record was only a provisional stand-in created before a live CardInfo
+        // was available. When the same URL now yields a real `m_<id>` of the same family, drop just
+        // that provisional record. Other real `m_…` cards sharing the URL are preserved.
+        pruneProvisionalForRealCard(url, identity)
+        recordCard(identity, url, name, identity.type)
+        aliasUrl(url, identity)
         if (!id.isNullOrBlank() && name.isNotBlank()) {
             val meta = CardMeta(name, type)
             metaById[id] = meta
             metaById[id.lowercase()] = meta
         }
-        return observed
+        if (!alreadyForThisCard) {
+            val n = cardArtUrls.incrementAndGet()
+            if (n <= MAX_LOG_LINES) {
+                XiaomiBridge.oplog(
+                    "cardinfo",
+                    "#$n src=$source class=${card.javaClass.simpleName} id=${maskIdentityForLog(id ?: "")} " +
+                        "name=${name.take(24)} rawType=${rawType?.take(40) ?: "?"} type=$type url=${mask(url)}",
+                )
+            }
+        }
+        return identity
     }
 
-    private fun extractedWithUrl(cached: ObservedCard, url: String): ObservedCard {
-        if (!looksLikeCardFaceLenient(url)) return cached
-        return cached.copy(url = url)
+    /**
+     * Removes URL-hash (`u_…`) provisional records of the SAME family for [url] when a real live id
+     * (`m_…`) is now known. Never touches `m_…` aliases or other families: multiple real cards may
+     * legitimately share one default artwork URL.
+     */
+    private fun pruneProvisionalForRealCard(url: String, identity: CardIdentity) {
+        for (old in artworkIndex.pruneProvisional(aliasKeys(url), identity)) {
+            detected.remove(Wallets.configKey(walletPackage, old.fileKey))
+        }
+    }
+
+    /** Maps the live wallet card to a CardTypes family using its predicates, class and raw type. */
+    private fun classifyCard(card: Any, rawType: String?): String? {
+        val isBank = booleanGetter(card, "isBankCard")
+        val isMifare = booleanGetter(card, "isMiFareCard")
+        val isTransit = booleanGetter(card, "isTransCard")
+        val isCarKey = booleanGetter(card, "isDigitalCarKeyCard") ||
+            booleanGetter(card, "isBLECarKeyCard") ||
+            booleanGetter(card, "isICCOACarKeyCard") ||
+            booleanGetter(card, "isTraditionalCarKeyCard")
+        return XiaomiCardClassifier.classify(
+            rawType = rawType,
+            className = card.javaClass.name,
+            isBankCard = isBank,
+            isMifare = isMifare,
+            isTransit = isTransit,
+            isCarKey = isCarKey,
+        )
+    }
+
+    private fun booleanGetter(target: Any, name: String): Boolean {
+        return try {
+            val method = findZeroArgGetter(target.javaClass, name) ?: return false
+            (method.invoke(target) as? Boolean) ?: false
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Reads a public/private String field from the live entity or its superclasses (r4: Xiaomi
+     * exposes bank metadata as fields rather than getters, as the wallet's own UI does). Returns
+     * null for absent/non-string/blank values; fail-open.
+     */
+    private fun stringField(target: Any, name: String): String? {
+        return try {
+            var c: Class<*>? = target.javaClass
+            var depth = 0
+            while (c != null && c != Any::class.java && depth < 8) {
+                val field = c.declaredFields.firstOrNull { it.name == name }
+                if (field != null) {
+                    try {
+                        field.isAccessible = true
+                    } catch (_: Throwable) {
+                    }
+                    val value = field.get(target) as? String ?: return null
+                    return value.trim().ifEmpty { null }
+                }
+                c = c.superclass
+                depth++
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     // ================================================================ replacement / recording
 
     /**
-     * Core interception for one URL: records card-face-looking URLs and returns the `file://`
-     * replacement when the panel has a face for it. Returns null to keep the wallet's original URL.
-     *
-     * Filtering has two levels:
-     *  - `factory` / `cardinfo` sources are the wallet's own card-face funnels (reference slots 0/10)
-     *    and use the *lenient* rule (only the reference's small-icon / decorative filters);
-     *  - the generic Glide hook uses the *strict* rule (must look like an image), because it also
-     *    sees icons, banners and avatars;
-     *  - a URL the panel explicitly pushed a face for (or that we already recorded once) is always
-     *    eligible, so a face pushed for an extension-less CDN URL still applies.
+     * Records a card-face-looking URL and returns the rendered face when the panel has one.
+     * Returns null to leave the wallet's original URL untouched.
      */
-    private fun resolveReplacement(rawUrl: String, source: String): String? {
-        if (!isHttpUrl(rawUrl)) return null
+    private fun resolveFaceFor(
+        url: String,
+        source: String,
+        boundIdentity: CardIdentity? = null,
+    ): XiaomiBridge.Face? {
+        if (!isHttpUrl(url)) return null
         observedUrls.incrementAndGet()
-        val faceByUrl = XiaomiBridge.resolveFaceByUrl(rawUrl)
-        val normalized = normalizedUrl(rawUrl)
-        val known = faceByUrl != null ||
-            urlToIdentity.containsKey(rawUrl) ||
-            (normalized != null && urlToIdentity.containsKey(normalized))
-        val lenient = source == "factory" || source == "cardinfo"
-        if (lenient) {
-            if (!looksLikeCardFaceLenient(rawUrl)) {
-                skippedNonFace.incrementAndGet()
-                return null
-            }
-        } else if (!known && !looksLikeCardFace(rawUrl)) {
+        val candidates = identitiesForUrl(url)
+        val faceByUrl = XiaomiBridge.resolveFaceByUrl(url)
+        val normalized = normalizedUrl(url)
+        val observed = cardArtObserved.contains(url) ||
+            (normalized != null && cardArtObserved.contains(normalized))
+        val recorded = candidates.isNotEmpty()
+        // Review P1 (second pass): `CustomGlideUrl` is the wallet's GENERIC image entry (39 call
+        // sites: card list, banners, bulletin icons, cashier rows, preference icons, ...). Only
+        // POSITIVE evidence admits a URL:
+        //   observed   = a hooked card-art getter returned this exact URL, OR the URL was passed to
+        //                the factory while a hooked card-list binder was binding a live CardInfo
+        //                (r3 binding context) — the only thing that also unlocks type-default faces;
+        //   faceByUrl  = the panel pushed a face for exactly this URL (exact/normalized alias);
+        //   recorded   = an earlier pass stored it — and only the two positive paths above ever
+        //                append to `artworkIndex`, so this cannot escalate an unknown URL.
+        // URL-shape heuristics are NOT used: every "*.png" banner passes them, and writing those
+        // into `artworkIndex` would make the same banner "known" on its second load. Unknown URLs
+        // stay completely untouched: not recorded, not replaced, not aliased.
+        if (!XiaomiFacePolicy.isCardCandidate(
+                observedFromCardGetter = observed,
+                exactPushedFaceUrl = faceByUrl != null,
+                previouslyRecorded = recorded,
+            )
+        ) {
             skippedNonFace.incrementAndGet()
             return null
         }
-        val typed = typeForUrl(rawUrl)
-        // An existing URL alias (or a CardInfo observation) may already know the real name for
-        // this URL; the type is kept from the identity so a late CardInfo type cannot duplicate the
-        // card under a second storage key.
-        val identity = identityFor(rawUrl, typed.type, typed.name)
-        val meta = metaForUrl(rawUrl, identity.id)
-        val name = meta?.name ?: typed.name
-        recordCard(identity, rawUrl, name, identity.type)
-        val face = faceByUrl ?: XiaomiBridge.resolveFace(identity)
-        if (face != null) {
-            val n = replacedUrls.get()
-            if (n <= MAX_LOG_LINES) {
-                XiaomiBridge.oplog("replace-hit", "src=$source id=${identity.id} key=${face.fileKey}")
+        val typed = typeForUrl(url)
+        val identity: CardIdentity
+        if (boundIdentity != null) {
+            // r3: the live binding context is authoritative for WHICH card is loading this URL.
+            identity = boundIdentity
+        } else if (candidates.size == 1) {
+            identity = candidates[0]
+        } else if (candidates.size > 1) {
+            // Several real cards share this artwork URL and no live binding context tells us which
+            // one is on screen. Fail open: never paint card A's face onto card B.
+            skippedNonFace.incrementAndGet()
+            return null
+        } else {
+            // r3: resolve the family from explicit URL hints or from the pushed face's own key.
+            // NEVER default to transit here: a wrong alias would later override the real CardInfo
+            // classification in reportCardInfo().
+            val resolvedType = typed?.type ?: faceByUrl?.let { typeFromFaceKey(it.fileKey) }
+            if (resolvedType == null) {
+                skippedNonFace.incrementAndGet()
+                return null
             }
-            return face.fileUrl
+            identity = identityFor(url, resolvedType, typed?.name.orEmpty())
         }
-        val n = observedUrls.get()
+        // Only card-admitted URLs reach urlSamples (privacy: generic banners/icons are not sampled).
+        sampleUrl(url)
+        val meta = metaForUrl(url, identity.id)
+        val name = meta?.name ?: typed?.name.orEmpty().ifBlank { identity.name }
+        recordCard(identity, url, name, identity.type)
+        // "按卡类型默认卡面" is gated on positive card observation only — never on the generic funnel.
+        val allowTypeDefault = XiaomiFacePolicy.allowTypeDefault(observedFromCardGetter = observed)
+        val byIdentity = XiaomiBridge.resolveFace(
+            identity,
+            allowTypeDefault = allowTypeDefault,
+        )
+        val face = when {
+            // Bound/shared URL: resolve strictly for the card being painted. The generic URL→face
+            // map is single-valued and may belong to a different card that shares the artwork.
+            boundIdentity != null -> byIdentity ?: if (candidates.size <= 1) faceByUrl else null
+            candidates.size == 1 -> byIdentity ?: faceByUrl
+            else -> faceByUrl ?: byIdentity
+        }
+        if (face == null) {
+            val n = observedUrls.get()
+            if (n <= MAX_LOG_LINES) {
+                XiaomiBridge.oplog(
+                    "url-recorded",
+                    "src=$source type=${identity.type} id=${maskIdentityForLog(identity.id)}",
+                )
+            }
+        }
+        return face
+    }
+
+    /** Extracts the CardTypes family embedded in a pushed bridge key: `pkg|bank:u_…` → `bank`. */
+    private fun typeFromFaceKey(fileKey: String): String? {
+        return try {
+            val scoped = fileKey.substringAfterLast('|')
+            val type = if (scoped.startsWith("type:")) scoped.removePrefix("type:") else scoped.substringBefore(':')
+            if (type in CardTypes.ALL) type else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun noteReplacement(source: String, url: String, face: XiaomiBridge.Face) {
+        val n = replacedUrls.incrementAndGet()
+        try {
+            lastReplacement = JSONObject()
+                .put("src", source)
+                .put("url", maskForState(url))
+                .put("file", face.file.absolutePath)
+                // keyHint is a hash: the raw fileKey embeds "<type>:<card identity>".
+                .put("keyHint", sha256Hex(face.fileKey).take(12))
+                .put("at", System.currentTimeMillis())
+        } catch (_: Throwable) {
+        }
         if (n <= MAX_LOG_LINES) {
-            XiaomiBridge.oplog("url-recorded", "src=$source type=${identity.type} id=${identity.id}")
+            XiaomiBridge.oplog(
+                "replace",
+                "#$n src=$source file=${face.file.name} url=${mask(url)}",
+            )
         }
-        return null
     }
 
     private fun recordCard(identity: CardIdentity, faceUrl: String, name: String, type: String?) {
         val finalType = type ?: identity.type
-        val finalIdentity = identity.copy(
-            type = finalType,
-            name = name.ifBlank { identity.name },
-        )
+        val finalIdentity = identity.copy(type = finalType, name = name.ifBlank { identity.name })
         if (isPlaceholder(finalIdentity, name)) return
         val key = Wallets.configKey(walletPackage, finalIdentity.fileKey)
         try {
             val previous = detected[key]
+            val prevName = previous?.optString("name").orEmpty()
             val displayName = name.ifBlank {
-                finalIdentity.name.ifBlank { defaultName(finalType) }
+                finalIdentity.name.ifBlank {
+                    if (prevName.isNotBlank() && prevName != defaultName(finalType)) {
+                        prevName
+                    } else {
+                        defaultName(finalType)
+                    }
+                }
             }
             val o = JSONObject()
                 .put("type", finalType)
@@ -590,7 +1156,8 @@ object XiaomiFaceHookEngine {
                 if (n <= MAX_LOG_LINES) {
                     XiaomiBridge.oplog(
                         "card",
-                        "#$n type=$finalType id=${finalIdentity.id} name=${displayName.take(24)}",
+                        "#$n type=$finalType id=${maskIdentityForLog(finalIdentity.id)} " +
+                            "name=${displayName.take(24)}",
                     )
                 }
             }
@@ -603,7 +1170,6 @@ object XiaomiFaceHookEngine {
     private fun metaForUrl(url: String, identity: String?): CardMeta? {
         if (identity != null) {
             metaById[identity]?.let { return it }
-            // identity is "m_<cardId>" when the URL carried an explicit id parameter
             if (identity.startsWith("m_")) metaById[identity.removePrefix("m_")]?.let { return it }
         }
         val lower = url.lowercase()
@@ -620,17 +1186,31 @@ object XiaomiFaceHookEngine {
         return label.contains("添加")
     }
 
-    private fun aliasUrl(url: String, identity: CardIdentity) {
-        urlToIdentity[url] = identity
-        normalizedUrl(url)?.let { urlToIdentity[it] = identity }
+    /** Raw URL plus its normalized form (when different): every alias slot for one artwork URL. */
+    private fun aliasKeys(url: String): List<String> {
+        val normalized = normalizedUrl(url)
+        return if (normalized != null && normalized != url) listOf(url, normalized) else listOf(url)
     }
+
+    /** All distinct positively observed identities mapped to [url] (raw + normalized aliases). */
+    private fun identitiesForUrl(url: String): List<CardIdentity> = artworkIndex.owners(aliasKeys(url))
+
+    /**
+     * Appends [identity] to every alias slot of [url]. Existing alias entries of the same card are
+     * refreshed (name may improve over time); entries of OTHER cards are never overwritten.
+     */
+    private fun aliasUrl(url: String, identity: CardIdentity) = artworkIndex.add(aliasKeys(url), identity)
 
     // ================================================================ URL identity / type / name
 
     private data class TypedUrl(val type: String, val name: String)
 
-    /** Type derived from a URL: explicit query hints first, then path hints, default transit. */
-    private fun typeForUrl(url: String): TypedUrl {
+    /**
+     * Type derived from explicit URL hints only (query values first, then path keywords).
+     * r3: returns null when the URL carries no hint — there is NO default transit fallback. The
+     * authoritative family always comes from the live CardInfo (getter or binding context).
+     */
+    private fun typeForUrl(url: String): TypedUrl? {
         val query = queryOf(url)
         for (key in TYPE_QUERY_KEYS) {
             val value = query[key]?.lowercase() ?: continue
@@ -654,21 +1234,17 @@ object XiaomiFaceHookEngine {
             path.contains("bank") || path.contains("credit") -> TypedUrl(CardTypes.BANK, "")
             path.contains("campus") || path.contains("school") -> TypedUrl(CardTypes.CAMPUS, "")
             path.contains("ebike") -> TypedUrl(CardTypes.EBIKE, "")
-            else -> TypedUrl(CardTypes.TRANSIT, "")
+            else -> null
         }
     }
 
     /**
-     * Identity: stable `cardId`-style query parameter, else a hash of the normalized URL.
-     * An identity already aliased for this URL is reused verbatim, so a late `CardInfo` observation
-     * cannot re-type an existing card and create a duplicate report entry.
+     * Fallback identity for a card with no usable live id: stable `cardId`-style query parameter,
+     * else a hash of the normalized URL. It is derived only from [url]/[type], never reused from
+     * another card's alias (two cards can share one URL).
      */
-    private fun identityFor(url: String, type: String?, name: String): CardIdentity {
+    private fun identityFor(url: String, type: String, name: String): CardIdentity {
         val normalized = normalizedUrl(url)
-        val existing = urlToIdentity[url] ?: (normalized?.let { urlToIdentity[it] })
-        if (existing != null) {
-            return if (name.isNotBlank() && existing.name.isBlank()) existing.copy(name = name) else existing
-        }
         val query = queryOf(url)
         var id = ""
         for (key in ID_QUERY_KEYS) {
@@ -684,10 +1260,19 @@ object XiaomiFaceHookEngine {
             "u_" + sha256Hex(normalized ?: url).take(16)
         }
         return CardIdentity(
-            type = type ?: CardTypes.TRANSIT,
+            type = type,
             id = identity,
             name = name.ifBlank { readableName(url) },
         )
+    }
+
+    /** Stable identity from the live CardInfo id when present, else the normalized-URL hash. */
+    private fun identityForCard(cardId: String?, url: String, type: String, name: String): CardIdentity {
+        val value = cardId?.trim().orEmpty()
+        if (isUsableId(value)) {
+            return CardIdentity(type = type, id = "m_$value", name = name.ifBlank { readableName(url) })
+        }
+        return identityFor(url, type, name)
     }
 
     private fun isUsableId(value: String): Boolean {
@@ -737,54 +1322,6 @@ object XiaomiFaceHookEngine {
         }
     }
 
-    /**
-     * Strict card-face heuristic for the generic Glide hook (reference `UrlMapper` small-icon
-     * filters + extension/transform checks). Deliberately conservative: a false negative only means
-     * the wallet keeps its own face, while a false positive could replace an icon.
-     */
-    private fun looksLikeCardFace(url: String): Boolean {
-        if (!isHttpUrl(url)) return false
-        if (!looksLikeCardFaceLenient(url)) return false
-        val lower = url.lowercase()
-        val path = pathOf(lower)
-        val base = path.trimEnd('/').substringAfterLast('/')
-        val hasImageExt = IMAGE_EXTENSIONS.any { base.endsWith(it) }
-        val sizeSegments = SIZE_SEGMENT.findAll(path).map { it.value }.toList()
-        var hasLargeSizeSegment = false
-        for (segment in sizeSegments) {
-            val w = segment.removePrefix("/w").substringBefore('h').toIntOrNull() ?: 0
-            val h = segment.substringAfter('h').toIntOrNull() ?: 0
-            if (w in 1..239) return false // small icon variant
-            if (w >= 480 && h >= 300) hasLargeSizeSegment = true
-        }
-        val hasTransform = lower.contains("x-oss-process") || lower.contains("imageview2") ||
-            lower.contains("imagemogr") || lower.contains("image_process") || lower.contains("resize")
-        return hasImageExt || hasLargeSizeSegment || hasTransform
-    }
-
-    /**
-     * Lenient card-face filter used for the wallet's own card-face funnels (reference slots 0/10):
-     * only the reference's proven small-icon (w270h480 / door logo / Mibi) and decorative-name
-     * filters. Accepts extension-less CDN URLs, which the strict rule would reject.
-     */
-    private fun looksLikeCardFaceLenient(url: String): Boolean {
-        if (!isHttpUrl(url)) return false
-        val lower = url.lowercase()
-        if (lower.contains("w270h480")) return false
-        if (lower.contains("/door-card-img/logo/")) return false
-        if (lower.contains("/mibi/")) return false
-        val path = pathOf(lower)
-        val base = path.trimEnd('/').substringAfterLast('/')
-        for (bad in NON_FACE_WORDS) {
-            if (base.contains(bad)) return false
-        }
-        for (segment in SIZE_SEGMENT.findAll(path)) {
-            val w = segment.value.removePrefix("/w").substringBefore('h').toIntOrNull() ?: 0
-            if (w in 1..239) return false // small icon variant
-        }
-        return true
-    }
-
     private fun pathOf(url: String): String = try {
         Uri.parse(url).path ?: url
     } catch (_: Throwable) {
@@ -815,6 +1352,7 @@ object XiaomiFaceHookEngine {
     private fun isHttpUrl(url: String): Boolean =
         url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
 
+    /** Compact log form: length + host + short hash (no URL content). */
     private fun mask(value: String): String {
         return try {
             val host = try {
@@ -828,6 +1366,52 @@ object XiaomiFaceHookEngine {
         }
     }
 
+    /** Journal form of a card identity: last 4 characters only (card numbers are cardholder data). */
+    private fun maskIdentityForLog(value: String): String {
+        val v = value.trim()
+        if (v.isEmpty()) return "-"
+        return if (v.length <= 4) "****" else "****" + v.takeLast(4)
+    }
+
+    /**
+     * Diagnostic form for `urlSamples` / `lastReplacement`: host + path + query **keys** only, so user
+     * identifiers and signature values never reach the panel's diagnostic report.
+     */
+    private fun maskForState(url: String): String {
+        return try {
+            val uri = Uri.parse(url)
+            val host = uri.host ?: ""
+            val path = maskPathSegments((uri.path ?: "").take(80))
+            val keys = try {
+                uri.queryParameterNames?.sorted()?.joinToString(",").orEmpty()
+            } catch (_: Throwable) {
+                ""
+            }
+            val text = "host=$host path=$path" + (if (keys.isNotEmpty()) " qkeys=$keys" else "")
+            text.take(200)
+        } catch (_: Throwable) {
+            "len=${url.length}"
+        }
+    }
+
+    /** Long digit runs / hex segments in a path may be card numbers or tokens: replace with ***. */
+    private fun maskPathSegments(path: String): String = path.split('/').joinToString("/") { seg ->
+        val digits = seg.isNotEmpty() && seg.all { it.isDigit() }
+        val hex = seg.length >= 12 && seg.all { it in "0123456789abcdefABCDEF" }
+        if ((digits && seg.length >= 6) || hex) "***" else seg
+    }
+
+    private fun sampleUrl(url: String) {
+        try {
+            val sample = maskForState(url)
+            synchronized(urlSamples) {
+                urlSamples.addLast(sample)
+                while (urlSamples.size > MAX_URL_SAMPLES) urlSamples.removeFirst()
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     // ================================================================ CardInfo reflection
 
     private val ID_GETTERS = listOf(
@@ -836,14 +1420,10 @@ object XiaomiFaceHookEngine {
     )
     private val NAME_GETTERS = listOf(
         "getCardName", "getCustomName", "getNickName", "getDisplayName", "getName",
-        "getCardNickName", "getTitle",
+        "getCardNickName", "getTitle", "getProductName",
     )
     private val TYPE_GETTERS = listOf(
         "getCardType", "getCardCategory", "getBizType", "getType", "getCategory", "getCardKind",
-    )
-    private val URL_GETTERS = listOf(
-        "getCardFaceUrl", "getCardFaceImage", "getCardImg", "getCardImage", "getCardPic",
-        "getCardImgUrl", "getCardPicUrl", "getFaceImage", "getFaceUrl", "getImageUrl", "getImgUrl",
     )
 
     private val TYPE_QUERY_KEYS = listOf("cardtype", "card_type", "type", "biztype", "biz_type")
@@ -861,18 +1441,12 @@ object XiaomiFaceHookEngine {
     private val UUID_SEGMENT = Regex(
         "(^|/)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?=/)",
     )
-    private val IMAGE_EXTENSIONS = listOf(".png", ".jpg", ".jpeg", ".webp", ".bmp", ".heic")
-    private val NON_FACE_WORDS = listOf(
-        "logo", "icon", "banner", "splash", "avatar", "qrcode", "qr_", "_qr", "guide",
-        "advert", "promotion", "share", "loading", "placeholder", "small_",
-    )
-
     /** Reflection caches for CardInfo getters: class#getter -> found method / known-absent. */
     private val getterCache = ConcurrentHashMap<String, Method>()
     private val getterAbsent = ConcurrentHashMap.newKeySet<String>()
 
-    /** Per-CardInfo-instance extraction cache (adapter binds hit the same object repeatedly). */
-    private val cardInfoSeen = Collections.synchronizedMap(WeakHashMap<Any, ObservedCard>())
+    /** Labels already hooked (delayed discovery must not double-hook a method). */
+    private val hookedTargets = ConcurrentHashMap.newKeySet<String>()
 
     private fun firstGetter(target: Any, names: List<String>): String? {
         val cls = target.javaClass
@@ -928,87 +1502,6 @@ object XiaomiFaceHookEngine {
         }
     }
 
-    /** Maps a wallet `CardInfo` type string to one of our logical card types. */
-    private fun mapCardInfoType(raw: String?): String? {
-        if (raw.isNullOrBlank()) return null
-        val value = raw.lowercase()
-        return when {
-            value.contains("bank") || value.contains("credit") || value == "1" -> CardTypes.BANK
-            value.contains("door") || value.contains("access") || value == "6" -> CardTypes.ACCESS
-            value.contains("campus") || value.contains("school") -> CardTypes.CAMPUS
-            value.contains("car") && value.contains("key") -> CardTypes.CARKEY
-            value.contains("ebike") -> CardTypes.EBIKE
-            value.contains("transit") || value.contains("bus") || value.contains("traffic") ||
-                value == "5" || value == "33" -> CardTypes.TRANSIT
-            else -> null
-        }
-    }
-
-    // ================================================================ Dex scan (DexKit-free)
-
-    private const val MAX_SCAN_CLASSES = 1200
-    private const val MAX_FACTORY_HOOKS = 12
-    private const val MAX_CARDINFO_HOOKS = 12
-
-    /**
-     * Enumerates class names of the wallet's own dex files whose name starts with one of [prefixes].
-     * DexKit-free replacement for the reference `findClass { searchPackages(...) }` query.
-     */
-    private fun dexClassNames(cl: ClassLoader, prefixes: List<String>, limit: Int): List<String> {
-        val out = ArrayList<String>()
-        try {
-            var loader: ClassLoader? = cl
-            var depth = 0
-            while (loader != null && depth < 4) {
-                val pathList = fieldOf(loader.javaClass, "pathList")?.get(loader)
-                val elements = if (pathList != null) {
-                    fieldOf(pathList.javaClass, "dexElements")?.get(pathList) as? Array<*>
-                } else {
-                    null
-                }
-                if (elements != null) {
-                    for (element in elements) {
-                        element ?: continue
-                        val dexFile = fieldOf(element.javaClass, "dexFile")?.get(element) ?: continue
-                        val entries = try {
-                            dexFile.javaClass.getMethod("entries").invoke(dexFile)
-                                as? java.util.Enumeration<*>
-                        } catch (_: Throwable) {
-                            null
-                        }
-                        while (entries != null && entries.hasMoreElements()) {
-                            val name = entries.nextElement() as? String ?: continue
-                            if (!name.startsWith(MIUI_PACKAGE_PREFIX)) continue
-                            if (prefixes.any { name.startsWith(it) }) {
-                                out.add(name)
-                                if (out.size >= limit) return out
-                            }
-                        }
-                    }
-                    break
-                }
-                loader = loader.parent
-                depth++
-            }
-        } catch (_: Throwable) {
-        }
-        return out
-    }
-
-    private fun fieldOf(clazz: Class<*>, name: String): java.lang.reflect.Field? {
-        var c: Class<*>? = clazz
-        var depth = 0
-        while (c != null && depth < 8) {
-            try {
-                return c.getDeclaredField(name).apply { isAccessible = true }
-            } catch (_: Throwable) {
-            }
-            c = c.superclass
-            depth++
-        }
-        return null
-    }
-
     // ================================================================ reporting / diagnostics
 
     private fun reportIfDue() {
@@ -1045,10 +1538,7 @@ object XiaomiFaceHookEngine {
     }
 
     private fun onConfigChanged() {
-        // Faces were (re)pushed: nothing is cached in this engine except url->identity aliases, which
-        // stay valid. The wallet re-runs its image loads the next time the card page is shown; log
-        // the event so diagnostics show the push arrived.
-        XiaomiBridge.oplog("config", "cards=${detected.size} urls=${urlToIdentity.size}")
+        XiaomiBridge.oplog("config", "cards=${detected.size} urls=${artworkIndex.aliasSlotCount()}")
     }
 
     private fun sendHeartbeat(reason: String) {
@@ -1091,12 +1581,13 @@ object XiaomiFaceHookEngine {
                 .put("observedUrls", observedUrls.get())
                 .put("recordedCards", recordedCards.get())
                 .put("replaceCount", replacedUrls.get())
-                .put("glideHooks", glideHooks.get())
+                .put("glideHooks", requestManagerHooks.get())
+                .put("requestManagerHooks", requestManagerHooks.get())
                 .put("factoryHooks", factoryHooks.get())
                 .put("cardInfoHooks", cardInfoHooks.get())
-                .put("cardInfoObserved", cardInfoObserved.get())
+                .put("cardArtUrls", cardArtUrls.get())
                 .put("skippedNonFace", skippedNonFace.get())
-                .put("urlCount", urlToIdentity.size)
+                .put("urlCount", artworkIndex.aliasSlotCount())
                 .put("bridgeConnected", XiaomiBridge.isConnected())
                 .put("bridgePort", XiaomiBridge.port())
                 .put("pendingCards", XiaomiBridge.pendingCardCount())
@@ -1107,8 +1598,26 @@ object XiaomiFaceHookEngine {
                 .put("classLoaderName", classLoaderName)
                 .put("heartbeatSent", heartbeatSent)
                 .put("missedCount", missedTargets.size)
-                .put("engineVersion", "xiaomi-r1")
+                .put("engineVersion", "xiaomi-r3")
                 .put("moduleVersion", MODULE_VERSION)
+                .put("discovery", discoveryJson())
+                .put("customGlideUrlClass", customGlideUrlClass)
+                .put("customGlideUrlSuperSource", customGlideUrlSuperSource)
+                .put("customGlideUrlFactory", customGlideUrlFactory)
+                .put("requestManagerClass", requestManagerClass)
+                .put("requestManagerMethod", requestManagerMethod)
+                .put("cardInfoClasses", JSONArray(cardInfoClasses.toList()))
+                .put("cardListAdapterClass", cardListAdapterClass)
+                .put("cardListAdapterClasses", JSONArray(cardListAdapterClasses.toList()))
+                .put("cardListBindMethod", cardListBindMethod)
+                .put("slideViewClass", slideViewClass)
+                .put("slideViewBindMethod", slideViewBindMethod)
+                .put("bindingHooks", bindingHooks.get())
+                .put("bindingHits", bindingHits.get())
+                .put("bindingAdopted", bindingAdopted.get())
+                .put("hookLabels", JSONArray(hookLabels.toList().take(MAX_HOOK_LABELS)))
+                .put("lastReplacement", lastReplacement ?: "none")
+                .put("urlSamples", urlSamplesJson())
                 .put("missed", JSONArray(missedTargets.toList()))
                 .toString()
         } catch (_: Throwable) {
@@ -1116,7 +1625,40 @@ object XiaomiFaceHookEngine {
         }
     }
 
+    private fun discoveryJson(): JSONObject {
+        val s = discovery ?: return JSONObject().put("status", "pending")
+        return try {
+            JSONObject()
+                .put("dexCount", s.dexCount)
+                .put("classCount", s.classCount)
+                .put("elapsedMs", s.elapsedMs)
+                .put("failed", JSONArray(s.failedSources))
+        } catch (_: Throwable) {
+            JSONObject().put("status", "error")
+        }
+    }
+
+    private fun urlSamplesJson(): JSONArray {
+        return try {
+            synchronized(urlSamples) { JSONArray(urlSamples.toList()) }
+        } catch (_: Throwable) {
+            JSONArray()
+        }
+    }
+
     // ================================================================ hook bookkeeping
+
+    private fun loadClass(ref: DexClassIndex.ClassRef): Class<*>? {
+        return try {
+            Class.forName(ref.binaryName(), false, classLoaderRef)
+        } catch (t: Throwable) {
+            recordMiss("class:${ref.binaryName()}", t.javaClass.simpleName + ": " + t.message)
+            null
+        }
+    }
+
+    /** Class loader captured at install (needed by the worker discovery). */
+    @Volatile private var classLoaderRef: ClassLoader? = null
 
     private fun attemptHook(label: String, block: () -> MethodHook.Unhook?): MethodHook.Unhook? {
         attemptedHooks.incrementAndGet()
@@ -1128,16 +1670,27 @@ object XiaomiFaceHookEngine {
         if (unhook != null) {
             installedHooks.incrementAndGet()
         } else {
-            recordMiss(label, null)
+            recordMiss(label, "hook returned null (framework refused the target)")
         }
         return unhook
     }
 
-    private fun recordMiss(target: String, t: Throwable?) {
-        if (missedTargets.size < 60) missedTargets.add(target)
-        val detail = if (t != null) "$target (${t.javaClass.simpleName})" else target
+    private fun addHookLabel(label: String) {
+        try {
+            if (hookLabels.size < MAX_HOOK_LABELS) hookLabels.add(label)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun recordMiss(target: String, reason: String?) {
+        val detail = if (reason.isNullOrBlank()) target else "$target :: $reason"
+        if (missedTargets.size < 60 && !missedTargets.contains(detail)) missedTargets.add(detail)
         HLog.lim("xiaomi_miss", 40) { "Xiaomi target missing: $detail" }
         XiaomiBridge.oplog("hook-miss", detail)
+    }
+
+    private fun recordMiss(target: String, t: Throwable?) {
+        recordMiss(target, t?.let { it.javaClass.simpleName + ": " + it.message })
     }
 
     private fun sha256Hex(text: String): String {

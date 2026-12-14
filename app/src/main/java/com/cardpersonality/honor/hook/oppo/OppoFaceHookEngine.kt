@@ -880,11 +880,15 @@ object OppoFaceHookEngine {
             // identity first; on mismatch fall back to the exact source URL the panel pushed with PUT.
             val face = OppoBridge.resolveFace(identity) ?: OppoBridge.resolveFaceByUrl(url)
             if (face == null) {
-                OppoBridge.oplog("oppo", "replace-miss", "id=${identity.id} url=${maskUrl(url)}")
+            OppoBridge.oplog("oppo", "replace-miss", "id=${sha256Hex(identity.id).take(10)} url=${maskUrl(url)}")
                 return null
             }
             bumpSource("file")
-            OppoBridge.oplog("oppo", "replace-hit", "id=${identity.id} key=${face.fileKey}")
+            OppoBridge.oplog(
+                "oppo",
+                "replace-hit",
+                "id=${sha256Hex(identity.id).take(10)} keyHash=${sha256Hex(face.fileKey).take(12)}",
+            )
             "file://" + face.file.absolutePath
         } catch (t: Throwable) {
             OppoBridge.oplog("oppo", "file-replace-fail", t.javaClass.simpleName)

@@ -3,8 +3,14 @@ package com.cardpersonality.honor.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -15,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -22,7 +29,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
+import com.cardpersonality.honor.data.WalletScope
+import com.cardpersonality.honor.ui.WalletProbe
 import com.cardpersonality.honor.ui.util.EditorPrefs
+import com.itos.coui.effect.LocalCouiContourGlowEnabled
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.menu.ProvideCouiMenuBackdrop
+import com.itos.coui.theme.CouiPresets
+import com.itos.coui.theme.CouiTheme
+import com.itos.coui.theme.LocalCouiDarkTheme
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -39,12 +54,94 @@ enum class AppBottomBarStyle(val label: String) {
     LIQUID_GLASS("液态玻璃底栏"),
 }
 
+enum class AppUiStyle(val label: String) {
+    AUTO("自动（按钱包识别）"),
+    MIUIX("Miuix"),
+    COUI("COUI"),
+}
+
+enum class ResolvedUiStyle(val displayName: String) {
+    MIUIX("Miuix"),
+    COUI("COUI"),
+}
+
+enum class MiuixBgEffectVariant(val label: String, val isOs3: Boolean) {
+    OS2("OS2", false),
+    OS3("OS3", true),
+}
+
+private fun isPackageInstalled(ctx: Context, packageName: String): Boolean {
+    return try {
+        @Suppress("DEPRECATION")
+        ctx.packageManager.getPackageInfo(packageName, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    } catch (_: Throwable) {
+        false
+    }
+}
+
+/**
+ * Resolves the default UI design system by inspecting installed / active wallets:
+ * - OPPO family (`WalletScope.OPPO_PACKAGES`): defaults to COUI (on API 31+)
+ * - Honor / Xiaomi / unknown: defaults to Miuix
+ * - Below Android 12 (API 31): COUI-Kit requires minSdk 31, so always falls back to Miuix.
+ */
+fun detectDefaultUiStyle(ctx: Context): ResolvedUiStyle {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ResolvedUiStyle.MIUIX
+    val hasOppo = WalletScope.OPPO_PACKAGES.any { isPackageInstalled(ctx, it) }
+    if (!hasOppo) return ResolvedUiStyle.MIUIX
+    val hasHonor = isPackageInstalled(ctx, WalletScope.HONOR)
+    val hasXiaomi = isPackageInstalled(ctx, WalletScope.XIAOMI)
+    if (!hasHonor && !hasXiaomi) return ResolvedUiStyle.COUI
+    val activeWallet = runCatching { WalletProbe.query(ctx)?.activeWalletPackage }.getOrNull()
+    return if (activeWallet != null && WalletScope.isOppo(activeWallet)) {
+        ResolvedUiStyle.COUI
+    } else {
+        ResolvedUiStyle.MIUIX
+    }
+}
+
 @Stable
 class AppAppearanceState(private val ctx: Context) {
     var themeMode by mutableStateOf(AppThemeMode.entries[EditorPrefs.getThemeModeIndex(ctx)])
         private set
 
+    var uiStyle by mutableStateOf(AppUiStyle.entries[EditorPrefs.getUiStyleIndex(ctx)])
+        private set
+
+    val couiSupported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    val detectedAutoStyle: ResolvedUiStyle = detectDefaultUiStyle(ctx)
+
+    val resolvedUiStyle: ResolvedUiStyle
+        get() = if (!couiSupported) {
+            ResolvedUiStyle.MIUIX
+        } else {
+            when (uiStyle) {
+                AppUiStyle.AUTO -> detectedAutoStyle
+                AppUiStyle.MIUIX -> ResolvedUiStyle.MIUIX
+                AppUiStyle.COUI -> ResolvedUiStyle.COUI
+            }
+        }
+
     var miuixBlurEnabled by mutableStateOf(EditorPrefs.isMiuixBlurEnabled(ctx))
+        private set
+
+    var miuixGlassEnabled by mutableStateOf(EditorPrefs.isMiuixGlassEnabled(ctx))
+        private set
+
+    var miuixBgEffectVariant by mutableStateOf(
+        MiuixBgEffectVariant.entries[EditorPrefs.getMiuixBgEffectVariantIndex(ctx)],
+    )
+        private set
+
+    var miuixBgEffectFullScreen by mutableStateOf(EditorPrefs.isMiuixBgEffectFullScreen(ctx))
+        private set
+
+    var couiContourGlowEnabled by mutableStateOf(EditorPrefs.isCouiContourGlowEnabled(ctx))
         private set
 
     var bottomBarStyle by mutableStateOf(AppBottomBarStyle.entries[EditorPrefs.getBottomBarStyleIndex(ctx)])
@@ -72,10 +169,46 @@ class AppAppearanceState(private val ctx: Context) {
         }
     }
 
+    fun updateUiStyle(value: AppUiStyle) {
+        val target = if (!couiSupported && value == AppUiStyle.COUI) AppUiStyle.MIUIX else value
+        if (uiStyle != target) {
+            uiStyle = target
+            EditorPrefs.setUiStyleIndex(ctx, target.ordinal)
+        }
+    }
+
     fun updateMiuixBlurEnabled(value: Boolean) {
         if (miuixBlurEnabled != value) {
             miuixBlurEnabled = value
             EditorPrefs.setMiuixBlurEnabled(ctx, value)
+        }
+    }
+
+    fun updateMiuixGlassEnabled(value: Boolean) {
+        if (miuixGlassEnabled != value) {
+            miuixGlassEnabled = value
+            EditorPrefs.setMiuixGlassEnabled(ctx, value)
+        }
+    }
+
+    fun updateMiuixBgEffectVariant(value: MiuixBgEffectVariant) {
+        if (miuixBgEffectVariant != value) {
+            miuixBgEffectVariant = value
+            EditorPrefs.setMiuixBgEffectVariantIndex(ctx, value.ordinal)
+        }
+    }
+
+    fun updateMiuixBgEffectFullScreen(value: Boolean) {
+        if (miuixBgEffectFullScreen != value) {
+            miuixBgEffectFullScreen = value
+            EditorPrefs.setMiuixBgEffectFullScreen(ctx, value)
+        }
+    }
+
+    fun updateCouiContourGlowEnabled(value: Boolean) {
+        if (couiContourGlowEnabled != value) {
+            couiContourGlowEnabled = value
+            EditorPrefs.setCouiContourGlowEnabled(ctx, value)
         }
     }
 
@@ -113,6 +246,10 @@ val LocalAppAppearanceState = staticCompositionLocalOf<AppAppearanceState> {
     error("LocalAppAppearanceState not provided")
 }
 
+val LocalResolvedUiStyle = staticCompositionLocalOf {
+    ResolvedUiStyle.MIUIX
+}
+
 /**
  * Process-wide singleton holder for [AppAppearanceState] so subpage Activities
  * (`ThemeSettingsActivity`, `OpenSourceActivity`, `EditorActivity`) and `MainActivity`
@@ -130,7 +267,7 @@ object AppAppearanceStore {
 }
 
 /**
- * Applies the initial window background color matching the active light/dark theme before
+ * Applies the initial window background color matching the active light/dark & UI theme before
  * `setContent` so Activity open/close and predictive-back transitions never flash white.
  */
 fun applyInitialWindowBackground(activity: Activity) {
@@ -143,38 +280,70 @@ fun applyInitialWindowBackground(activity: Activity) {
             nightMask == Configuration.UI_MODE_NIGHT_YES
         }
     }
-    val argb = if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
+    val argb = when (state.resolvedUiStyle) {
+        ResolvedUiStyle.COUI -> if (isDark) CouiPresets.Dark.background.toArgb() else CouiPresets.Light.background.toArgb()
+        ResolvedUiStyle.MIUIX -> if (isDark) 0xFF000000.toInt() else 0xFFF7F7F7.toInt()
+    }
     activity.window?.setBackgroundDrawable(ColorDrawable(argb))
 }
 
 /**
- * Pure Miuix theme wrapper for 药做卡面.
- * Supports System / Light / Dark modes (strictly no Monet dynamic colors), global UI scaling,
- * and automatic system bar icon contrast synchronization.
+ * Dual-theme root wrapper for 药做卡面:
+ * - [ResolvedUiStyle.MIUIX]: Pure Miuix theme (no Monet)
+ * - [ResolvedUiStyle.COUI]: Native COUI-Kit 17.0.1 theme (API 31+, root window backdrop + contour glow)
  */
 @Composable
 fun CardPersonalityTheme(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val appearanceState = remember(ctx) { AppAppearanceStore.get(ctx) }
+    val resolvedStyle = appearanceState.resolvedUiStyle
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (appearanceState.themeMode) {
+        AppThemeMode.SYSTEM -> systemDark
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
 
     val baseDensity = LocalDensity.current
     val scaledDensity = remember(baseDensity, appearanceState.uiScale) {
         Density(baseDensity.density * appearanceState.uiScale, baseDensity.fontScale)
     }
 
-    val controller = remember(appearanceState.themeMode) {
-        ThemeController(colorSchemeMode = appearanceState.themeMode.miuixMode)
-    }
-
     CompositionLocalProvider(
         LocalAppAppearanceState provides appearanceState,
+        LocalResolvedUiStyle provides resolvedStyle,
         LocalDensity provides scaledDensity,
     ) {
-        MiuixTheme(controller = controller) {
-            val surface = MiuixTheme.colorScheme.surface
-            val isLight = surface.luminance() > 0.5f
-            SyncSystemBarContrast(isLight = isLight, surfaceArgb = surface.toArgb())
-            content()
+        if (resolvedStyle == ResolvedUiStyle.COUI) {
+            CouiTheme(darkTheme = isDark) {
+                CompositionLocalProvider(
+                    LocalCouiDarkTheme provides isDark,
+                    LocalCouiContourGlowEnabled provides appearanceState.couiContourGlowEnabled,
+                ) {
+                    val pageBg = CouiPageDefaults.themeColors(dark = isDark).background
+                    SyncSystemBarContrast(isLight = !isDark, surfaceArgb = pageBg.toArgb())
+                    ProvideCouiMenuBackdrop { windowSource ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(pageBg)
+                                .then(windowSource),
+                        ) {
+                            content()
+                        }
+                    }
+                }
+            }
+        } else {
+            val controller = remember(appearanceState.themeMode) {
+                ThemeController(colorSchemeMode = appearanceState.themeMode.miuixMode)
+            }
+            MiuixTheme(controller = controller) {
+                val surface = MiuixTheme.colorScheme.surface
+                val isLight = surface.luminance() > 0.5f
+                SyncSystemBarContrast(isLight = isLight, surfaceArgb = surface.toArgb())
+                content()
+            }
         }
     }
 }

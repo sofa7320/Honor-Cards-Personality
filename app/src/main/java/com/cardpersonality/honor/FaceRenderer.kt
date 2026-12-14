@@ -13,13 +13,15 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
 import android.text.TextPaint
 import android.util.LruCache
+import com.cardpersonality.honor.data.AtomicFiles
 import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.StickerKind
 import com.cardpersonality.honor.data.StickerSpec
 import java.io.File
-import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -216,7 +218,7 @@ object FaceTypefaces {
             .map { it.id to it.label }
     }
 
-    private val cache = HashMap<String, Typeface>()
+    private val cache = ConcurrentHashMap<String, Typeface>()
     private var cjkFaceFile: Pair<String, Int>? = null
     private var cjkFaceResolved = false
     private var cjkFontFamily: android.graphics.fonts.FontFamily? = null
@@ -383,11 +385,13 @@ object FaceTypefaces {
     }
 }
 
-/** Small decode cache so repeated provider/thumbnail renders don't re-decode the same file. */
+/** Stamp-validated decode cache so repeated provider/thumbnail renders don't re-decode unchanged files. */
 object FaceImageLoader {
-    /** Byte-budgeted decode cache (round 26: prevents huge candidate bitmaps piling up). */
-    private val cache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    private data class CachedBitmap(val stamp: Long, val bitmap: Bitmap)
+
+    /** Byte-budgeted decode cache (prevents huge candidate bitmaps piling up). */
+    private val cache = object : LruCache<String, CachedBitmap>(32 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: CachedBitmap): Int = value.bitmap.byteCount
     }
 
     /** Resolves a possibly-relative stored path against `filesDir`. */
@@ -398,7 +402,7 @@ object FaceImageLoader {
         return File(base, path).absolutePath
     }
 
-    /** Cheap change token for a source file (mtime + size); used as a preview state key. */
+    /** Cheap change token for a source file (mtime + size); used as a preview/cache freshness key. */
     fun fileStamp(path: String?): Long {
         if (path.isNullOrEmpty()) return 0L
         return try {
@@ -412,13 +416,14 @@ object FaceImageLoader {
     /** Drops cached decodes of [path] (any maxDimension) so an updated file is re-read. */
     fun evict(path: String?) {
         if (path.isNullOrEmpty()) return
-        val prefix = path + "@"
+        val prefix = "$path@"
         val keys = runCatching { cache.snapshot().keys.toList() }.getOrDefault(emptyList())
         keys.filter { it.startsWith(prefix) }.forEach { cache.remove(it) }
-        // Round 25: drop compressed thumbnail sidecars as well so an updated export is re-read.
         runCatching {
-            File(path).parentFile?.listFiles()?.forEach { f ->
-                if (f.name.startsWith(File(path).name + ".thumb")) f.delete()
+            val file = File(path)
+            val thumbPrefix = "${file.name}.thumb"
+            file.parentFile?.listFiles()?.forEach { f ->
+                if (f.name.startsWith(thumbPrefix)) f.delete()
             }
         }
     }
@@ -426,40 +431,55 @@ object FaceImageLoader {
     /** Non-blocking cache lookup for UI state initialization (never performs disk IO). */
     fun peekCached(path: String?, maxDimension: Int = 2560): Bitmap? {
         if (path.isNullOrEmpty()) return null
-        return cache.get("$path@$maxDimension")?.takeIf { !it.isRecycled }
+        return cache.get("$path@$maxDimension")?.bitmap?.takeIf { !it.isRecycled }
     }
 
     fun load(path: String?, maxDimension: Int = 2560): Bitmap? {
         if (path.isNullOrEmpty()) return null
         val file = File(path)
         if (!file.isFile) return null
-        val cacheKey = path + "@" + maxDimension
-        cache.get(cacheKey)?.let { return it }
-        // Round 25: list thumbnails keep a compressed WebP (q80) cache next to the source so
-        // repeated Home refreshes do not re-run Lanczos on the full-resolution export.
+        val stamp = file.lastModified() * 31L + file.length()
+        val cacheKey = "$path@$maxDimension"
+        cache.get(cacheKey)?.let { cached ->
+            if (cached.stamp == stamp && !cached.bitmap.isRecycled) {
+                return cached.bitmap
+            }
+        }
         val isThumb = maxDimension in 1..640
-        val thumbFile = if (isThumb) File(file.parentFile, file.name + ".thumb$maxDimension.webp") else null
+        val thumbFile = if (isThumb) File(file.parentFile, "${file.name}.thumb$maxDimension.webp") else null
+        var loadedFromThumb = false
         val bitmap = try {
             if (thumbFile != null && thumbFile.isFile &&
                 thumbFile.lastModified() >= file.lastModified() &&
                 thumbFile.length() > 0L
             ) {
-                BitmapFactory.decodeFile(thumbFile.absolutePath)
+                val fromThumb = BitmapFactory.decodeFile(thumbFile.absolutePath)
+                if (fromThumb != null) {
+                    loadedFromThumb = true
+                    fromThumb
+                } else {
+                    decodeSampled(file, maxDimension)
+                }
             } else {
                 decodeSampled(file, maxDimension)
             } ?: return null
         } catch (_: Throwable) {
             return null
         }
-        if (isThumb && thumbFile != null && !thumbFile.isFile) {
+        if (isThumb && thumbFile != null && !loadedFromThumb) {
             runCatching {
-                FileOutputStream(thumbFile).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.WEBP, 80, out)
-                    out.flush()
+                val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSY
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+                AtomicFiles.writeStream(thumbFile) { out ->
+                    bitmap.compress(format, 80, out)
                 }
             }
         }
-        cache.put(cacheKey, bitmap)
+        cache.put(cacheKey, CachedBitmap(stamp, bitmap))
         return bitmap
     }
 
@@ -510,15 +530,12 @@ object FaceRenderer {
 
     fun currentExportScale(): Int = exportScaleOverride ?: 0
 
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
 
     /**
      * Adaptive export size: enough resolution to keep the base image at (at least) its native
-     * sharpness without an extra upscale/downscale cycle. The wallet renders its face from a
-     * 672×416-ish CDN image, so a 672×416 capture is exported at 672×416 (2x design) instead of
-     * being upscaled to 2016×1248 and downscaled by the wallet (two resamples → soft). Phone photos
-     * (≥2016px wide) still export at the full 6x = 2016×1248.
+     * sharpness without an extra upscale/downscale cycle. Uses header-only bounds decoding
+     * (`inJustDecodeBounds = true`) to avoid allocating a full-resolution bitmap just to read width.
      */
     fun adaptiveExportSize(
         ctx: Context?,
@@ -532,8 +549,7 @@ object FaceRenderer {
                 spec.designHeight.toInt() * scale,
             )
         }
-        val image = FaceImageLoader.load(FaceImageLoader.resolvePath(ctx, cfg.imagePath))
-        val baseWidth = image?.width ?: 0
+        val baseWidth = queryImageWidth(FaceImageLoader.resolvePath(ctx, cfg.imagePath))
         val scale = if (baseWidth <= 0) {
             6
         } else {
@@ -543,6 +559,19 @@ object FaceRenderer {
             spec.designWidth.toInt() * scale,
             spec.designHeight.toInt() * scale,
         )
+    }
+
+    private fun queryImageWidth(path: String?): Int {
+        if (path.isNullOrEmpty()) return 0
+        val cached = FaceImageLoader.peekCached(path, 2560)
+        if (cached != null) return cached.width
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            bounds.outWidth.coerceAtLeast(0)
+        } catch (_: Throwable) {
+            0
+        }
     }
 
     fun render(
@@ -605,15 +634,8 @@ object FaceRenderer {
         }
         return try {
             val started = System.nanoTime()
-            outFile.parentFile?.mkdirs()
-            val tmp = File(outFile.absolutePath + ".tmp")
-            FileOutputStream(tmp).use { out ->
+            val renamed = AtomicFiles.writeStream(outFile) { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                out.flush()
-            }
-            val renamed = tmp.renameTo(outFile) || run {
-                outFile.delete()
-                tmp.renameTo(outFile)
             }
             Log.i(
                 "CARD_PERSONALITY_PERF",
@@ -704,14 +726,15 @@ object FaceRenderer {
         imagePath: String?,
     ): Boolean {
         var drewBackground = false
-        bgPaint.shader = LinearGradient(
-            0f, 0f, width, height,
-            intArrayOf(0xFF2B2F3A.toInt(), 0xFF16181D.toInt(), 0xFF0E0F12.toInt()),
-            floatArrayOf(0f, 0.6f, 1f),
-            Shader.TileMode.CLAMP,
-        )
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width, height,
+                intArrayOf(0xFF2B2F3A.toInt(), 0xFF16181D.toInt(), 0xFF0E0F12.toInt()),
+                floatArrayOf(0f, 0.6f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
         canvas.drawRect(0f, 0f, width, height, bgPaint)
-        bgPaint.shader = null
 
         if (image != null && !image.isRecycled && image.width > 0 && image.height > 0) {
             drewBackground = true
@@ -887,13 +910,19 @@ object FaceRenderer {
             } else {
                 image
             }
-            val alpha = (spec.alpha.coerceIn(0f, 1f) * 255f).toInt()
-            val src = Rect(0, 0, base.width, base.height)
-            if (alpha >= 255) {
-                canvas.drawBitmap(base, src, dst, bitmapPaint)
-            } else {
-                val paint = Paint(bitmapPaint).apply { this.alpha = alpha }
-                canvas.drawBitmap(base, src, dst, paint)
+            try {
+                val alpha = (spec.alpha.coerceIn(0f, 1f) * 255f).toInt()
+                val src = Rect(0, 0, base.width, base.height)
+                if (alpha >= 255) {
+                    canvas.drawBitmap(base, src, dst, bitmapPaint)
+                } else {
+                    val paint = Paint(bitmapPaint).apply { this.alpha = alpha }
+                    canvas.drawBitmap(base, src, dst, paint)
+                }
+            } finally {
+                if (base !== image && !base.isRecycled) {
+                    runCatching { base.recycle() }
+                }
             }
         }
         canvas.restore()
@@ -970,370 +999,3 @@ object FaceRenderer {
 internal fun Float.safe(): Float = if (isNaN() || isInfinite()) 0f else this
 
 internal fun Int.clamp255(): Int = min(max(this, 0), 255)
-
-/**
- * Round 26 perf rewrite: streaming Lanczos3 (a=3) with sRGB<->linear lookup tables.
- *
- * - No full-image FloatArray: one source row is read with Bitmap.getPixels, horizontally
- *   filtered into a small row buffer, then vertically accumulated into one output row
- *   (only the rows inside the current vertical support are cached).
- * - sRGB<->linear uses 256-entry / 4096-entry LUTs instead of per-pixel pow().
- * - When the source is more than 2x the target, an integer box pre-shrink runs first
- *   ("two-level downscale"), so the expensive convolution stays near the target size.
- * - Any failure/OOM falls back to Bitmap.createScaledBitmap (bilinear) instead of crashing.
- */
-object Lanczos3 {
-
-    private const val A = 3f
-    private const val LUT_SIZE = 4096
-
-    private val SRGB_TO_LINEAR = FloatArray(256) { i ->
-        val c = i / 255f
-        if (c <= 0.04045f) c / 12.92f else Math.pow(((c + 0.055f) / 1.055f).toDouble(), 2.2).toFloat()
-    }
-    private val LINEAR_TO_SRGB = IntArray(LUT_SIZE + 1) { i ->
-        val c = i.toFloat() / LUT_SIZE
-        val s = if (c <= 0.0031308f) {
-            c * 12.92f
-        } else {
-            (1.055f * Math.pow(c.toDouble(), 1.0 / 2.2) - 0.055f).toFloat()
-        }
-        (s * 255f + 0.5f).toInt().coerceIn(0, 255)
-    }
-
-    fun scale(src: Bitmap, dstWidth: Int, dstHeight: Int, linearLight: Boolean = true): Bitmap {
-        if (dstWidth <= 0 || dstHeight <= 0) return src
-        if (src.width == dstWidth && src.height == dstHeight) return src
-        if (src.width <= 0 || src.height <= 0) return src
-        return try {
-            // Two-level downscale: integer box pre-shrink when the source is far larger.
-            val pre = boxPreShrink(src, dstWidth, dstHeight)
-            val out = convolve(pre, dstWidth, dstHeight, linearLight)
-            if (pre !== src && pre !== out) runCatching { pre.recycle() }
-            out
-        } catch (t: Throwable) {
-            android.util.Log.w(
-                "CARD_PERSONALITY_PERF",
-                "lanczos fallback ${src.width}x${src.height}->${dstWidth}x$dstHeight ${t.javaClass.simpleName}",
-            )
-            try {
-                Bitmap.createScaledBitmap(src, dstWidth, dstHeight, true)
-            } catch (_: Throwable) {
-                src
-            }
-        }
-    }
-
-    /** Integer box pre-shrink so convolution runs at <= ~2x target size. */
-    private fun boxPreShrink(src: Bitmap, dstW: Int, dstH: Int): Bitmap {
-        val factor = minOf(src.width / (dstW * 2), src.height / (dstH * 2))
-        if (factor < 2) return src
-        val outW = (src.width / factor).coerceAtLeast(1)
-        val outH = (src.height / factor).coerceAtLeast(1)
-        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        val row = IntArray(src.width)
-        val sums = IntArray(outW * 4)
-        val outRow = IntArray(outW)
-        val divisor = factor * factor
-        for (oy in 0 until outH) {
-            java.util.Arrays.fill(sums, 0)
-            for (ay in 0 until factor) {
-                val sy = (oy * factor + ay).coerceAtMost(src.height - 1)
-                src.getPixels(row, 0, src.width, 0, sy, src.width, 1)
-                for (ox in 0 until outW) {
-                    val base = ox * 4
-                    for (ax in 0 until factor) {
-                        val sx = (ox * factor + ax).coerceAtMost(src.width - 1)
-                        val p = row[sx]
-                        sums[base] += (p ushr 24) and 0xFF
-                        sums[base + 1] += (p ushr 16) and 0xFF
-                        sums[base + 2] += (p ushr 8) and 0xFF
-                        sums[base + 3] += p and 0xFF
-                    }
-                }
-            }
-            for (ox in 0 until outW) {
-                val base = ox * 4
-                val a = sums[base] / divisor
-                val r = sums[base + 1] / divisor
-                val g = sums[base + 2] / divisor
-                val b = sums[base + 3] / divisor
-                outRow[ox] = (a shl 24) or (r shl 16) or (g shl 8) or b
-            }
-            out.setPixels(outRow, 0, outW, 0, oy, outW, 1)
-        }
-        return out
-    }
-    private fun convolve(src: Bitmap, dstW: Int, dstH: Int, linearLight: Boolean): Bitmap {
-        val sw = src.width
-        val sh = src.height
-        // Horizontal kernels (source pixels -> dst columns).
-        val xScale = sw.toDouble() / dstW
-        val xSupport = A * maxOf(1.0, xScale)
-        val xStart = IntArray(dstW)
-        val xWeights = arrayOfNulls<FloatArray>(dstW)
-        for (dx in 0 until dstW) {
-            val center = (dx + 0.5) * xScale - 0.5
-            val start = kotlin.math.floor(center - xSupport).toInt()
-            val end = kotlin.math.ceil(center + xSupport).toInt()
-            val w = FloatArray(end - start + 1)
-            var sum = 0f
-            for (sx in start..end) {
-                val value = kernel(((sx - center) / xSupport).toFloat())
-                w[sx - start] = value
-                sum += value
-            }
-            if (sum != 0f) for (i in w.indices) w[i] /= sum
-            xStart[dx] = start
-            xWeights[dx] = w
-        }
-        // Vertical kernels per output row.
-        val yScale = sh.toDouble() / dstH
-        val ySupport = A * maxOf(1.0, yScale)
-        val yStart = IntArray(dstH)
-        val yWeights = arrayOfNulls<FloatArray>(dstH)
-        for (dy in 0 until dstH) {
-            val center = (dy + 0.5) * yScale - 0.5
-            val start = kotlin.math.floor(center - ySupport).toInt()
-            val end = kotlin.math.ceil(center + ySupport).toInt()
-            val w = FloatArray(end - start + 1)
-            var sum = 0f
-            for (sy in start..end) {
-                val value = kernel(((sy - center) / ySupport).toFloat())
-                w[sy - start] = value
-                sum += value
-            }
-            if (sum != 0f) for (i in w.indices) w[i] /= sum
-            yStart[dy] = start
-            yWeights[dy] = w
-        }
-
-        val out = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
-        val srcRow = IntArray(sw)
-        val hCache = HashMap<Int, FloatArray>()
-        val accum = FloatArray(dstW * 4)
-        val outRow = IntArray(dstW)
-
-        for (dy in 0 until dstH) {
-            val start = yStart[dy]
-            val weights = yWeights[dy]!!
-            // Drop rows no longer needed by future output rows.
-            if (dy > 0) {
-                val minKeep = yStart[dy]
-                hCache.keys.toList().forEach { if (it < minKeep) hCache.remove(it) }
-            }
-            java.util.Arrays.fill(accum, 0f)
-            for (k in weights.indices) {
-                val sy = (start + k).coerceIn(0, sh - 1)
-                val w = weights[k]
-                val h = hCache[sy] ?: horizontalRow(
-                    src, srcRow, sw, dstW, xStart, xWeights, sy, linearLight,
-                ).also { hCache[sy] = it }
-                var i = 0
-                while (i < accum.size) {
-                    accum[i] += h[i] * w
-                    i++
-                }
-            }
-            // Convert one output row using the LUT.
-            var x = 0
-            while (x < dstW) {
-                val b = x * 4
-                val a = accum[b + 3].coerceIn(0f, 1f)
-                val r = accum[b].coerceIn(0f, 1f)
-                val g = accum[b + 1].coerceIn(0f, 1f)
-                val bl = accum[b + 2].coerceIn(0f, 1f)
-                val ri = if (linearLight) LINEAR_TO_SRGB[(r * LUT_SIZE).toInt().coerceIn(0, LUT_SIZE)] else (r * 255f).toInt()
-                val gi = if (linearLight) LINEAR_TO_SRGB[(g * LUT_SIZE).toInt().coerceIn(0, LUT_SIZE)] else (g * 255f).toInt()
-                val bi = if (linearLight) LINEAR_TO_SRGB[(bl * LUT_SIZE).toInt().coerceIn(0, LUT_SIZE)] else (bl * 255f).toInt()
-                outRow[x] = ((a * 255f + 0.5f).toInt() shl 24) or (ri shl 16) or (gi shl 8) or bi
-                x++
-            }
-            out.setPixels(outRow, 0, dstW, 0, dy, dstW, 1)
-        }
-        return out
-    }
-
-    private fun horizontalRow(
-        src: Bitmap,
-        srcRow: IntArray,
-        sw: Int,
-        dstW: Int,
-        xStart: IntArray,
-        xWeights: Array<FloatArray?>,
-        sy: Int,
-        linearLight: Boolean,
-    ): FloatArray {
-        src.getPixels(srcRow, 0, sw, 0, sy, sw, 1)
-        val result = FloatArray(dstW * 4)
-        for (dx in 0 until dstW) {
-            val start = xStart[dx]
-            val weights = xWeights[dx]!!
-            var r = 0f
-            var g = 0f
-            var b = 0f
-            var a = 0f
-            for (k in weights.indices) {
-                val sx = (start + k).coerceIn(0, sw - 1)
-                val p = srcRow[sx]
-                val w = weights[k]
-                val pr = (p ushr 16) and 0xFF
-                val pg = (p ushr 8) and 0xFF
-                val pb = p and 0xFF
-                val pa = (p ushr 24) and 0xFF
-                if (linearLight) {
-                    r += SRGB_TO_LINEAR[pr] * w
-                    g += SRGB_TO_LINEAR[pg] * w
-                    b += SRGB_TO_LINEAR[pb] * w
-                } else {
-                    r += pr * w
-                    g += pg * w
-                    b += pb * w
-                }
-                a += pa * w
-            }
-            val base = dx * 4
-            result[base] = r
-            result[base + 1] = g
-            result[base + 2] = b
-            result[base + 3] = a / 255f
-            if (!linearLight) {
-                result[base] /= 255f
-                result[base + 1] /= 255f
-                result[base + 2] /= 255f
-            }
-        }
-        return result
-    }
-
-    private fun kernel(t: Float): Float {
-        val x = kotlin.math.abs(t)
-        if (x >= A) return 0f
-        return if (x < 1e-6f) {
-            1f
-        } else {
-            val pix = Math.PI.toFloat() * x
-            (kotlin.math.sin(pix) / pix) * (kotlin.math.sin(pix / A) / (pix / A))
-        }
-    }
-}
-
-/**
- * Fast O(1)-per-pixel 3-pass separable box blur approximating a true Gaussian kernel.
- * Uses sliding-window sums with clamped edges (no dark edge halos) on ARGB_8888 bitmaps.
- */
-object BackgroundBlur {
-    fun blur(src: Bitmap, radiusPx: Float): Bitmap {
-        val r = radiusPx.roundToInt().coerceIn(0, 64)
-        if (r <= 0 || src.width < 2 || src.height < 2) return src
-        val w = src.width
-        val h = src.height
-        val pixA = IntArray(w * h)
-        val pixB = IntArray(w * h)
-        src.getPixels(pixA, 0, w, 0, 0, w, h)
-        // Three iterated box blurs of radius rBox approximate a Gaussian of sigma ~= rBox.
-        val rBox = r.coerceAtLeast(1)
-        repeat(3) {
-            boxBlurHorizontal(pixA, pixB, w, h, rBox)
-            boxBlurVertical(pixB, pixA, w, h, rBox)
-        }
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        out.setPixels(pixA, 0, w, 0, 0, w, h)
-        return out
-    }
-
-    private fun boxBlurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
-        val window = r * 2 + 1
-        for (y in 0 until h) {
-            val rowOffset = y * w
-            var sa = 0
-            var sr = 0
-            var sg = 0
-            var sb = 0
-            for (i in -r..r) {
-                val c = src[rowOffset + i.coerceIn(0, w - 1)]
-                sa += (c ushr 24) and 0xFF
-                sr += (c ushr 16) and 0xFF
-                sg += (c ushr 8) and 0xFF
-                sb += c and 0xFF
-            }
-            for (x in 0 until w) {
-                dst[rowOffset + x] =
-                    ((sa / window) shl 24) or ((sr / window) shl 16) or ((sg / window) shl 8) or (sb / window)
-                val addIdx = (x + r + 1).coerceAtMost(w - 1)
-                val subIdx = (x - r).coerceAtLeast(0)
-                val add = src[rowOffset + addIdx]
-                val sub = src[rowOffset + subIdx]
-                sa += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
-                sr += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
-                sg += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
-                sb += (add and 0xFF) - (sub and 0xFF)
-            }
-        }
-    }
-
-    private fun boxBlurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int) {
-        val window = r * 2 + 1
-        for (x in 0 until w) {
-            var sa = 0
-            var sr = 0
-            var sg = 0
-            var sb = 0
-            for (i in -r..r) {
-                val c = src[i.coerceIn(0, h - 1) * w + x]
-                sa += (c ushr 24) and 0xFF
-                sr += (c ushr 16) and 0xFF
-                sg += (c ushr 8) and 0xFF
-                sb += c and 0xFF
-            }
-            for (y in 0 until h) {
-                dst[y * w + x] =
-                    ((sa / window) shl 24) or ((sr / window) shl 16) or ((sg / window) shl 8) or (sb / window)
-                val addIdx = (y + r + 1).coerceAtMost(h - 1)
-                val subIdx = (y - r).coerceAtLeast(0)
-                val add = src[addIdx * w + x]
-                val sub = src[subIdx * w + x]
-                sa += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
-                sr += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
-                sg += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
-                sb += (add and 0xFF) - (sub and 0xFF)
-            }
-        }
-    }
-}
-
-/** Small bitmap cache for the Lanczos-scaled export background (source stamp + target size key). */
-object ScaledFaceCache {
-    private val cache = object : android.util.LruCache<String, Bitmap>(48 * 1024 * 1024) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
-    }
-
-    fun clear() {
-        runCatching { cache.evictAll() }
-    }
-
-    fun get(path: String?, src: Bitmap, dstWidth: Int, dstHeight: Int): Bitmap {
-        val key = (path ?: "") + "@" + FaceImageLoader.fileStamp(path) +
-            "@" + dstWidth + "x" + dstHeight
-        cache.get(key)?.let { if (!it.isRecycled) return it }
-        val started = System.nanoTime()
-        val scaled = runCatching { Lanczos3.scale(src, dstWidth, dstHeight) }.getOrDefault(src)
-        android.util.Log.i(
-            "CARD_PERSONALITY_PERF",
-            "lanczos scale ${src.width}x${src.height}->${dstWidth}x$dstHeight " +
-                "ms=${(System.nanoTime() - started) / 1_000_000}",
-        )
-        if (scaled !== src) runCatching { cache.put(key, scaled) }
-        return scaled
-    }
-}
-
-
-
-
-
-
-
-
-
-

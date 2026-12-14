@@ -1,8 +1,14 @@
 package com.cardpersonality.honor.data.bridge
 
 import android.content.Context
+import android.util.Base64
+import com.cardpersonality.honor.FaceImageLoader
+import com.cardpersonality.honor.data.AtomicFiles
+import com.cardpersonality.honor.data.EngineProcessStore
 import com.cardpersonality.honor.data.FaceRepository
+import com.cardpersonality.honor.data.Hashing
 import com.cardpersonality.honor.data.OpLog
+import com.cardpersonality.honor.data.WalletScope
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -10,63 +16,83 @@ import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Round-18 panel-side loopback bridge (server).
+ * Panel-side loopback bridge server (`127.0.0.1:47131..47135`) for wallets that cannot reach the
+ * ContentProvider (OPPO/欧加 & Xiaomi smart card).
  *
- * The OPPO wallet (targetSdk 36) cannot resolve our ContentProvider ("Unknown authority") and its
- * non-main processes have no Application Context, so the OPPO wallet talks to the panel over a
- * loopback TCP bridge instead (same approach as the friend module):
+ * Protocol:
+ *   wallet -> panel: HELLO / CARDS / CARD / OPLOG / ORIGINAL / ORIGINAL_INVALID / PONG
+ *   panel -> wallet: CONFIG / PUT / DEL / REQ_CARDS / REQ_ORIGINAL / DEL_ORIGINAL / PING
  *
- *   127.0.0.1:47131..47135
- *   wallet -> panel: HELLO / CARD / OPLOG / ORIGINAL / PONG
- *   panel -> wallet: CONFIG / PUT / DEL / REQ_ORIGINAL / PING
- *
- * This file keeps the state the UI needs (report.json-compatible cards, per-process heartbeats,
- * original-face snapshots) and pushes rendered faces + the scoped config back to the wallet; the
- * snapshot is kept on disk so a reconnecting wallet gets everything re-pushed.
- *
- * The Honor wallet keeps using the existing ContentProvider path untouched.
+ * v0.2.32 architecture & efficiency upgrades:
+ *  - Multi-client concurrent RX thread pool (fixes single-thread executor starvation when multiple
+ *    wallet processes connect simultaneously).
+ *  - Replies to `HELLO` (`pushSnapshotTo` & `REQ_CARDS`) target the exact sender [Client].
+ *  - Per-client write lock instead of global server lock.
+ *  - In-memory cached `bridge_snapshot.json` with `pushFaceDelete` properly pruning deleted faces
+ *    so deleted custom faces never resurrect on wallet reconnect.
+ *  - Shares [EngineProcessStore] with [com.cardpersonality.honor.FaceProvider] for lock-safe
+ *    heartbeat persistence and zero duplicate JSON parsing.
  */
 object PanelBridgeServer {
     const val BASE_PORT = 47131
 
-    /** Round-19: unified explicit loopback ports (panel + wallet use the same literal list). */
+    /** Unified explicit loopback ports (panel + wallet use the same literal list). */
     private val PORTS = intArrayOf(47131, 47132, 47133, 47134, 47135)
 
     /** Diagnostics literal: the complete loopback port list (visible in logs/HELLO). */
     const val PORTS_LABEL = "47131,47132,47133,47134,47135"
 
-    private const val PROCESS_STATE_FILE = "oppo_engine_processes.json"
     private const val ORIGINALS_DIR = "originals"
     private const val SNAPSHOT_FILE = "bridge_snapshot.json"
+    private const val MAX_FRAME_CHARS = 4 * 1024 * 1024
 
     private val STARTED = AtomicBoolean(false)
+    private val rxThreadSeq = AtomicInteger(0)
+
     private val acceptExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "cardpersonality-bridge-accept").apply { isDaemon = true }
     }
-    private val rxExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "cardpersonality-bridge-rx").apply { isDaemon = true }
+
+    /** Multi-client reader pool so multiple wallet processes (main/:nfc/:remote) never starve. */
+    private val rxExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "cardpersonality-bridge-rx-${rxThreadSeq.incrementAndGet()}").apply { isDaemon = true }
     }
-    private val clients = CopyOnWriteArrayList<Client>()
-    private val pushExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+
+    private val pushExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "cardpersonality-face-push").apply { isDaemon = true }
     }
+
+    private val clients = CopyOnWriteArrayList<Client>()
+    private val snapshotLock = Any()
+
+    @Volatile private var cachedSnapshotFile: File? = null
+    @Volatile private var cachedSnapshotStamp: Long = -1L
+    @Volatile private var cachedSnapshotLength: Long = -1L
+    @Volatile private var cachedSnapshot: JSONObject? = null
 
     @Volatile private var appContext: Context? = null
     @Volatile private var listenPort: Int = 0
     @Volatile private var lastHelloAt: Long = 0L
     @Volatile private var lastHelloProcess: String = ""
-    private val reportVersion = java.util.concurrent.atomic.AtomicLong(0L)
+    private val reportVersion = AtomicLong(0L)
     private val boundPorts = CopyOnWriteArrayList<Int>()
 
-    private class Client(val socket: Socket, val writer: OutputStreamWriter)
+    private class Client(
+        val socket: Socket,
+        val writer: OutputStreamWriter,
+    ) {
+        val writeLock = Any()
+    }
 
     // ================================================================ lifecycle
 
@@ -81,15 +107,13 @@ object PanelBridgeServer {
     fun lastHelloAt(): Long = lastHelloAt
     fun lastHelloProcess(): String = lastHelloProcess
 
-    /** Round-19: increments whenever cards are merged from the wallet (UI watcher can refresh). */
+    /** Increments whenever cards are merged from the wallet (UI watcher can refresh). */
     fun reportVersion(): Long = reportVersion.get()
     fun port(): Int = listenPort
 
     /**
-     * Round-19: bind EVERY port in 47131..47135 explicitly on the IPv4 loopback 127.0.0.1.
-     * `ServerSocket(port, backlog, InetAddress.getLoopbackAddress())` resolved to IPv6-only [::1]
-     * on the test device, so the wallet's 127.0.0.1 client always got "Connection refused".
-     * IPv4 is tried first and `::1` is kept as a fallback.
+     * Bind EVERY port in 47131..47135 explicitly on IPv4 loopback `127.0.0.1` first (`::1` fallback),
+     * because `InetAddress.getLoopbackAddress()` can resolve to IPv6-only `[::1]` on some devices.
      */
     private fun acceptLoop() {
         for (port in PORTS) {
@@ -98,7 +122,7 @@ object PanelBridgeServer {
                 if (boundPorts.isEmpty()) listenPort = port
                 boundPorts.add(port)
             }
-            val thread = Thread({ acceptOn(server, port) }, "cardpersonality-bridge-$port").apply {
+            val thread = Thread({ acceptOn(server) }, "cardpersonality-bridge-$port").apply {
                 isDaemon = true
             }
             thread.start()
@@ -115,13 +139,12 @@ object PanelBridgeServer {
         }
     }
 
-    /** Binds 127.0.0.1 first (the wallet always uses the IPv4 literal), then ::1. */
     private fun bindLoopback(port: Int): ServerSocket? {
         for (host in listOf("127.0.0.1", "::1")) {
             try {
                 val server = ServerSocket()
                 server.reuseAddress = true
-                server.bind(java.net.InetSocketAddress(InetAddress.getByName(host), port), 8)
+                server.bind(InetSocketAddress(InetAddress.getByName(host), port), 8)
                 return server
             } catch (_: Throwable) {
             }
@@ -129,7 +152,7 @@ object PanelBridgeServer {
         return null
     }
 
-    private fun acceptOn(server: ServerSocket, port: Int) {
+    private fun acceptOn(server: ServerSocket) {
         while (true) {
             try {
                 val socket = server.accept()
@@ -153,7 +176,7 @@ object PanelBridgeServer {
                     val line = reader.readLine() ?: break
                     if (line.isEmpty()) continue
                     try {
-                        handleUpstream(line)
+                        handleUpstream(client, line)
                     } catch (_: Throwable) {
                     }
                 }
@@ -161,32 +184,32 @@ object PanelBridgeServer {
         } catch (_: Throwable) {
         } finally {
             clients.remove(client)
-            try {
-                client.socket.close()
-            } catch (_: Throwable) {
-            }
+            runCatching { client.socket.close() }
         }
     }
 
     // ================================================================ upstream (wallet -> panel)
 
-    private fun handleUpstream(line: String) {
+    private fun handleUpstream(client: Client, line: String) {
         val ctx = appContext ?: return
         val parts = line.split('\t')
         when (parts[0]) {
             "HELLO" -> {
                 if (parts.size >= 2) {
                     val json = parts[1]
-                    mergeProcessHeartbeat(ctx, json)
+                    val hb = EngineProcessStore.recordHeartbeat(ctx, json, updateLegacy = false)
                     lastHelloAt = System.currentTimeMillis()
-                    lastHelloProcess = try {
-                        JSONObject(json).optString("processName")
-                    } catch (_: Throwable) {
-                        ""
+                    lastHelloProcess = hb?.processName ?: ""
+                    if (hb != null) {
+                        OpLog.record(
+                            ctx,
+                            hb.walletSource,
+                            "heartbeat-ok",
+                            "proc=${hb.processName} armed=${hb.armed} hooks=${hb.installedCount}",
+                        )
                     }
-                    pushSnapshotTo(clientOfLine(line))
-                    // Round-19 pull protocol: ask the wallet to dump its full detected-card snapshot.
-                    sendTo(clientOfLine(line), "REQ_CARDS")
+                    pushSnapshotTo(client)
+                    sendTo(client, "REQ_CARDS")
                 }
             }
             "CARDS" -> {
@@ -225,8 +248,13 @@ object PanelBridgeServer {
             "ORIGINAL_INVALID" -> {
                 if (parts.size >= 3) {
                     try {
-                        File(File(ctx.filesDir, ORIGINALS_DIR), sha256Hex("${parts[1]}:${parts[2]}") + ".jpg").delete()
-                        OpLog.record(ctx, "oppo", "original-invalid", "${parts[1]}:${parts[2]}")
+                        val file = File(
+                            File(ctx.filesDir, ORIGINALS_DIR),
+                            Hashing.sha256Hex("${parts[1]}:${parts[2]}") + ".jpg",
+                        )
+                        file.delete()
+                        FaceImageLoader.evict(file.absolutePath)
+                        OpLog.record(ctx, "oppo", "original-invalid", OpLog.maskKey("${parts[1]}:${parts[2]}"))
                     } catch (_: Throwable) {
                     }
                 }
@@ -236,38 +264,12 @@ object PanelBridgeServer {
         }
     }
 
-    private fun clientOfLine(line: String): Client? = clients.lastOrNull()
-
-    private fun mergeProcessHeartbeat(ctx: Context, json: String) {
-        try {
-            val obj = JSONObject(json)
-            val processName = obj.optString("processName").ifBlank { "default" }
-            obj.put("processName", processName)
-            obj.put("lastSeen", System.currentTimeMillis())
-            val map = readProcessMap(ctx)
-            map.put(processName, obj)
-            writeFileAtomically(File(ctx.filesDir, PROCESS_STATE_FILE), map.toString())
-            OpLog.record(
-                ctx,
-                "oppo",
-                "heartbeat-ok",
-                "proc=$processName armed=${obj.optBoolean("armed")} hooks=${obj.optInt("installedCount")}",
-            )
-        } catch (_: Throwable) {
-        }
-    }
-
     private fun writeOriginal(ctx: Context, type: String, id: String, bytes: ByteArray) {
         try {
-            val dir = File(ctx.filesDir, ORIGINALS_DIR).apply { mkdirs() }
-            val file = File(dir, sha256Hex("$type:$id") + ".jpg")
-            val tmp = File(file.absolutePath + ".tmp")
-            tmp.writeBytes(bytes)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.renameTo(file)
-            }
-            OpLog.record(ctx, "oppo", "original-saved", "$type:$id ${bytes.size}B")
+            val file = File(File(ctx.filesDir, ORIGINALS_DIR), Hashing.sha256Hex("$type:$id") + ".jpg")
+            AtomicFiles.writeBytes(file, bytes)
+            FaceImageLoader.evict(file.absolutePath)
+            OpLog.record(ctx, "oppo", "original-saved", "${OpLog.maskKey("$type:$id")} ${bytes.size}B")
         } catch (_: Throwable) {
         }
     }
@@ -275,30 +277,44 @@ object PanelBridgeServer {
     // ================================================================ downstream (panel -> wallet)
 
     fun pushConfig(ctx: Context, configJson: String) {
-        val snapshot = readSnapshot(ctx)
-        snapshot.put("config", configJson)
-        writeFileAtomically(File(ctx.filesDir, SNAPSHOT_FILE), snapshot.toString())
+        synchronized(snapshotLock) {
+            val snapshot = loadSnapshotLocked(ctx)
+            snapshot.put("config", configJson)
+            persistSnapshotLocked(ctx, snapshot)
+        }
         broadcast("CONFIG\t$configJson")
     }
 
-    fun pushFace(ctx: Context, fileKey: String, version: Int, jpeg: ByteArray, faceUrl: String? = null, walletPackage: String? = null) {
-        val snapshot = readSnapshot(ctx)
-        val faces = snapshot.optJSONObject("faces") ?: JSONObject().also { snapshot.put("faces", it) }
-        faces.put(
-            fileKey,
-            JSONObject()
-                .put("version", version)
-                .put("bytes", jpeg.size)
-                .put("encoded", encode(jpeg))
-                .put("faceUrl", faceUrl ?: ""),
-        )
-        writeFileAtomically(File(ctx.filesDir, SNAPSHOT_FILE), snapshot.toString())
+    fun pushFace(
+        ctx: Context,
+        fileKey: String,
+        version: Int,
+        jpeg: ByteArray,
+        faceUrl: String? = null,
+        walletPackage: String? = null,
+    ) {
+        val encodedJpeg = encode(jpeg)
+        synchronized(snapshotLock) {
+            val snapshot = loadSnapshotLocked(ctx)
+            val faces = snapshot.optJSONObject("faces") ?: JSONObject().also { snapshot.put("faces", it) }
+            faces.put(
+                fileKey,
+                JSONObject()
+                    .put("version", version)
+                    .put("bytes", jpeg.size)
+                    .put("encoded", encodedJpeg)
+                    .put("faceUrl", faceUrl ?: ""),
+            )
+            persistSnapshotLocked(ctx, snapshot)
+        }
         val urlSegment = encode((faceUrl ?: "").toByteArray(Charsets.UTF_8))
-        broadcast("PUT\t$fileKey\t$version\t${encode(jpeg)}\t$urlSegment")
-        // Round-24: reference-repo proven path — push through the wallet's own loopback face server
-        // (request/response). The old one-way broadcast silently lost PUT frames on device.
+        broadcast("PUT\t$fileKey\t$version\t$encodedJpeg\t$urlSegment")
+
+        // Only the OPPO/欧加 family wallet runs the request/response face server (47121..47123).
+        // Xiaomi receives PUT frames over the loopback broadcast above (XiaomiBridge).
         val url = faceUrl.orEmpty()
-        if (url.isNotBlank()) {
+        val needsWalletSidePush = walletPackage == null || WalletScope.isOppo(walletPackage)
+        if (url.isNotBlank() && needsWalletSidePush) {
             pushExecutor.execute {
                 try {
                     WalletFaceClient.putWithRetry(ctx, url, fileKey, jpeg, walletPackage = walletPackage)
@@ -306,19 +322,28 @@ object PanelBridgeServer {
                 } catch (_: Throwable) {
                 }
             }
+        } else if (url.isNotBlank()) {
+            OpLog.record(ctx, "bridge", "push-face-broadcast", "key=${OpLog.maskKey(fileKey)} wallet=${walletPackage.orEmpty()}")
         } else {
-            OpLog.record(ctx, "bridge", "push-face-skip", "key=$fileKey (no faceUrl)")
+            OpLog.record(ctx, "bridge", "push-face-skip", "key=${OpLog.maskKey(fileKey)} (no faceUrl)")
         }
     }
 
     fun pushFaceDelete(ctx: Context, fileKey: String) {
+        synchronized(snapshotLock) {
+            val snapshot = loadSnapshotLocked(ctx)
+            val faces = snapshot.optJSONObject("faces")
+            if (faces != null && faces.has(fileKey)) {
+                faces.remove(fileKey)
+                persistSnapshotLocked(ctx, snapshot)
+            }
+        }
         broadcast("DEL\t$fileKey")
     }
 
-    /** Round-24: after a successful remote PUT, re-resolve the card preview/face mapping. */
     private fun refreshOriginalAfterPush(ctx: Context, fileKey: String) {
         try {
-            OpLog.record(ctx, "bridge", "push-face-remote-ok", "key=$fileKey")
+            OpLog.record(ctx, "bridge", "push-face-remote-ok", "key=${OpLog.maskKey(fileKey)}")
         } catch (_: Throwable) {
         }
     }
@@ -336,31 +361,42 @@ object PanelBridgeServer {
         broadcast("REQ_ORIGINAL\t$type\t$id")
     }
 
-    /** Round-22: reset/native face change — delete the cached original and ask the wallet to drop it. */
+    /** Reset/native face change — delete the cached original and ask the wallet to drop it. */
     fun refreshOriginal(ctx: Context, type: String, id: String) {
         try {
-            File(File(ctx.filesDir, ORIGINALS_DIR), sha256Hex("$type:$id") + ".jpg").delete()
+            val file = File(File(ctx.filesDir, ORIGINALS_DIR), Hashing.sha256Hex("$type:$id") + ".jpg")
+            file.delete()
+            FaceImageLoader.evict(file.absolutePath)
         } catch (_: Throwable) {
         }
         broadcast("DEL_ORIGINAL\t$type\t$id")
-        OpLog.record(ctx, "bridge", "refresh-original", "$type:$id")
+        OpLog.record(ctx, "bridge", "refresh-original", OpLog.maskKey("$type:$id"))
     }
 
     private fun pushSnapshotTo(client: Client?) {
+        client ?: return
         val ctx = appContext ?: return
-        val snapshot = readSnapshot(ctx)
-        val config = snapshot.optString("config", "")
-        if (config.isNotEmpty()) {
-            sendTo(client, "CONFIG\t$config")
-        }
-        snapshot.optJSONObject("faces")?.let { faces ->
-            for (key in faces.keys()) {
-                val entry = faces.optJSONObject(key) ?: continue
-                val encoded = entry.optString("encoded", "")
-                if (encoded.isEmpty()) continue
-                val urlSegment = encode(entry.optString("faceUrl", "").toByteArray(Charsets.UTF_8))
-                sendTo(client, "PUT\t$key\t${entry.optInt("version", 0)}\t$encoded\t$urlSegment")
+        val frames = ArrayList<String>()
+        synchronized(snapshotLock) {
+            val snapshot = loadSnapshotLocked(ctx)
+            val config = snapshot.optString("config", "")
+            if (config.isNotEmpty()) {
+                frames.add("CONFIG\t$config")
             }
+            snapshot.optJSONObject("faces")?.let { faces ->
+                val keys = faces.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val entry = faces.optJSONObject(key) ?: continue
+                    val encoded = entry.optString("encoded", "")
+                    if (encoded.isEmpty()) continue
+                    val urlSegment = encode(entry.optString("faceUrl", "").toByteArray(Charsets.UTF_8))
+                    frames.add("PUT\t$key\t${entry.optInt("version", 0)}\t$encoded\t$urlSegment")
+                }
+            }
+        }
+        for (frame in frames) {
+            sendTo(client, frame)
         }
     }
 
@@ -371,14 +407,15 @@ object PanelBridgeServer {
     private fun sendTo(client: Client?, line: String) {
         client ?: return
         try {
-            val keep = if (line.length > 4 * 1024 * 1024) line.substring(0, 4 * 1024 * 1024) else line
-            synchronized(this) {
+            val keep = if (line.length > MAX_FRAME_CHARS) line.substring(0, MAX_FRAME_CHARS) else line
+            synchronized(client.writeLock) {
                 client.writer.write(keep)
                 client.writer.write("\n")
                 client.writer.flush()
             }
         } catch (_: Throwable) {
             clients.remove(client)
+            runCatching { client.socket.close() }
         }
     }
 
@@ -387,104 +424,75 @@ object PanelBridgeServer {
     /** Existing report.json (cards include wallet/balance for OPPO cards). */
     fun reportJson(ctx: Context): String = FaceRepository.reportJson(ctx)
 
-    /** Merged engine state: per-processes heartbeats + bridge connection state. */
-    fun engineStateJson(ctx: Context): String {
-        return try {
-            val map = readProcessMap(ctx)
-            val entries = ArrayList<JSONObject>()
-            val keys = map.keys()
-            while (keys.hasNext()) entries.add(map.optJSONObject(keys.next()))
-            entries.sortByDescending { it.optLong("lastSeen", 0L) }
-            val processes = JSONArray()
-            entries.forEach { processes.put(it) }
-            val merged = JSONObject()
-            entries.firstOrNull()?.let { last ->
-                val lastKeys = last.keys()
-                while (lastKeys.hasNext()) {
-                    val k = lastKeys.next()
-                    merged.put(k, last.get(k))
-                }
-            }
-            merged.put("processes", processes)
-            merged.put("lastHeartbeatProcess", entries.firstOrNull()?.optString("processName").orEmpty())
-            merged.put("heartbeatSent", entries.isNotEmpty())
+    /** Merged engine state: per-process heartbeats + bridge connection state. */
+    fun engineStateJson(ctx: Context): String =
+        EngineProcessStore.mergedStateJson(ctx) { merged ->
             merged.put("reportVersion", reportVersion.get())
             merged.put("bridgeConnected", isConnected())
             merged.put("bridgePort", listenPort)
-            merged.put("bridgePorts", org.json.JSONArray(boundPorts.toList()))
+            merged.put("bridgePorts", JSONArray(boundPorts.toList()))
             merged.put("lastHelloAt", lastHelloAt)
-            merged.toString()
-        } catch (_: Throwable) {
-            "{}"
         }
-    }
 
-    fun processes(ctx: Context): JSONArray {
-        return try {
-            JSONObject(engineStateJson(ctx)).optJSONArray("processes") ?: JSONArray()
-        } catch (_: Throwable) {
-            JSONArray()
-        }
-    }
+    fun processes(ctx: Context): JSONArray = EngineProcessStore.processes(ctx)
 
     /** Current-face snapshot bytes (hook-captured original) or null. */
     fun originalBytes(ctx: Context, type: String, id: String): ByteArray? {
         return try {
-            val file = File(File(ctx.filesDir, ORIGINALS_DIR), sha256Hex("$type:$id") + ".jpg")
+            val file = File(File(ctx.filesDir, ORIGINALS_DIR), Hashing.sha256Hex("$type:$id") + ".jpg")
             if (file.isFile && file.length() > 0L) file.readBytes() else null
         } catch (_: Throwable) {
             null
         }
     }
 
-    // ================================================================ files / helpers
+    // ================================================================ snapshot cache helpers
 
-    private fun readProcessMap(ctx: Context): JSONObject {
-        return try {
-            val f = File(ctx.filesDir, PROCESS_STATE_FILE)
-            if (f.isFile) JSONObject(f.readText(Charsets.UTF_8)) else JSONObject()
-        } catch (_: Throwable) {
-            JSONObject()
+    private fun snapshotFile(ctx: Context): File = File(ctx.filesDir, SNAPSHOT_FILE)
+
+    private fun loadSnapshotLocked(ctx: Context): JSONObject {
+        val file = snapshotFile(ctx)
+        val exists = file.isFile
+        val stamp = if (exists) file.lastModified() else 0L
+        val length = if (exists) file.length() else 0L
+        val cached = cachedSnapshot
+        if (cached != null && cachedSnapshotFile == file && stamp == cachedSnapshotStamp && length == cachedSnapshotLength) {
+            return cached
         }
-    }
-
-    private fun readSnapshot(ctx: Context): JSONObject {
-        return try {
-            val f = File(ctx.filesDir, SNAPSHOT_FILE)
-            if (f.isFile) JSONObject(f.readText(Charsets.UTF_8)) else JSONObject()
-        } catch (_: Throwable) {
-            JSONObject()
-        }
-    }
-
-    private fun writeFileAtomically(file: File, text: String) {
-        try {
-            file.parentFile?.mkdirs()
-            val tmp = File(file.absolutePath + ".tmp")
-            tmp.writeText(text, Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.renameTo(file)
+        val parsed = if (exists) {
+            try {
+                JSONObject(file.readText(Charsets.UTF_8))
+            } catch (_: Throwable) {
+                JSONObject()
             }
+        } else {
+            JSONObject()
+        }
+        cachedSnapshotFile = file
+        cachedSnapshotStamp = stamp
+        cachedSnapshotLength = length
+        cachedSnapshot = parsed
+        return parsed
+    }
+
+    private fun persistSnapshotLocked(ctx: Context, snapshot: JSONObject) {
+        val file = snapshotFile(ctx)
+        try {
+            AtomicFiles.writeText(file, snapshot.toString())
+            cachedSnapshotFile = file
+            cachedSnapshotStamp = if (file.isFile) file.lastModified() else System.currentTimeMillis()
+            cachedSnapshotLength = if (file.isFile) file.length() else 0L
+            cachedSnapshot = snapshot
         } catch (_: Throwable) {
         }
     }
 
     private fun encode(bytes: ByteArray): String =
-        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        Base64.encodeToString(bytes, Base64.NO_WRAP)
 
     private fun decode(text: String): ByteArray? = try {
-        android.util.Base64.decode(text, android.util.Base64.NO_WRAP)
+        Base64.decode(text, Base64.NO_WRAP)
     } catch (_: Throwable) {
         null
-    }
-
-    private fun sha256Hex(text: String): String {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-            digest.joinToString("") { "%02x".format(it) }
-        } catch (_: Throwable) {
-            Integer.toHexString(text.hashCode())
-        }
     }
 }

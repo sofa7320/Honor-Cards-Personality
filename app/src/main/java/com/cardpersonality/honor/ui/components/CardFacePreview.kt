@@ -65,7 +65,6 @@ import com.cardpersonality.honor.ui.util.rememberFaceImageBitmap
 import com.cardpersonality.honor.ui.util.rememberStickerBitmaps
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -93,6 +92,9 @@ fun CardFacePreview(
     backgroundImagePath: String? = null,
     /** Auto-snap dragged stickers / the source image to canvas edges and center lines. */
     snapEnabled: Boolean = false,
+    shadowElevation: Dp = 6.dp,
+    borderColor: Color? = null,
+    accentColor: Color? = null,
     onCfgChange: (CardFaceConfig) -> Unit = {},
     onStickerSelected: (String?) -> Unit = {},
 ) {
@@ -106,7 +108,8 @@ fun CardFacePreview(
     val stickerBitmaps = rememberStickerBitmaps(viewCfg.stickers)
     val textMeasurer = rememberTextMeasurer(cacheSize = 64)
     val density = LocalDensity.current
-    val colors = MiuixTheme.colorScheme
+    val resolvedBorderColor = borderColor ?: Color(0x59888888)
+    val resolvedAccentColor = accentColor ?: Color(0xFF3482FF)
     val hapticContext = LocalContext.current
 
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
@@ -507,12 +510,24 @@ fun CardFacePreview(
     Box(
         modifier = modifier
             .aspectRatio(faceSpec.aspect)
-            .shadow(elevation = 16.dp, shape = RoundedCornerShape(radius), clip = false)
+            .then(
+                if (shadowElevation > 0.dp) {
+                    Modifier.shadow(
+                        elevation = shadowElevation,
+                        shape = RoundedCornerShape(radius),
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.14f),
+                        spotColor = Color.Black.copy(alpha = 0.20f),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .squircleClip(radius)
             .background(Color(0xFF16181D))
             .squircleBorder(
                 width = 0.5.dp,
-                color = colors.outline.copy(alpha = 0.35f),
+                color = resolvedBorderColor,
                 cornerRadius = radius,
             )
             .onSizeChanged { sizePx = it },
@@ -599,7 +614,7 @@ fun CardFacePreview(
             selectedState = selectedStickerIdState,
             guideX = guideX,
             guideY = guideY,
-            color = colors.primary,
+            color = resolvedAccentColor,
         )
     }
 }

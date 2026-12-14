@@ -1,6 +1,7 @@
 package com.cardpersonality.honor.ui
 
 import android.content.Context
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +11,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -65,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -83,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -96,45 +100,59 @@ import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.data.StickerKind
 import com.cardpersonality.honor.data.StickerSpec
 import com.cardpersonality.honor.ui.components.CardFacePreview
+import com.cardpersonality.honor.ui.components.EditorArrowRow
+import com.cardpersonality.honor.ui.components.EditorButton
+import com.cardpersonality.honor.ui.components.EditorColorPicker
+import com.cardpersonality.honor.ui.components.EditorColors
+import com.cardpersonality.honor.ui.components.EditorDivider
+import com.cardpersonality.honor.ui.components.EditorGroupCard
+import com.cardpersonality.honor.ui.components.EditorIconButton
 import com.cardpersonality.honor.ui.components.EditorIcons
+import com.cardpersonality.honor.ui.components.EditorInlineSegmented
+import com.cardpersonality.honor.ui.components.EditorScaffold
+import com.cardpersonality.honor.ui.components.EditorSectionTitle
+import com.cardpersonality.honor.ui.components.EditorSlider
+import com.cardpersonality.honor.ui.components.EditorSwitch
+import com.cardpersonality.honor.ui.components.EditorSwitchRow
+import com.cardpersonality.honor.ui.components.EditorSymbolIcon
+import com.cardpersonality.honor.ui.components.EditorTabStrip
+import com.cardpersonality.honor.ui.components.EditorText
+import com.cardpersonality.honor.ui.components.EditorTextField
 import com.cardpersonality.honor.ui.components.LiquidGlassEditorTabs
-import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
+import com.cardpersonality.honor.ui.components.PanelAction
 import com.cardpersonality.honor.ui.components.PanelBottomSheet
 import com.cardpersonality.honor.ui.components.PanelDialog
+import com.cardpersonality.honor.ui.components.adaptiveShapeBackground
+import com.cardpersonality.honor.ui.components.adaptiveShapeClip
 import com.cardpersonality.honor.ui.components.captureLiquidGlassBackdrop
+import com.cardpersonality.honor.ui.components.miuixTransitionBlur
+import com.cardpersonality.honor.ui.components.rememberEditorColors
 import com.cardpersonality.honor.ui.components.rememberLiquidGlassBackdrop
 import com.cardpersonality.honor.ui.components.sameVisual
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
+import com.cardpersonality.honor.ui.theme.LocalResolvedUiStyle
+import com.cardpersonality.honor.ui.theme.ResolvedUiStyle
 import com.cardpersonality.honor.ui.util.EditorPrefs
 import com.cardpersonality.honor.ui.util.Haptics
+import com.itos.coui.backdrop.CouiBackdrop
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.scroll.couiVerticalScroll
+import com.itos.coui.topappbar.CouiTopAppBarDefaults
+import com.itos.coui.topappbar.TopAppBarSurface
 import com.kyant.backdrop.backdrops.LayerBackdrop as LiquidLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.ColorPicker
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SliderDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
@@ -147,18 +165,12 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Image as ImageIcon
 import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.Info
-import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.icon.symbol.Show
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.UUID
 import kotlin.math.abs
@@ -754,12 +766,16 @@ fun EditorScreen(
         }
     }
 
-    val surfaceColor = MiuixTheme.colorScheme.surface
+    val isCoui = LocalResolvedUiStyle.current == ResolvedUiStyle.COUI
+    val editorColors = rememberEditorColors()
+    val surfaceColor = editorColors.surface
     val shaderSupported = remember { isRuntimeShaderSupported() }
-    val editorBlurEnabled = appearance.miuixBlurEnabled && shaderSupported
-    val liquidGlassTabsEnabled = appearance.liquidGlassBottomBar && shaderSupported
-    val isDark = surfaceColor.luminance() <= 0.5f
+    val editorBlurEnabled = !isCoui && appearance.miuixBlurEnabled && shaderSupported
+    val miuixGlassEnabled = !isCoui && appearance.miuixGlassEnabled && shaderSupported
+    val liquidGlassTabsEnabled = !isCoui && appearance.liquidGlassBottomBar && shaderSupported
+    val isDark = editorColors.isDark
     val consoleBackdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
+    val couiConsoleBackdrop = if (isCoui) rememberCouiBackdrop() else null
     val editorGlassBackdrop = rememberLiquidGlassBackdrop(surfaceColor)
     val consoleHeaderBlurColors = BlurDefaults.blurColors(
         blendColors = listOf(
@@ -769,49 +785,223 @@ fun EditorScreen(
             ),
         ),
     )
+    val consoleHeaderGradient = remember {
+        ProgressiveBlur.Top.copy(startFraction = 0.65f, endFraction = 1f)
+    }
     var consoleHeaderHeightPx by remember { mutableIntStateOf(0) }
     val consoleHeaderHeightDp = with(LocalDensity.current) { consoleHeaderHeightPx.toDp() }
-    Scaffold(
-        topBar = {
-            SmallTopAppBar(
-                title = target.title,
-                subtitle = target.subtitle,
-                color = surfaceColor,
-                modifier = Modifier
-                    .background(surfaceColor)
-                    .padding(top = 12.dp),
-                navigationIcon = {
-                    IconButton(onClick = { if (dirty) showExitDialog = true else onDone() }) {
-                        MiuixSymbolIcon(
-                            symbol = MiuixIcons.Symbol.Back,
-                            contentDescription = "返回",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp),
-                            weight = SymbolWeights.Medium,
-                        )
+    EditorScaffold(
+        title = target.title,
+        subtitle = target.subtitle,
+        saveLabel = if (saving) "保存中…" else "保存",
+        saveEnabled = dirty && !saving,
+        editorColors = editorColors,
+        onBack = { if (dirty) showExitDialog = true else onDone() },
+        onOpenLayers = { showLayersSheet = true },
+        onSave = { save() },
+        miuixGlassEnabled = miuixGlassEnabled,
+        miuixBlurEnabled = editorBlurEnabled,
+        overlays = {
+            AddTextDialog(
+                show = showAddText,
+                editorColors = editorColors,
+                onDismiss = { showAddText = false },
+                onConfirm = { text, color ->
+                    ensureBaseImageThen { baseError ->
+                        if (baseError == null) {
+                            val spec = StickerSpec(
+                                id = newStickerId(),
+                                kind = StickerKind.TEXT,
+                                text = text,
+                                color = color,
+                                sizeDp = 24f,
+                                cx = 0.5f,
+                                cy = 0.35f,
+                            )
+                            cfg = cfg.copy(stickers = listOf(spec) + cfg.stickers)
+                            selectedSticker.value = spec.id
+                        }
+                        showAddText = false
                     }
                 },
-                actions = {
-                    IconButton(onClick = { showLayersSheet = true }) {
-                        MiuixSymbolIcon(
-                            symbol = MiuixIcons.Symbol.Layers,
-                            contentDescription = "图层管理",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(21.dp),
-                            weight = SymbolWeights.Medium,
-                        )
+            )
+
+            PanelDialog(
+                show = showExitDialog,
+                title = "您的修改尚未保存，确定离开吗？",
+                summary = "可以保存后离开，也可以放弃本次修改。",
+                onDismissRequest = { showExitDialog = false },
+                actions = listOf(
+                    listOf(
+                        PanelAction(
+                            text = if (saving) "保存中…" else "保存并离开",
+                            onClick = { save(thenExit = true) },
+                            enabled = !saving,
+                            primary = true,
+                        ),
+                    ),
+                    listOf(
+                        PanelAction(
+                            text = "不保存并离开",
+                            onClick = {
+                                showExitDialog = false
+                                onDone()
+                            },
+                            enabled = !saving,
+                        ),
+                    ),
+                    listOf(
+                        PanelAction(
+                            text = "继续编辑",
+                            onClick = { showExitDialog = false },
+                        ),
+                    ),
+                ),
+            )
+
+            PanelDialog(
+                show = showRestoreDialog,
+                title = "恢复原始卡面？",
+                summary = "将删除本卡的自定义卡面与元素设置，钱包立即恢复钱包原始卡面。",
+                onDismissRequest = { showRestoreDialog = false },
+                actions = listOf(
+                    listOf(
+                        PanelAction(
+                            text = "取消",
+                            onClick = { showRestoreDialog = false },
+                        ),
+                        PanelAction(
+                            text = "恢复",
+                            primary = true,
+                            onClick = {
+                                showRestoreDialog = false
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            FaceRepository.clearCard(ctx, target.key, target.walletPackage)
+                                            FaceRepository.refreshOriginalSnapshots(
+                                                ctx, target.key.type, target.key.id,
+                                            )
+                                        }
+                                    }
+                                    val stillCustom = withContext(Dispatchers.IO) {
+                                        FaceRepository.hasCustomFace(
+                                            ctx, target.key.type, target.key.id, target.walletPackage,
+                                        )
+                                    }
+                                    Toast.makeText(
+                                        ctx,
+                                        if (stillCustom) {
+                                            "已删除本卡自定义，当前仍使用类型默认卡面"
+                                        } else {
+                                            "已恢复钱包原始卡面"
+                                        },
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    onDone()
+                                }
+                            },
+                        ),
+                    ),
+                ),
+            )
+
+            PanelBottomSheet(
+                show = showFontPicker,
+                title = "选择字体",
+                scrollableContent = false,
+                onDismissRequest = { showFontPicker = false },
+            ) {
+                FontPickerBottomSheetBody(
+                    selectedState = selectedSticker,
+                    cfg = cfg,
+                    fontImporting = fontImporting,
+                    editorColors = editorColors,
+                    onApplyFamily = { stickerId, family, customPath ->
+                        updateSticker(stickerId) {
+                            it.copy(fontFamily = family, customFontPath = customPath)
+                        }
+                        showFontPicker = false
+                    },
+                    onImport = { openFontImporter() },
+                    onClose = { showFontPicker = false },
+                )
+            }
+
+            val activeColorReq = colorPickerRequest ?: retainedColorRequest
+            val activeColorSticker = activeColorReq?.let { req ->
+                cfg.stickers.firstOrNull { it.id == req.stickerId }
+            }
+            val activeInitialColor = if (activeColorReq != null && activeColorSticker != null) {
+                when (activeColorReq.target) {
+                    "glow" -> activeColorSticker.glowColor
+                    "stroke" -> activeColorSticker.strokeColor
+                    else -> if (activeColorSticker.color == -1) 0xFFFFFFFF.toInt() else activeColorSticker.color
+                }
+            } else {
+                0xFFFFFFFF.toInt()
+            }
+            ColorPickerBottomSheet(
+                show = colorPickerRequest != null && activeColorSticker != null,
+                title = activeColorReq?.label ?: "选择颜色",
+                initialColor = activeInitialColor,
+                editorColors = editorColors,
+                onDismiss = { colorPickerRequest = null },
+                onApply = { color ->
+                    val req = activeColorReq
+                    if (req != null) {
+                        updateSticker(req.stickerId) {
+                            when (req.target) {
+                                "glow" -> it.copy(glowColor = color)
+                                "stroke" -> it.copy(strokeColor = color)
+                                else -> it.copy(color = color)
+                            }
+                        }
                     }
-                    TextButton(
-                        text = if (saving) "保存中…" else "保存",
-                        onClick = { save() },
-                        enabled = dirty && !saving,
-                        colors = if (dirty && !saving) {
-                            ButtonDefaults.textButtonColorsPrimary()
-                        } else {
-                            ButtonDefaults.textButtonColors()
-                        },
-                    )
+                    colorPickerRequest = null
                 },
+            )
+
+            val activeRenameSticker = renameStickerId?.let { id ->
+                cfg.stickers.firstOrNull { it.id == id }
+            } ?: retainedRenameSticker
+            RenameStickerDialog(
+                show = renameStickerId != null && activeRenameSticker != null,
+                spec = activeRenameSticker,
+                editorColors = editorColors,
+                onDismiss = { renameStickerId = null },
+                onConfirm = { newName ->
+                    val id = renameStickerId
+                    if (id != null) {
+                        updateSticker(id) { it.copy(name = newName.ifBlank { null }) }
+                    }
+                    renameStickerId = null
+                },
+            )
+
+            LayersBottomSheet(
+                show = showLayersSheet,
+                cfg = cfg,
+                selectedState = selectedSticker,
+                editorColors = editorColors,
+                onDismiss = { showLayersSheet = false },
+                onSelectSticker = { id ->
+                    selectedSticker.value = id
+                    showLayersSheet = false
+                },
+                onAddText = {
+                    showLayersSheet = false
+                    showAddText = true
+                },
+                onAddImage = {
+                    showLayersSheet = false
+                    pickSticker()
+                },
+                onRequestRename = { id ->
+                    retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                    renameStickerId = id
+                },
+                onCfgChange = { cfg = it },
             )
         },
     ) { innerPadding ->
@@ -823,11 +1013,15 @@ fun EditorScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             // Pinned card preview at the top; below it, quick-bar + tabs float with blur over
             // the scrollable workbench console.
-            Column(modifier = Modifier.padding(top = innerPadding.calculateTopPadding() + 6.dp)) {
+            Column(
+                modifier = Modifier
+                    .zIndex(1f)
+                    .padding(top = innerPadding.calculateTopPadding() + 6.dp),
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 4.dp),
+                        .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     PreviewWithSelection(
@@ -835,6 +1029,8 @@ fun EditorScreen(
                         cfg = cfg,
                         cfgState = previewCfgState,
                         walletPackage = target.walletPackage,
+                        borderColor = editorColors.outline.copy(alpha = 0.35f),
+                        accentColor = editorColors.primary,
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 420.dp),
@@ -857,28 +1053,28 @@ fun EditorScreen(
                         Column(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
-                                .squircleBackground(Color(0xA812141A), 14.dp)
+                                .adaptiveShapeBackground(Color(0xA812141A), 14.dp)
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            MiuixSymbolIcon(
+                            EditorSymbolIcon(
                                 symbol = MiuixIcons.Symbol.Photos,
                                 contentDescription = null,
                                 tint = Color(0xEEFFFFFF),
                                 modifier = Modifier.size(26.dp),
                             )
-                            Text(
+                            EditorText(
                                 text = when {
                                     hasCurrentFace -> "钱包当前卡面"
                                     acquisitionTimedOut -> "钱包暂未返回该卡卡面"
                                     else -> "正在向钱包获取该卡卡面…"
                                 },
-                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                                style = editorColors.body1Style.copy(fontWeight = FontWeight.Medium),
                                 color = Color.White,
                                 textAlign = TextAlign.Center,
                             )
-                            Text(
+                            EditorText(
                                 text = if (hasCurrentFace) {
                                     "以当前卡面为底图，或在下方选择新图片"
                                 } else if (acquisitionTimedOut) {
@@ -886,18 +1082,22 @@ fun EditorScreen(
                                 } else {
                                     "已显示占位底图，可直接编辑或选择新图片"
                                 },
-                                style = MiuixTheme.textStyles.footnote2,
+                                style = editorColors.footnote2Style,
                                 color = Color(0xCCFFFFFF),
                                 textAlign = TextAlign.Center,
                             )
                             if (hasCurrentFace) {
                                 Spacer(Modifier.height(2.dp))
-                                Button(
+                                EditorButton(
                                     onClick = { useCurrentFaceAsSource() },
-                                    colors = ButtonDefaults.buttonColorsPrimary(),
+                                    primary = true,
                                     insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                                 ) {
-                                    Text("以当前卡面为底图", style = MiuixTheme.textStyles.footnote1)
+                                    EditorText(
+                                        text = "以当前卡面为底图",
+                                        style = editorColors.footnote1Style,
+                                        color = editorColors.onPrimary,
+                                    )
                                 }
                             }
                         }
@@ -905,25 +1105,25 @@ fun EditorScreen(
                         Column(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
-                                .squircleBackground(Color(0xB812141A), 14.dp)
+                                .adaptiveShapeBackground(Color(0xB812141A), 14.dp)
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            MiuixSymbolIcon(
+                            EditorSymbolIcon(
                                 symbol = MiuixIcons.Symbol.Error1,
                                 contentDescription = null,
                                 tint = Color(0xFFFF8A80),
                                 modifier = Modifier.size(26.dp),
                             )
-                            Text(
+                            EditorText(
                                 text = "卡面图片不可用",
-                                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                                style = editorColors.body1Style.copy(fontWeight = FontWeight.Medium),
                                 color = Color.White,
                             )
-                            Text(
+                            EditorText(
                                 text = "请在下方「底图」中重新选择",
-                                style = MiuixTheme.textStyles.footnote2,
+                                style = editorColors.footnote2Style,
                                 color = Color(0xCCFFFFFF),
                             )
                         }
@@ -931,32 +1131,50 @@ fun EditorScreen(
                 }
             }
 
+            // Clipped to bounds so COUI overscroll never leaks above the workbench into the preview gap.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .clipToBounds(),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(
+                            if (isCoui && couiConsoleBackdrop != null) {
+                                Modifier
+                                    .couiBackdrop(couiConsoleBackdrop)
+                                    .background(surfaceColor)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .then(if (editorBlurEnabled) Modifier.layerBackdrop(consoleBackdrop) else Modifier)
                         .then(if (liquidGlassTabsEnabled) Modifier.captureLiquidGlassBackdrop(editorGlassBackdrop) else Modifier),
                 ) {
-                    Column(
-                        modifier = Modifier
+                    val scrollModifier = if (isCoui) {
+                        Modifier
+                            .fillMaxSize()
+                            .couiVerticalScroll(contentScroll)
+                    } else {
+                        Modifier
                             .fillMaxSize()
                             .verticalScroll(contentScroll)
                             .scrollEndHaptic()
-                            .padding(
-                                top = consoleHeaderHeightDp,
-                                bottom = innerPadding.calculateBottomPadding() + 28.dp,
-                            ),
+                    }
+                    Column(
+                        modifier = scrollModifier.padding(
+                            top = consoleHeaderHeightDp,
+                            bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                        ),
                     ) {
                         EditorConsoleBody(
                             selectedState = selectedSticker,
                             tab = tab,
                             textSubTab = textSubTab,
                             imageSubTab = imageSubTab,
+                            motionBlurEnabled = if (isCoui) Build.VERSION.SDK_INT >= Build.VERSION_CODES.S else editorBlurEnabled,
                             ctx = ctx,
                             target = target,
                             cfg = cfg,
@@ -969,6 +1187,7 @@ fun EditorScreen(
                             exportZipRunning = exportZipRunning,
                             exportPngRunning = exportPngRunning,
                             importZipRunning = importZipRunning,
+                            editorColors = editorColors,
                             onPickImage = ::pickSource,
                             onUseCurrentFace = { useCurrentFaceAsSource() },
                             onUseSample = {
@@ -1019,294 +1238,176 @@ fun EditorScreen(
                     }
                 }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .then(
-                            if (liquidGlassTabsEnabled) {
-                                Modifier
-                            } else if (editorBlurEnabled) {
-                                Modifier.textureBlur(
-                                    backdrop = consoleBackdrop,
-                                    shape = RectangleShape,
-                                    blurRadius = 24f,
-                                    colors = consoleHeaderBlurColors,
-                                )
-                            } else {
-                                Modifier.background(surfaceColor)
-                            },
-                        )
-                        .onSizeChanged { consoleHeaderHeightPx = it.height },
-                ) {
-                    Box(
+                if (isCoui && couiConsoleBackdrop != null) {
+                    TopAppBarSurface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .onSizeChanged { consoleHeaderHeightPx = it.height },
+                        backdrop = couiConsoleBackdrop,
+                        fadeHeight = CouiTopAppBarDefaults.fadeHeight,
+                        referenceBlurRadius = CouiTopAppBarDefaults.referenceBlurRadius,
+                        bottomExtension = 18.dp,
+                        gradientColor = surfaceColor,
+                        dark = isDark,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 4.dp),
+                        ) {
+                            CanvasQuickBar(
+                                selectedState = selectedSticker,
+                                stickers = cfg.stickers,
+                                faceSpec = faceSpec,
+                                exportScale = exportScale,
+                                snapEnabled = snapEnabled,
+                                editorColors = editorColors,
+                                onToggleSnap = { setSnapEnabled(!snapEnabled) },
+                                onJumpToOutput = {
+                                    selectedSticker.value = null
+                                    tab = 3
+                                },
+                                onRenameSelected = { id ->
+                                    retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                                    renameStickerId = id
+                                },
+                                onClearSelection = { selectedSticker.value = null },
+                            )
+                            EditorModeTabStrip(
+                                selectedState = selectedSticker,
+                                cfg = cfg,
+                                tab = tab,
+                                textSubTab = textSubTab,
+                                imageSubTab = imageSubTab,
+                                liquidGlassTabsEnabled = false,
+                                miuixGlassEnabled = false,
+                                miuixBlurEnabled = false,
+                                consoleBackdrop = consoleBackdrop,
+                                couiBackdrop = couiConsoleBackdrop,
+                                glassBackdrop = editorGlassBackdrop,
+                                studioBarBackdropModifier = Modifier,
+                                isDark = isDark,
+                                editorColors = editorColors,
+                                onTabSelected = { tab = it },
+                                onTextSubTabSelected = { textSubTab = it },
+                                onImageSubTabSelected = { imageSubTab = it },
+                                onCfgChange = { cfg = it },
+                                onClearSelection = { selectedSticker.value = null },
+                                onRequestRename = { id ->
+                                    retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                                    renameStickerId = id
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
                             .then(
                                 if (liquidGlassTabsEnabled) {
-                                    if (editorBlurEnabled) {
-                                        Modifier.textureBlur(
-                                            backdrop = consoleBackdrop,
-                                            shape = RectangleShape,
-                                            blurRadius = 24f,
-                                            colors = consoleHeaderBlurColors,
-                                        )
-                                    } else {
-                                        Modifier.background(surfaceColor.copy(alpha = 0.92f))
-                                    }
-                                } else {
                                     Modifier
+                                } else if (editorBlurEnabled) {
+                                    Modifier.progressiveTextureBlur(
+                                        backdrop = consoleBackdrop,
+                                        shape = RectangleShape,
+                                        blurRadius = 24f,
+                                        colors = consoleHeaderBlurColors,
+                                        gradient = consoleHeaderGradient,
+                                    )
+                                } else {
+                                    Modifier.background(surfaceColor)
                                 },
-                            ),
+                            )
+                            .onSizeChanged { consoleHeaderHeightPx = it.height },
                     ) {
-                        CanvasQuickBar(
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (liquidGlassTabsEnabled) {
+                                        if (editorBlurEnabled) {
+                                            Modifier.progressiveTextureBlur(
+                                                backdrop = consoleBackdrop,
+                                                shape = RectangleShape,
+                                                blurRadius = 24f,
+                                                colors = consoleHeaderBlurColors,
+                                                gradient = consoleHeaderGradient,
+                                            )
+                                        } else {
+                                            Modifier.background(surfaceColor.copy(alpha = 0.92f))
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            CanvasQuickBar(
+                                selectedState = selectedSticker,
+                                stickers = cfg.stickers,
+                                faceSpec = faceSpec,
+                                exportScale = exportScale,
+                                snapEnabled = snapEnabled,
+                                editorColors = editorColors,
+                                onToggleSnap = { setSnapEnabled(!snapEnabled) },
+                                onJumpToOutput = {
+                                    selectedSticker.value = null
+                                    tab = 3
+                                },
+                                onRenameSelected = { id ->
+                                    retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
+                                    renameStickerId = id
+                                },
+                                onClearSelection = { selectedSticker.value = null },
+                            )
+                        }
+
+                        EditorModeTabStrip(
                             selectedState = selectedSticker,
-                            stickers = cfg.stickers,
-                            faceSpec = faceSpec,
-                            exportScale = exportScale,
-                            snapEnabled = snapEnabled,
-                            onToggleSnap = { setSnapEnabled(!snapEnabled) },
-                            onJumpToOutput = {
-                                selectedSticker.value = null
-                                tab = 3
+                            cfg = cfg,
+                            tab = tab,
+                            textSubTab = textSubTab,
+                            imageSubTab = imageSubTab,
+                            liquidGlassTabsEnabled = liquidGlassTabsEnabled,
+                            miuixGlassEnabled = miuixGlassEnabled,
+                            miuixBlurEnabled = editorBlurEnabled,
+                            consoleBackdrop = consoleBackdrop,
+                            couiBackdrop = null,
+                            glassBackdrop = editorGlassBackdrop,
+                            studioBarBackdropModifier = if (liquidGlassTabsEnabled) {
+                                if (editorBlurEnabled) {
+                                    Modifier.progressiveTextureBlur(
+                                        backdrop = consoleBackdrop,
+                                        shape = RectangleShape,
+                                        blurRadius = 24f,
+                                        colors = consoleHeaderBlurColors,
+                                        gradient = consoleHeaderGradient,
+                                    )
+                                } else {
+                                    Modifier.background(surfaceColor.copy(alpha = 0.92f))
+                                }
+                            } else {
+                                Modifier
                             },
-                            onRenameSelected = { id ->
+                            isDark = isDark,
+                            editorColors = editorColors,
+                            onTabSelected = { tab = it },
+                            onTextSubTabSelected = { textSubTab = it },
+                            onImageSubTabSelected = { imageSubTab = it },
+                            onCfgChange = { cfg = it },
+                            onClearSelection = { selectedSticker.value = null },
+                            onRequestRename = { id ->
                                 retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
                                 renameStickerId = id
                             },
-                            onClearSelection = { selectedSticker.value = null },
                         )
                     }
-
-                    EditorModeTabStrip(
-                        selectedState = selectedSticker,
-                        cfg = cfg,
-                        tab = tab,
-                        textSubTab = textSubTab,
-                        imageSubTab = imageSubTab,
-                        liquidGlassTabsEnabled = liquidGlassTabsEnabled,
-                        glassBackdrop = editorGlassBackdrop,
-                        studioBarBackdropModifier = if (liquidGlassTabsEnabled) {
-                            if (editorBlurEnabled) {
-                                Modifier.textureBlur(
-                                    backdrop = consoleBackdrop,
-                                    shape = RectangleShape,
-                                    blurRadius = 24f,
-                                    colors = consoleHeaderBlurColors,
-                                )
-                            } else {
-                                Modifier.background(surfaceColor.copy(alpha = 0.92f))
-                            }
-                        } else {
-                            Modifier
-                        },
-                        isDark = isDark,
-                        onTabSelected = { tab = it },
-                        onTextSubTabSelected = { textSubTab = it },
-                        onImageSubTabSelected = { imageSubTab = it },
-                        onCfgChange = { cfg = it },
-                        onClearSelection = { selectedSticker.value = null },
-                        onRequestRename = { id ->
-                            retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
-                            renameStickerId = id
-                        },
-                    )
                 }
             }
         }
     }
-
-    // ---- Unconditionally mounted Miuix WindowDialogs & WindowBottomSheets ----
-
-    AddTextDialog(
-        show = showAddText,
-        onDismiss = { showAddText = false },
-        onConfirm = { text, color ->
-            ensureBaseImageThen { baseError ->
-                if (baseError == null) {
-                    val spec = StickerSpec(
-                        id = newStickerId(),
-                        kind = StickerKind.TEXT,
-                        text = text,
-                        color = color,
-                        sizeDp = 24f,
-                        cx = 0.5f,
-                        cy = 0.35f,
-                    )
-                    cfg = cfg.copy(stickers = listOf(spec) + cfg.stickers)
-                    selectedSticker.value = spec.id
-                }
-                showAddText = false
-            }
-        },
-    )
-
-    PanelDialog(
-        show = showExitDialog,
-        title = "您的修改尚未保存，确定离开吗？",
-        summary = "可以保存后离开，也可以放弃本次修改。",
-        onDismissRequest = { showExitDialog = false },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = { save(thenExit = true) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !saving,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) { Text(if (saving) "保存中…" else "保存并离开") }
-            Button(
-                onClick = {
-                    showExitDialog = false
-                    onDone()
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !saving,
-            ) { Text("不保存并离开") }
-            Button(
-                onClick = { showExitDialog = false },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("继续编辑") }
-        }
-    }
-
-    PanelDialog(
-        show = showRestoreDialog,
-        title = "恢复原始卡面？",
-        summary = "将删除本卡的自定义卡面与元素设置，钱包立即恢复钱包原始卡面。",
-        onDismissRequest = { showRestoreDialog = false },
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = { showRestoreDialog = false },
-                modifier = Modifier.weight(1f),
-            ) { Text("取消") }
-            Button(
-                onClick = {
-                    showRestoreDialog = false
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                FaceRepository.clearCard(ctx, target.key, target.walletPackage)
-                                FaceRepository.refreshOriginalSnapshots(
-                                    ctx, target.key.type, target.key.id,
-                                )
-                            }
-                        }
-                        val stillCustom = withContext(Dispatchers.IO) {
-                            FaceRepository.hasCustomFace(
-                                ctx, target.key.type, target.key.id, target.walletPackage,
-                            )
-                        }
-                        Toast.makeText(
-                            ctx,
-                            if (stillCustom) {
-                                "已删除本卡自定义，当前仍使用类型默认卡面"
-                            } else {
-                                "已恢复钱包原始卡面"
-                            },
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        onDone()
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) { Text("恢复") }
-        }
-    }
-
-    PanelBottomSheet(
-        show = showFontPicker,
-        title = "选择字体",
-        onDismissRequest = { showFontPicker = false },
-    ) {
-        FontPickerBottomSheetBody(
-            selectedState = selectedSticker,
-            cfg = cfg,
-            fontImporting = fontImporting,
-            onApplyFamily = { stickerId, family, customPath ->
-                updateSticker(stickerId) {
-                    it.copy(fontFamily = family, customFontPath = customPath)
-                }
-                showFontPicker = false
-            },
-            onImport = { openFontImporter() },
-            onClose = { showFontPicker = false },
-        )
-    }
-
-    val activeColorReq = colorPickerRequest ?: retainedColorRequest
-    val activeColorSticker = activeColorReq?.let { req ->
-        cfg.stickers.firstOrNull { it.id == req.stickerId }
-    }
-    val activeInitialColor = if (activeColorReq != null && activeColorSticker != null) {
-        when (activeColorReq.target) {
-            "glow" -> activeColorSticker.glowColor
-            "stroke" -> activeColorSticker.strokeColor
-            else -> if (activeColorSticker.color == -1) 0xFFFFFFFF.toInt() else activeColorSticker.color
-        }
-    } else {
-        0xFFFFFFFF.toInt()
-    }
-    ColorPickerBottomSheet(
-        show = colorPickerRequest != null && activeColorSticker != null,
-        title = activeColorReq?.label ?: "选择颜色",
-        initialColor = activeInitialColor,
-        onDismiss = { colorPickerRequest = null },
-        onApply = { color ->
-            val req = activeColorReq
-            if (req != null) {
-                updateSticker(req.stickerId) {
-                    when (req.target) {
-                        "glow" -> it.copy(glowColor = color)
-                        "stroke" -> it.copy(strokeColor = color)
-                        else -> it.copy(color = color)
-                    }
-                }
-            }
-            colorPickerRequest = null
-        },
-    )
-
-    val activeRenameSticker = renameStickerId?.let { id ->
-        cfg.stickers.firstOrNull { it.id == id }
-    } ?: retainedRenameSticker
-    RenameStickerDialog(
-        show = renameStickerId != null && activeRenameSticker != null,
-        spec = activeRenameSticker,
-        onDismiss = { renameStickerId = null },
-        onConfirm = { newName ->
-            val id = renameStickerId
-            if (id != null) {
-                updateSticker(id) { it.copy(name = newName.ifBlank { null }) }
-            }
-            renameStickerId = null
-        },
-    )
-
-    LayersBottomSheet(
-        show = showLayersSheet,
-        cfg = cfg,
-        selectedState = selectedSticker,
-        onDismiss = { showLayersSheet = false },
-        onSelectSticker = { id ->
-            selectedSticker.value = id
-            showLayersSheet = false
-        },
-        onAddText = {
-            showLayersSheet = false
-            showAddText = true
-        },
-        onAddImage = {
-            showLayersSheet = false
-            pickSticker()
-        },
-        onRequestRename = { id ->
-            retainedRenameSticker = cfg.stickers.firstOrNull { it.id == id }
-            renameStickerId = id
-        },
-        onCfgChange = { cfg = it },
-    )
 }
 
 @Composable
@@ -1316,6 +1417,7 @@ private fun CanvasQuickBar(
     faceSpec: FaceGeometry.FaceSpec,
     exportScale: Int,
     snapEnabled: Boolean,
+    editorColors: EditorColors,
     onToggleSnap: () -> Unit,
     onJumpToOutput: () -> Unit,
     onRenameSelected: (String) -> Unit,
@@ -1333,37 +1435,37 @@ private fun CanvasQuickBar(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .squircleClip(10.dp)
-                    .background(MiuixTheme.colorScheme.tertiaryContainer)
+                    .adaptiveShapeClip(10.dp)
+                    .background(editorColors.tertiaryContainer)
                     .clickable { onRenameSelected(selectedSpec.id) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MiuixSymbolIcon(
+                EditorSymbolIcon(
                     symbol = MiuixIcons.Symbol.Edit,
                     contentDescription = "重命名",
-                    tint = MiuixTheme.colorScheme.onTertiaryContainer,
+                    tint = editorColors.onTertiaryContainer,
                     modifier = Modifier.size(14.dp),
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
+                EditorText(
                     text = stickerDisplayName(selectedSpec),
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                    color = MiuixTheme.colorScheme.onTertiaryContainer,
+                    style = editorColors.footnote1Style.copy(fontWeight = FontWeight.Medium),
+                    color = editorColors.onTertiaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         } else {
-            Text(
+            EditorText(
                 text = "${faceSpec.designWidth.toInt()}:${faceSpec.designHeight.toInt()} · " +
                     "${faceSpec.designWidth.toInt() * exportScale}×" +
                     "${faceSpec.designHeight.toInt() * exportScale} (${exportScale}x)",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = editorColors.footnote2Style,
+                color = editorColors.onSurfaceSummary,
                 modifier = Modifier
                     .weight(1f)
-                    .squircleClip(8.dp)
+                    .adaptiveShapeClip(8.dp)
                     .clickable { onJumpToOutput() }
                     .padding(horizontal = 4.dp, vertical = 5.dp),
                 maxLines = 1,
@@ -1373,24 +1475,24 @@ private fun CanvasQuickBar(
         Spacer(Modifier.width(8.dp))
         Box(
             modifier = Modifier
-                .squircleClip(10.dp)
+                .adaptiveShapeClip(10.dp)
                 .background(
                     if (snapEnabled) {
-                        MiuixTheme.colorScheme.primaryContainer
+                        editorColors.primaryContainer
                     } else {
-                        MiuixTheme.colorScheme.secondaryContainer
+                        editorColors.secondaryContainer
                     },
                 )
                 .clickable { onToggleSnap() }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
-            Text(
+            EditorText(
                 text = if (snapEnabled) "吸附 开" else "吸附 关",
-                style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                style = editorColors.footnote2Style.copy(fontWeight = FontWeight.Medium),
                 color = if (snapEnabled) {
-                    MiuixTheme.colorScheme.onPrimaryContainer
+                    editorColors.onPrimaryContainer
                 } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    editorColors.onSurfaceSummary
                 },
                 maxLines = 1,
                 softWrap = false,
@@ -1400,15 +1502,15 @@ private fun CanvasQuickBar(
             Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .squircleClip(10.dp)
-                    .background(MiuixTheme.colorScheme.primary)
+                    .adaptiveShapeClip(10.dp)
+                    .background(editorColors.primary)
                     .clickable { onClearSelection() }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Text(
+                EditorText(
                     text = "完成",
-                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                    color = MiuixTheme.colorScheme.onPrimary,
+                    style = editorColors.footnote2Style.copy(fontWeight = FontWeight.Medium),
+                    color = editorColors.onPrimary,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -1425,9 +1527,14 @@ private fun EditorModeTabStrip(
     textSubTab: Int,
     imageSubTab: Int,
     liquidGlassTabsEnabled: Boolean,
+    miuixGlassEnabled: Boolean,
+    miuixBlurEnabled: Boolean,
+    consoleBackdrop: Backdrop,
+    couiBackdrop: CouiBackdrop?,
     glassBackdrop: LiquidLayerBackdrop,
     studioBarBackdropModifier: Modifier,
     isDark: Boolean,
+    editorColors: EditorColors,
     onTabSelected: (Int) -> Unit,
     onTextSubTabSelected: (Int) -> Unit,
     onImageSubTabSelected: (Int) -> Unit,
@@ -1458,10 +1565,14 @@ private fun EditorModeTabStrip(
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             } else {
-                TabRowWithContour(
+                EditorTabStrip(
                     tabs = listOf("底图", "贴纸", "组件", "输出"),
-                    selectedTabIndex = tab,
+                    selectedIndex = tab,
                     onTabSelected = onTabSelected,
+                    miuixGlassEnabled = miuixGlassEnabled,
+                    miuixBlurEnabled = miuixBlurEnabled,
+                    backdrop = consoleBackdrop,
+                    couiBackdrop = couiBackdrop,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1484,38 +1595,39 @@ private fun EditorModeTabStrip(
                 ) {
                     Row(
                         modifier = Modifier
-                            .squircleClip(10.dp)
-                            .background(MiuixTheme.colorScheme.secondaryContainer)
+                            .adaptiveShapeClip(10.dp)
+                            .background(editorColors.secondaryContainer)
                             .clickable { onClearSelection() }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        MiuixSymbolIcon(
+                        EditorSymbolIcon(
                             symbol = MiuixIcons.Symbol.Back,
                             contentDescription = "返回工作台",
-                            tint = MiuixTheme.colorScheme.onSurface,
+                            tint = editorColors.onSurface,
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(
+                        EditorText(
                             text = "工作台",
-                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                            style = editorColors.footnote2Style.copy(fontWeight = FontWeight.Medium),
+                            color = editorColors.onSurface,
                         )
                     }
                     Spacer(Modifier.width(6.dp))
-                    Text(
+                    EditorText(
                         text = if (active.kind == StickerKind.TEXT) "文字属性" else "图片贴纸属性",
-                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = editorColors.footnote1Style.copy(fontWeight = FontWeight.Medium),
+                        color = editorColors.onSurfaceSummary,
                         modifier = Modifier
                             .weight(1f)
-                            .squircleClip(8.dp)
+                            .adaptiveShapeClip(8.dp)
                             .clickable { onRequestRename(active.id) }
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(
+                    EditorIconButton(
                         onClick = {
                             onCfgChange(
                                 cfg.copy(
@@ -1525,18 +1637,18 @@ private fun EditorModeTabStrip(
                         },
                         modifier = Modifier.size(32.dp),
                     ) {
-                        MiuixSymbolIcon(
+                        EditorSymbolIcon(
                             symbol = if (active.visible) MiuixIcons.Symbol.Show else MiuixIcons.Symbol.Hide,
                             contentDescription = if (active.visible) "隐藏元素" else "显示元素",
                             tint = if (active.visible) {
-                                MiuixTheme.colorScheme.primary
+                                editorColors.primary
                             } else {
-                                MiuixTheme.colorScheme.onSurfaceVariantActions
+                                editorColors.onSurfaceActions
                             },
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(
+                    EditorIconButton(
                         onClick = {
                             if (!isFirst) {
                                 onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index - 1)))
@@ -1545,20 +1657,20 @@ private fun EditorModeTabStrip(
                         enabled = !isFirst,
                         modifier = Modifier.size(32.dp),
                     ) {
-                        MiuixSymbolIcon(
+                        EditorSymbolIcon(
                             symbol = EditorIcons.Chevron,
                             contentDescription = "上移一层",
                             tint = if (!isFirst) {
-                                MiuixTheme.colorScheme.onSurfaceVariantActions
+                                editorColors.onSurfaceActions
                             } else {
-                                MiuixTheme.colorScheme.disabledOnSurface
+                                editorColors.disabledOnSurface
                             },
                             modifier = Modifier
                                 .size(16.dp)
                                 .rotate(-90f),
                         )
                     }
-                    IconButton(
+                    EditorIconButton(
                         onClick = {
                             if (!isLast) {
                                 onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index + 1)))
@@ -1567,48 +1679,56 @@ private fun EditorModeTabStrip(
                         enabled = !isLast,
                         modifier = Modifier.size(32.dp),
                     ) {
-                        MiuixSymbolIcon(
+                        EditorSymbolIcon(
                             symbol = EditorIcons.Chevron,
                             contentDescription = "下移一层",
                             tint = if (!isLast) {
-                                MiuixTheme.colorScheme.onSurfaceVariantActions
+                                editorColors.onSurfaceActions
                             } else {
-                                MiuixTheme.colorScheme.disabledOnSurface
+                                editorColors.disabledOnSurface
                             },
                             modifier = Modifier
                                 .size(16.dp)
                                 .rotate(90f),
                         )
                     }
-                    IconButton(
+                    EditorIconButton(
                         onClick = {
                             onCfgChange(cfg.copy(stickers = cfg.stickers.filterNot { it.id == active.id }))
                             onClearSelection()
                         },
                         modifier = Modifier.size(32.dp),
                     ) {
-                        MiuixSymbolIcon(
+                        EditorSymbolIcon(
                             symbol = MiuixIcons.Symbol.Delete,
                             contentDescription = "删除元素",
-                            tint = MiuixTheme.colorScheme.error,
+                            tint = editorColors.error,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                 }
                 if (active.kind == StickerKind.TEXT) {
-                    TabRowWithContour(
+                    EditorTabStrip(
                         tabs = listOf("内容", "排版", "特效", "变换"),
-                        selectedTabIndex = textSubTab.coerceIn(0, 3),
+                        selectedIndex = textSubTab.coerceIn(0, 3),
                         onTabSelected = onTextSubTabSelected,
+                        miuixGlassEnabled = miuixGlassEnabled,
+                        miuixBlurEnabled = miuixBlurEnabled,
+                        backdrop = consoleBackdrop,
+                        couiBackdrop = couiBackdrop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 } else {
-                    TabRowWithContour(
+                    EditorTabStrip(
                         tabs = listOf("尺寸", "变换"),
-                        selectedTabIndex = imageSubTab.coerceIn(0, 1),
+                        selectedIndex = imageSubTab.coerceIn(0, 1),
                         onTabSelected = onImageSubTabSelected,
+                        miuixGlassEnabled = miuixGlassEnabled,
+                        miuixBlurEnabled = miuixBlurEnabled,
+                        backdrop = consoleBackdrop,
+                        couiBackdrop = couiBackdrop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -1625,6 +1745,7 @@ private fun EditorConsoleBody(
     tab: Int,
     textSubTab: Int,
     imageSubTab: Int,
+    motionBlurEnabled: Boolean,
     ctx: Context,
     target: EditorTarget,
     cfg: CardFaceConfig,
@@ -1637,6 +1758,7 @@ private fun EditorConsoleBody(
     exportZipRunning: Boolean,
     exportPngRunning: Boolean,
     importZipRunning: Boolean,
+    editorColors: EditorColors,
     onPickImage: () -> Unit,
     onUseCurrentFace: () -> Unit,
     onUseSample: () -> Unit,
@@ -1660,8 +1782,26 @@ private fun EditorConsoleBody(
         else -> EditorConsolePage.ImageStudio(active.id, imageSubTab.coerceIn(0, 1))
     }
 
+    val pageTransitionBlur = remember { Animatable(0f) }
+    var prevConsolePage by remember { mutableStateOf(consolePage) }
+    LaunchedEffect(consolePage, motionBlurEnabled) {
+        if (prevConsolePage != consolePage) {
+            prevConsolePage = consolePage
+            if (motionBlurEnabled) {
+                pageTransitionBlur.snapTo(3.5f)
+                pageTransitionBlur.animateTo(
+                    0f,
+                    animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+                )
+            } else {
+                pageTransitionBlur.snapTo(0f)
+            }
+        }
+    }
+
     AnimatedContent(
         targetState = consolePage,
+        modifier = Modifier.miuixTransitionBlur { pageTransitionBlur.value },
         transitionSpec = {
             val anim: ContentTransform = when {
                 initialState is EditorConsolePage.Workspace && targetState is EditorConsolePage.Workspace -> {
@@ -1728,6 +1868,7 @@ private fun EditorConsoleBody(
                             spec = sticker,
                             textSubTab = if (sticker.kind == StickerKind.TEXT) sub else 0,
                             imageSubTab = if (sticker.kind == StickerKind.IMAGE) sub else 0,
+                            editorColors = editorColors,
                             onOpenFontPicker = onOpenFontPicker,
                             onOpenCustomColor = { colorTarget -> onOpenCustomColor(sticker, colorTarget) },
                             onCfgChange = { updatedSpec ->
@@ -1745,6 +1886,7 @@ private fun EditorConsoleBody(
                             previewImage = previewImage,
                             imageImporting = imageImporting,
                             hasCurrentFace = hasCurrentFace,
+                            editorColors = editorColors,
                             onPickImage = onPickImage,
                             onUseCurrentFace = onUseCurrentFace,
                             onUseSample = onUseSample,
@@ -1753,6 +1895,7 @@ private fun EditorConsoleBody(
                         1 -> StickersTab(
                             cfg = cfg,
                             selectedStickerId = selectedState.value,
+                            editorColors = editorColors,
                             onCfgChange = onCfgChange,
                             onSelect = onSelectSticker,
                             onAddText = onAddText,
@@ -1763,6 +1906,7 @@ private fun EditorConsoleBody(
                             ctx = ctx,
                             target = target,
                             cfg = cfg,
+                            editorColors = editorColors,
                             onCfgChange = onCfgChange,
                         )
                         else -> OutputAndBackupTab(
@@ -1772,6 +1916,7 @@ private fun EditorConsoleBody(
                             exportZipRunning = exportZipRunning,
                             exportPngRunning = exportPngRunning,
                             importZipRunning = importZipRunning,
+                            editorColors = editorColors,
                             onExportScaleChange = onExportScaleChange,
                             onExportZip = onExportZip,
                             onExportPng = onExportPng,
@@ -1791,6 +1936,7 @@ private fun BackgroundStudioTab(
     previewImage: ImageBitmap?,
     imageImporting: Boolean,
     hasCurrentFace: Boolean,
+    editorColors: EditorColors,
     onPickImage: () -> Unit,
     onUseCurrentFace: () -> Unit,
     onUseSample: () -> Unit,
@@ -1820,6 +1966,7 @@ private fun BackgroundStudioTab(
             symbol = MiuixIcons.Symbol.Photos,
             emphasized = true,
             enabled = !imageImporting,
+            editorColors = editorColors,
             onClick = onPickImage,
             modifier = Modifier.weight(1f),
         )
@@ -1829,6 +1976,7 @@ private fun BackgroundStudioTab(
                 symbol = MiuixIcons.Symbol.Copy,
                 emphasized = false,
                 enabled = !imageImporting,
+                editorColors = editorColors,
                 onClick = onUseCurrentFace,
                 modifier = Modifier.weight(1f),
             )
@@ -1838,6 +1986,7 @@ private fun BackgroundStudioTab(
             symbol = MiuixIcons.Symbol.ImageIcon,
             emphasized = false,
             enabled = !imageImporting,
+            editorColors = editorColors,
             onClick = onUseSample,
             modifier = Modifier.weight(1f),
         )
@@ -1849,19 +1998,21 @@ private fun BackgroundStudioTab(
             .padding(start = 24.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        EditorText(
             text = "底图位置与变换",
-            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = editorColors.footnote1Style.copy(fontWeight = FontWeight.SemiBold),
+            color = editorColors.onSurfaceSummary,
             modifier = Modifier.weight(1f),
         )
         MiniActionChip(
             label = "适应",
+            editorColors = editorColors,
             onClick = { onCfgChange(cfg.copy(scale = containScale, offsetX = 0f, offsetY = 0f)) },
         )
         Spacer(Modifier.width(6.dp))
         MiniActionChip(
             label = "居中重置",
+            editorColors = editorColors,
             onClick = {
                 onCfgChange(
                     cfg.copy(
@@ -1877,7 +2028,7 @@ private fun BackgroundStudioTab(
         )
     }
 
-    SettingsGroup {
+    EditorGroupCard {
         LabeledSlider(
             title = "缩放",
             valueText = String.format("%.2fx", cfg.scale),
@@ -1886,9 +2037,10 @@ private fun BackgroundStudioTab(
             valueRange = 0.4f..4f,
             unit = "x",
             inputDecimals = 2,
+            editorColors = editorColors,
             onValueChange = { onCfgChange(cfg.copy(scale = it)) },
         )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
+        EditorDivider(18.dp)
         LabeledSlider(
             title = "水平位置",
             valueText = String.format("%+.0f%%", cfg.offsetX * 100f),
@@ -1897,9 +2049,10 @@ private fun BackgroundStudioTab(
             valueRange = -0.5f..0.5f,
             unit = "%",
             inputMultiplier = 100f,
+            editorColors = editorColors,
             onValueChange = { onCfgChange(cfg.copy(offsetX = it)) },
         )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
+        EditorDivider(18.dp)
         LabeledSlider(
             title = "垂直位置",
             valueText = String.format("%+.0f%%", cfg.offsetY * 100f),
@@ -1908,38 +2061,58 @@ private fun BackgroundStudioTab(
             valueRange = -0.5f..0.5f,
             unit = "%",
             inputMultiplier = 100f,
+            editorColors = editorColors,
             onValueChange = { onCfgChange(cfg.copy(offsetY = it)) },
         )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
+        EditorDivider(18.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Button(
+            EditorButton(
                 onClick = { onCfgChange(cfg.copy(flipX = !cfg.flipX)) },
-                colors = if (cfg.flipX) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                minWidth = 0.dp,
+                primary = cfg.flipX,
+                compact = true,
                 insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text(if (cfg.flipX) "已水平翻转" else "水平翻转", maxLines = 1, softWrap = false) }
-            Button(
+            ) {
+                EditorText(
+                    text = if (cfg.flipX) "已水平翻转" else "水平翻转",
+                    style = editorColors.body1Style,
+                    color = if (cfg.flipX) editorColors.onPrimary else editorColors.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+            EditorButton(
                 onClick = { onCfgChange(cfg.copy(flipY = !cfg.flipY)) },
-                colors = if (cfg.flipY) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                minWidth = 0.dp,
+                primary = cfg.flipY,
+                compact = true,
                 insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                 modifier = Modifier.weight(1f),
-            ) { Text(if (cfg.flipY) "已垂直翻转" else "垂直翻转", maxLines = 1, softWrap = false) }
+            ) {
+                EditorText(
+                    text = if (cfg.flipY) "已垂直翻转" else "垂直翻转",
+                    style = editorColors.body1Style,
+                    color = if (cfg.flipY) editorColors.onPrimary else editorColors.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 
-    SettingsGroup {
-        SwitchPreference(
+    EditorGroupCard {
+        EditorSwitchRow(
             title = "背景高斯模糊",
             summary = "对卡面底图应用高斯模糊，贴纸与文字保持清晰",
             checked = cfg.bgBlurEnabled,
             onCheckedChange = { onCfgChange(cfg.copy(bgBlurEnabled = it)) },
+            isFirst = true,
+            isLast = !cfg.bgBlurEnabled,
+            isMultiItem = cfg.bgBlurEnabled,
         )
         AnimatedVisibility(
             visible = cfg.bgBlurEnabled,
@@ -1947,7 +2120,7 @@ private fun BackgroundStudioTab(
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
+                EditorDivider(18.dp)
                 LabeledSlider(
                     title = "模糊半径",
                     valueText = String.format("%.1f", cfg.bgBlurRadius),
@@ -1956,16 +2129,17 @@ private fun BackgroundStudioTab(
                     valueRange = 1f..30f,
                     unit = "",
                     inputDecimals = 1,
+                    editorColors = editorColors,
                     onValueChange = { onCfgChange(cfg.copy(bgBlurRadius = it)) },
                 )
             }
         }
     }
 
-    Text(
+    EditorText(
         text = "在上方卡面预览单指拖动、双指缩放，双击可快速复位。",
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = editorColors.footnote1Style,
+        color = editorColors.onSurfaceSummary,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
     )
 }
@@ -1976,37 +2150,38 @@ private fun QuickSourceTile(
     symbol: top.yukonga.miuix.kmp.symbol.VariableSymbol,
     emphasized: Boolean,
     enabled: Boolean,
+    editorColors: EditorColors,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val bgColor = if (emphasized) {
-        MiuixTheme.colorScheme.primaryContainer
+        editorColors.primaryContainer
     } else {
-        MiuixTheme.colorScheme.surfaceContainer
+        editorColors.cardSurface
     }
     val fgColor = if (emphasized) {
-        MiuixTheme.colorScheme.onPrimaryContainer
+        editorColors.onPrimaryContainer
     } else {
-        MiuixTheme.colorScheme.onSurface
+        editorColors.onSurface
     }
     Column(
         modifier = modifier
-            .squircleClip(14.dp)
+            .adaptiveShapeClip(14.dp)
             .background(bgColor)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        MiuixSymbolIcon(
+        EditorSymbolIcon(
             symbol = symbol,
             contentDescription = null,
             tint = fgColor,
             modifier = Modifier.size(22.dp),
         )
-        Text(
+        EditorText(
             text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+            style = editorColors.footnote1Style.copy(fontWeight = FontWeight.Medium),
             color = fgColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -2017,19 +2192,20 @@ private fun QuickSourceTile(
 @Composable
 private fun MiniActionChip(
     label: String,
+    editorColors: EditorColors,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = Modifier
-            .squircleClip(8.dp)
-            .background(MiuixTheme.colorScheme.secondaryContainer)
+            .adaptiveShapeClip(8.dp)
+            .background(editorColors.secondaryContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Text(
+        EditorText(
             text = label,
-            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-            color = MiuixTheme.colorScheme.onSecondaryContainer,
+            style = editorColors.footnote2Style.copy(fontWeight = FontWeight.Medium),
+            color = editorColors.onSurface,
             maxLines = 1,
             softWrap = false,
         )
@@ -2040,6 +2216,7 @@ private fun MiniActionChip(
 private fun StickersTab(
     cfg: CardFaceConfig,
     selectedStickerId: String?,
+    editorColors: EditorColors,
     onCfgChange: (CardFaceConfig) -> Unit,
     onSelect: (String?) -> Unit,
     onAddText: () -> Unit,
@@ -2052,37 +2229,45 @@ private fun StickersTab(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Button(
+        EditorButton(
             onClick = onAddText,
+            primary = true,
             modifier = Modifier.weight(1f),
-            colors = ButtonDefaults.buttonColorsPrimary(),
         ) {
-            MiuixSymbolIcon(
+            EditorSymbolIcon(
                 symbol = MiuixIcons.Symbol.Add,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onPrimary,
+                tint = editorColors.onPrimary,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("添加文字")
+            EditorText(
+                text = "添加文字",
+                style = editorColors.body1Style,
+                color = editorColors.onPrimary,
+            )
         }
-        Button(
+        EditorButton(
             onClick = onAddImage,
             modifier = Modifier.weight(1f),
         ) {
-            MiuixSymbolIcon(
+            EditorSymbolIcon(
                 symbol = MiuixIcons.Symbol.Photos,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                tint = editorColors.onSecondaryVariant,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("添加图片")
+            EditorText(
+                text = "添加图片",
+                style = editorColors.body1Style,
+                color = editorColors.onSecondaryVariant,
+            )
         }
     }
 
     if (cfg.stickers.isEmpty()) {
-        SettingsGroup {
+        EditorGroupCard {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2090,30 +2275,32 @@ private fun StickersTab(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
+                EditorText(
                     text = "还没有文字或图片贴纸",
-                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                    style = editorColors.body1Style.copy(fontWeight = FontWeight.Medium),
+                    color = editorColors.onSurface,
                 )
-                Text(
+                EditorText(
                     text = "添加后可直接点击预览上的贴纸或下方图层，进入专属属性面板精调样式。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = editorColors.footnote1Style,
+                    color = editorColors.onSurfaceSummary,
                     textAlign = TextAlign.Center,
                 )
             }
         }
     } else {
-        SmallTitle("图层列表（点击条目进入属性编辑 · 靠上为顶层）")
-        SettingsGroup {
+        EditorSectionTitle("图层列表（点击条目进入属性编辑 · 靠上为顶层）")
+        EditorGroupCard {
             cfg.stickers.forEachIndexed { index, spec ->
                 if (index > 0) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    EditorDivider(16.dp)
                 }
                 StickerRow(
                     spec = spec,
                     selected = spec.id == selectedStickerId,
                     isFirst = index == 0,
                     isLast = index == cfg.stickers.lastIndex,
+                    editorColors = editorColors,
                     onClick = { onSelect(spec.id) },
                     onLongPressName = { onRequestRename(spec.id) },
                     onToggleVisible = {
@@ -2143,6 +2330,7 @@ private fun OutputAndBackupTab(
     exportZipRunning: Boolean,
     exportPngRunning: Boolean,
     importZipRunning: Boolean,
+    editorColors: EditorColors,
     onExportScaleChange: (Int) -> Unit,
     onExportZip: () -> Unit,
     onExportPng: () -> Unit,
@@ -2152,40 +2340,38 @@ private fun OutputAndBackupTab(
     val outW = faceSpec.designWidth.toInt() * exportScale
     val outH = faceSpec.designHeight.toInt() * exportScale
 
-    SmallTitle("导出画质")
+    EditorSectionTitle("导出画质")
     AnimatedVisibility(
         visible = exportScale >= 6,
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
     ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            cornerRadius = 14.dp,
-            colors = CardDefaults.defaultColors(
-                color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
-            ),
-            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        EditorGroupCard(
+            containerColor = editorColors.error.copy(alpha = 0.12f),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                MiuixSymbolIcon(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                EditorSymbolIcon(
                     symbol = MiuixIcons.Symbol.Info,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.error,
+                    tint = editorColors.error,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(10.dp))
-                Text(
+                EditorText(
                     text = "当前导出画质倍率过高，可能会导致卡面加载过慢、性能下降。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.error,
+                    style = editorColors.footnote1Style,
+                    color = editorColors.error,
                 )
             }
         }
     }
 
-    SettingsGroup {
+    EditorGroupCard {
         LabeledSlider(
             title = "导出倍率",
             valueText = "${exportScale}x · $outW × $outH",
@@ -2195,82 +2381,88 @@ private fun OutputAndBackupTab(
             keyPoints = listOf(1f, 2f, 3f, 4f, 5f, 6f, 8f, 10f),
             showKeyPoints = false,
             unit = "x",
+            editorColors = editorColors,
             onValueChange = { onExportScaleChange(it.roundToInt()) },
         )
     }
 
-    SmallTitle("卡面导出与恢复")
-    SettingsGroup {
-        ArrowPreference(
+    EditorSectionTitle("卡面导出与恢复")
+    EditorGroupCard {
+        EditorArrowRow(
             title = "导出可编辑卡面（ZIP）",
             summary = if (exportZipRunning) {
                 "正在打包配置与资源…"
             } else {
                 "导出配置、底图、贴纸与字体到 Download/${FaceRepository.DOWNLOAD_EXPORT_DIR}"
             },
-            startAction = {
-                MiuixSymbolIcon(
+            startIcon = {
+                EditorSymbolIcon(
                     symbol = MiuixIcons.Symbol.Download,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
+                    tint = editorColors.onSurfaceSummary,
+                    modifier = Modifier.size(22.dp),
                 )
             },
+            isFirst = true,
+            isMultiItem = true,
             onClick = onExportZip,
             enabled = !exportZipRunning,
         )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-        ArrowPreference(
+        EditorDivider(16.dp)
+        EditorArrowRow(
             title = "导出纯图片卡面（PNG）",
             summary = if (exportPngRunning) {
                 "正在渲染导出 PNG…"
             } else {
                 "导出合成后的无损卡面图片到 Download/${FaceRepository.DOWNLOAD_EXPORT_DIR}"
             },
-            startAction = {
-                MiuixSymbolIcon(
+            startIcon = {
+                EditorSymbolIcon(
                     symbol = MiuixIcons.Symbol.ImageIcon,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
+                    tint = editorColors.onSurfaceSummary,
+                    modifier = Modifier.size(22.dp),
                 )
             },
+            isMultiItem = true,
             onClick = onExportPng,
             enabled = !exportPngRunning,
         )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-        ArrowPreference(
+        EditorDivider(16.dp)
+        EditorArrowRow(
             title = "导入卡面（ZIP）",
             summary = if (importZipRunning) {
                 "正在读取 ZIP…"
             } else {
                 "从导出的 ZIP 恢复卡面配置与资源（覆盖当前卡片）"
             },
-            startAction = {
-                MiuixSymbolIcon(
+            startIcon = {
+                EditorSymbolIcon(
                     symbol = MiuixIcons.Symbol.Import,
                     contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(end = 14.dp).size(22.dp),
+                    tint = editorColors.onSurfaceSummary,
+                    modifier = Modifier.size(22.dp),
                 )
             },
+            isLast = true,
+            isMultiItem = true,
             onClick = onImportZip,
             enabled = !importZipRunning,
         )
     }
 
     if (hasStoredCustomFace) {
-        SmallTitle("恢复默认")
-        SettingsGroup {
-            ArrowPreference(
+        EditorSectionTitle("恢复默认")
+        EditorGroupCard {
+            EditorArrowRow(
                 title = "重置为钱包原始卡面",
                 summary = "删除自定义卡面，立即恢复钱包原图",
-                startAction = {
-                    MiuixSymbolIcon(
+                startIcon = {
+                    EditorSymbolIcon(
                         symbol = MiuixIcons.Symbol.Reset,
                         contentDescription = null,
-                        tint = MiuixTheme.colorScheme.error,
-                        modifier = Modifier.padding(end = 14.dp).size(22.dp),
+                        tint = editorColors.error,
+                        modifier = Modifier.size(22.dp),
                     )
                 },
                 onClick = onRestoreOriginal,
@@ -2284,6 +2476,7 @@ private fun AppElementsTab(
     ctx: Context,
     target: EditorTarget,
     cfg: CardFaceConfig,
+    editorColors: EditorColors,
     onCfgChange: (CardFaceConfig) -> Unit,
 ) {
     val installedWallets = remember { WalletPackages.installed(ctx) }
@@ -2305,20 +2498,20 @@ private fun AppElementsTab(
 
     if (!anyElements) {
         val walletNames = activeWallets.joinToString("、") { WalletPackages.displayName(it) }
-        Text(
+        EditorText(
             text = "尚未识别到该卡类型的界面元素。\n\n完成对${walletNames}的界面分析后，这里会列出钱包自己绘制的卡片元素（名称、卡号、余额等），你可以单独选择隐藏它们。默认始终“保持原样”。",
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = editorColors.footnote1Style,
+            color = editorColors.onSurfaceSummary,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
         )
     } else {
         perWallet.forEach { (pkg, ids) ->
             if (ids.isEmpty()) return@forEach
-            SmallTitle(WalletPackages.displayName(pkg) + " · " + pkg)
-            SettingsGroup {
+            EditorSectionTitle(WalletPackages.displayName(pkg) + " · " + pkg)
+            EditorGroupCard {
                 ids.forEachIndexed { index, id ->
                     if (index > 0) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        EditorDivider(16.dp)
                     }
                     val hidden = id in cfg.hiddenAppElements
                     Row(
@@ -2328,22 +2521,23 @@ private fun AppElementsTab(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(
+                            EditorText(
                                 text = AppElements.label(pkg, id),
-                                style = MiuixTheme.textStyles.body1,
+                                style = editorColors.body1Style,
+                                color = editorColors.onSurface,
                             )
-                            Text(
+                            EditorText(
                                 text = if (hidden) "已隐藏" else "保持原样",
-                                style = MiuixTheme.textStyles.footnote1,
+                                style = editorColors.footnote1Style,
                                 color = if (hidden) {
-                                    MiuixTheme.colorScheme.primary
+                                    editorColors.primary
                                 } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    editorColors.onSurfaceSummary
                                 },
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        SegmentedControl(
+                        EditorInlineSegmented(
                             options = listOf("保持原样", "隐藏"),
                             selectedIndex = if (hidden) 1 else 0,
                             onSelect = { segIndex ->
@@ -2362,10 +2556,10 @@ private fun AppElementsTab(
         }
     }
     val walletNames = activeWallets.joinToString("、") { WalletPackages.displayName(it) }
-    Text(
+    EditorText(
         text = "元素组件由${walletNames}自行绘制在卡片上方。隐藏操作在模块支持后生效，默认不修改任何内容。",
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        style = editorColors.footnote1Style,
+        color = editorColors.onSurfaceSummary,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
     )
 }
@@ -2375,6 +2569,7 @@ private fun StickerStudioPanel(
     spec: StickerSpec,
     textSubTab: Int,
     imageSubTab: Int,
+    editorColors: EditorColors,
     onOpenFontPicker: () -> Unit,
     onOpenCustomColor: (String) -> Unit,
     onCfgChange: (StickerSpec) -> Unit,
@@ -2383,37 +2578,40 @@ private fun StickerStudioPanel(
     if (spec.kind == StickerKind.TEXT) {
         when (textSubTab.coerceIn(0, 3)) {
             0 -> {
-                SettingsGroup {
-                    TextField(
+                EditorGroupCard {
+                    EditorTextField(
                         value = spec.text,
                         onValueChange = { onCfgChange(spec.copy(text = it)) },
                         label = "文字内容",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     )
-                    Text(
+                    EditorText(
                         text = "文字颜色",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = editorColors.footnote1Style,
+                        color = editorColors.onSurfaceSummary,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     ColorSwatchRow(
                         selectedColor = spec.color,
+                        editorColors = editorColors,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         onSelect = { onCfgChange(spec.copy(color = it)) },
                         onCustomClick = { onOpenCustomColor("text") },
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ArrowPreference(
+                    EditorDivider(16.dp)
+                    EditorArrowRow(
                         title = "字体",
                         summary = stickerFontSummary(spec),
+                        isLast = true,
+                        isMultiItem = true,
                         onClick = onOpenFontPicker,
                     )
                 }
             }
             1 -> {
-                SettingsGroup {
+                EditorGroupCard {
                     LabeledSlider(
                         title = "字号",
                         valueText = "${spec.sizeDp.roundToInt()}",
@@ -2421,9 +2619,10 @@ private fun StickerStudioPanel(
                         defaultValue = 24f,
                         valueRange = 6f..120f,
                         unit = "",
+                        editorColors = editorColors,
                         onValueChange = { onCfgChange(spec.copy(sizeDp = it)) },
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    EditorDivider(16.dp)
                     LabeledSlider(
                         title = "粗细",
                         valueText = fontWeightLabel(spec.fontWeight),
@@ -2431,37 +2630,54 @@ private fun StickerStudioPanel(
                         defaultValue = 700f,
                         valueRange = 100f..900f,
                         unit = "",
+                        editorColors = editorColors,
                         onValueChange = {
                             val quantized = ((it / 100f).roundToInt() * 100).coerceIn(100, 900)
                             onCfgChange(spec.copy(fontWeight = quantized))
                         },
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    EditorDivider(16.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Button(
+                        EditorButton(
                             onClick = { onCfgChange(spec.copy(italic = !spec.italic)) },
-                            colors = if (spec.italic) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                            minWidth = 0.dp,
+                            primary = spec.italic,
+                            compact = true,
                             insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.italic) "斜体 · 开" else "斜体", maxLines = 1, softWrap = false) }
-                        Button(
+                        ) {
+                            EditorText(
+                                text = if (spec.italic) "斜体 · 开" else "斜体",
+                                style = editorColors.body1Style,
+                                color = if (spec.italic) editorColors.onPrimary else editorColors.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        EditorButton(
                             onClick = { onCfgChange(spec.copy(underline = !spec.underline)) },
-                            colors = if (spec.underline) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                            minWidth = 0.dp,
+                            primary = spec.underline,
+                            compact = true,
                             insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.underline) "下划线 · 开" else "下划线", maxLines = 1, softWrap = false) }
+                        ) {
+                            EditorText(
+                                text = if (spec.underline) "下划线 · 开" else "下划线",
+                                style = editorColors.body1Style,
+                                color = if (spec.underline) editorColors.onPrimary else editorColors.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
             2 -> {
-                SettingsGroup {
+                EditorGroupCard {
                     LabeledSlider(
                         title = "透明度",
                         valueText = "${(spec.alpha * 100f).roundToInt()}%",
@@ -2470,15 +2686,18 @@ private fun StickerStudioPanel(
                         valueRange = 0.05f..1f,
                         unit = "%",
                         inputMultiplier = 100f,
+                        editorColors = editorColors,
                         onValueChange = { onCfgChange(spec.copy(alpha = it)) },
                     )
                 }
-                SettingsGroup {
-                    SwitchPreference(
+                EditorGroupCard {
+                    EditorSwitchRow(
                         checked = spec.glow,
                         onCheckedChange = { onCfgChange(spec.copy(glow = it)) },
                         title = "文字发光",
                         summary = "在文字后方加柔和光晕",
+                        isFirst = true,
+                        isMultiItem = true,
                     )
                     AnimatedVisibility(
                         visible = spec.glow,
@@ -2488,6 +2707,7 @@ private fun StickerStudioPanel(
                         Column {
                             ColorSwatchRow(
                                 selectedColor = spec.glowColor,
+                                editorColors = editorColors,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 onSelect = { onCfgChange(spec.copy(glowColor = it)) },
                                 onCustomClick = { onOpenCustomColor("glow") },
@@ -2499,16 +2719,19 @@ private fun StickerStudioPanel(
                                 defaultValue = 8f,
                                 valueRange = 1f..30f,
                                 unit = "",
+                                editorColors = editorColors,
                                 onValueChange = { onCfgChange(spec.copy(glowRadius = it)) },
                             )
                         }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    SwitchPreference(
+                    EditorDivider(16.dp)
+                    EditorSwitchRow(
                         checked = spec.stroke,
                         onCheckedChange = { onCfgChange(spec.copy(stroke = it)) },
                         title = "文字描边",
                         summary = "在文字外圈加一层轮廓",
+                        isLast = !spec.stroke,
+                        isMultiItem = true,
                     )
                     AnimatedVisibility(
                         visible = spec.stroke,
@@ -2518,6 +2741,7 @@ private fun StickerStudioPanel(
                         Column {
                             ColorSwatchRow(
                                 selectedColor = spec.strokeColor,
+                                editorColors = editorColors,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                 onSelect = { onCfgChange(spec.copy(strokeColor = it)) },
                                 onCustomClick = { onOpenCustomColor("stroke") },
@@ -2530,6 +2754,7 @@ private fun StickerStudioPanel(
                                 valueRange = 0.5f..12f,
                                 unit = "",
                                 inputDecimals = 1,
+                                editorColors = editorColors,
                                 onValueChange = { onCfgChange(spec.copy(strokeWidth = it)) },
                             )
                         }
@@ -2540,6 +2765,7 @@ private fun StickerStudioPanel(
                 StickerTransformCard(
                     spec = spec,
                     rotationHapticsContext = rotationHapticsContext,
+                    editorColors = editorColors,
                     onCfgChange = onCfgChange,
                 )
             }
@@ -2547,7 +2773,7 @@ private fun StickerStudioPanel(
     } else {
         when (imageSubTab.coerceIn(0, 1)) {
             0 -> {
-                SettingsGroup {
+                EditorGroupCard {
                     LabeledSlider(
                         title = "尺寸",
                         valueText = "${(spec.w * 100f).roundToInt()}%",
@@ -2556,9 +2782,10 @@ private fun StickerStudioPanel(
                         valueRange = 0.05f..2.0f,
                         unit = "%",
                         inputMultiplier = 100f,
+                        editorColors = editorColors,
                         onValueChange = { onCfgChange(spec.copy(w = it)) },
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    EditorDivider(16.dp)
                     LabeledSlider(
                         title = "透明度",
                         valueText = "${(spec.alpha * 100f).roundToInt()}%",
@@ -2567,29 +2794,46 @@ private fun StickerStudioPanel(
                         valueRange = 0.05f..1f,
                         unit = "%",
                         inputMultiplier = 100f,
+                        editorColors = editorColors,
                         onValueChange = { onCfgChange(spec.copy(alpha = it)) },
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    EditorDivider(16.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Button(
+                        EditorButton(
                             onClick = { onCfgChange(spec.copy(flipX = !spec.flipX)) },
-                            colors = if (spec.flipX) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                            minWidth = 0.dp,
+                            primary = spec.flipX,
+                            compact = true,
                             insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.flipX) "已水平翻转" else "水平翻转", maxLines = 1, softWrap = false) }
-                        Button(
+                        ) {
+                            EditorText(
+                                text = if (spec.flipX) "已水平翻转" else "水平翻转",
+                                style = editorColors.body1Style,
+                                color = if (spec.flipX) editorColors.onPrimary else editorColors.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        EditorButton(
                             onClick = { onCfgChange(spec.copy(flipY = !spec.flipY)) },
-                            colors = if (spec.flipY) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                            minWidth = 0.dp,
+                            primary = spec.flipY,
+                            compact = true,
                             insideMargin = PaddingValues(horizontal = 10.dp, vertical = 14.dp),
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (spec.flipY) "已垂直翻转" else "垂直翻转", maxLines = 1, softWrap = false) }
+                        ) {
+                            EditorText(
+                                text = if (spec.flipY) "已垂直翻转" else "垂直翻转",
+                                style = editorColors.body1Style,
+                                color = if (spec.flipY) editorColors.onPrimary else editorColors.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
@@ -2597,6 +2841,7 @@ private fun StickerStudioPanel(
                 StickerTransformCard(
                     spec = spec,
                     rotationHapticsContext = rotationHapticsContext,
+                    editorColors = editorColors,
                     onCfgChange = onCfgChange,
                 )
             }
@@ -2608,9 +2853,10 @@ private fun StickerStudioPanel(
 private fun StickerTransformCard(
     spec: StickerSpec,
     rotationHapticsContext: Context,
+    editorColors: EditorColors,
     onCfgChange: (StickerSpec) -> Unit,
 ) {
-    SettingsGroup {
+    EditorGroupCard {
         LabeledSlider(
             title = "旋转",
             valueText = "${spec.rot.roundToInt()}°",
@@ -2620,6 +2866,7 @@ private fun StickerTransformCard(
             keyPoints = (-270..270 step 90).map { it.toFloat() },
             magnetThreshold = 0.007f,
             unit = "°",
+            editorColors = editorColors,
             onValueChange = { raw ->
                 val nearest90 = (raw / 90f).roundToInt() * 90f
                 val snapped = if (abs(raw - nearest90) <= ROTATION_SNAP_DEGREES) nearest90 else raw
@@ -2635,7 +2882,7 @@ private fun StickerTransformCard(
                 }
             },
         )
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+        EditorDivider(16.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2647,26 +2894,24 @@ private fun StickerTransformCard(
                 Triple(0f, "0°", 0.85f),
                 Triple(90f, "+90°", 1f),
             ).forEach { (angle, label, weight) ->
-                Button(
+                val active = abs(spec.rot - angle) < 0.5f
+                EditorButton(
                     onClick = { onCfgChange(spec.copy(rot = angle)) },
                     modifier = Modifier.weight(weight),
-                    minWidth = 0.dp,
+                    compact = true,
                     insideMargin = PaddingValues(horizontal = 6.dp, vertical = 12.dp),
-                    colors = if (abs(spec.rot - angle) < 0.5f) {
-                        ButtonDefaults.buttonColorsPrimary()
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
+                    primary = active,
                 ) {
-                    Text(
+                    EditorText(
                         text = label,
-                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                        style = editorColors.body2Style.copy(fontWeight = FontWeight.Medium),
+                        color = if (active) editorColors.onPrimary else editorColors.onSurface,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
             }
-            Button(
+            EditorButton(
                 onClick = {
                     onCfgChange(
                         spec.copy(
@@ -2681,12 +2926,13 @@ private fun StickerTransformCard(
                     )
                 },
                 modifier = Modifier.weight(1.45f),
-                minWidth = 0.dp,
+                compact = true,
                 insideMargin = PaddingValues(horizontal = 6.dp, vertical = 12.dp),
             ) {
-                Text(
+                EditorText(
                     text = "居中重置",
-                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                    style = editorColors.body2Style.copy(fontWeight = FontWeight.Medium),
+                    color = editorColors.onSurface,
                     maxLines = 1,
                     softWrap = false,
                 )
@@ -2700,6 +2946,7 @@ private fun LayersBottomSheet(
     show: Boolean,
     cfg: CardFaceConfig,
     selectedState: State<String?>,
+    editorColors: EditorColors,
     onDismiss: () -> Unit,
     onSelectSticker: (String) -> Unit,
     onAddText: () -> Unit,
@@ -2713,18 +2960,20 @@ private fun LayersBottomSheet(
     PanelBottomSheet(
         show = show,
         title = "图层管理（${cfg.stickers.size}）",
+        scrollableContent = false,
         onDismissRequest = onDismiss,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
         ) {
             if (cfg.stickers.isEmpty()) {
-                Text(
+                EditorText(
                     text = "当前还没有叠加贴纸，可直接在下方添加文字或图片贴纸。",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = editorColors.footnote1Style,
+                    color = editorColors.onSurfaceSummary,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             } else {
@@ -2736,13 +2985,14 @@ private fun LayersBottomSheet(
                     items(cfg.stickers.size) { index ->
                         val spec = cfg.stickers[index]
                         if (index > 0) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                            EditorDivider(8.dp)
                         }
                         StickerRow(
                             spec = spec,
                             selected = spec.id == selectedId,
                             isFirst = index == 0,
                             isLast = index == cfg.stickers.lastIndex,
+                            editorColors = editorColors,
                             onClick = { onSelectSticker(spec.id) },
                             onLongPressName = { onRequestRename(spec.id) },
                             onToggleVisible = {
@@ -2765,15 +3015,27 @@ private fun LayersBottomSheet(
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
+                EditorButton(
                     onClick = onAddText,
+                    primary = true,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) { Text("+ 添加文字") }
-                Button(
+                ) {
+                    EditorText(
+                        text = "+ 添加文字",
+                        style = editorColors.body1Style,
+                        color = editorColors.onPrimary,
+                    )
+                }
+                EditorButton(
                     onClick = onAddImage,
                     modifier = Modifier.weight(1f),
-                ) { Text("+ 添加图片") }
+                ) {
+                    EditorText(
+                        text = "+ 添加图片",
+                        style = editorColors.body1Style,
+                        color = editorColors.onSurface,
+                    )
+                }
             }
         }
     }
@@ -2803,6 +3065,7 @@ private fun fontWeightLabel(weight: Int): String = when {
 @Composable
 private fun ColorSwatchRow(
     selectedColor: Int,
+    editorColors: EditorColors,
     modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit,
     onCustomClick: (() -> Unit)? = null,
@@ -2824,9 +3087,9 @@ private fun ColorSwatchRow(
                     .border(
                         width = if (selectedColor == colorInt) 3.dp else 1.dp,
                         color = if (selectedColor == colorInt) {
-                            MiuixTheme.colorScheme.primary
+                            editorColors.primary
                         } else {
-                            MiuixTheme.colorScheme.outline
+                            editorColors.outline
                         },
                         shape = CircleShape,
                     )
@@ -2839,27 +3102,27 @@ private fun ColorSwatchRow(
                     .size(30.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isCustom) Color(selectedColor) else MiuixTheme.colorScheme.secondaryVariant,
+                        if (isCustom) Color(selectedColor) else editorColors.secondaryVariant,
                     )
                     .border(
                         width = if (isCustom) 3.dp else 1.dp,
                         color = if (isCustom) {
-                            MiuixTheme.colorScheme.primary
+                            editorColors.primary
                         } else {
-                            MiuixTheme.colorScheme.outline
+                            editorColors.outline
                         },
                         shape = CircleShape,
                     )
                     .clickable { onCustomClick() },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                EditorText(
                     text = "＋",
-                    style = MiuixTheme.textStyles.body1,
+                    style = editorColors.body1Style,
                     color = if (isCustom) {
                         Color.White
                     } else {
-                        MiuixTheme.colorScheme.onSecondaryVariant
+                        editorColors.onSecondaryVariant
                     },
                 )
             }
@@ -2872,15 +3135,16 @@ private fun FontOptionRow(
     label: String,
     previewFamily: FontFamily?,
     selected: Boolean,
+    editorColors: EditorColors,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .squircleClip(12.dp)
+            .adaptiveShapeClip(12.dp)
             .background(
                 if (selected) {
-                    MiuixTheme.colorScheme.tertiaryContainer
+                    editorColors.tertiaryContainer
                 } else {
                     Color.Transparent
                 },
@@ -2890,34 +3154,34 @@ private fun FontOptionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
+            EditorText(
                 text = label,
-                style = MiuixTheme.textStyles.body1.copy(
-                    fontFamily = previewFamily ?: MiuixTheme.textStyles.body1.fontFamily,
+                style = editorColors.body1Style.copy(
+                    fontFamily = previewFamily ?: editorColors.body1Style.fontFamily,
                 ),
                 color = if (selected) {
-                    MiuixTheme.colorScheme.onTertiaryContainer
+                    editorColors.onTertiaryContainer
                 } else {
-                    MiuixTheme.colorScheme.onSurface
+                    editorColors.onSurface
                 },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            EditorText(
                 text = "卡面示例 AaBb 1234",
-                style = MiuixTheme.textStyles.footnote2.copy(
-                    fontFamily = previewFamily ?: MiuixTheme.textStyles.footnote2.fontFamily,
+                style = editorColors.footnote2Style.copy(
+                    fontFamily = previewFamily ?: editorColors.footnote2Style.fontFamily,
                 ),
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = editorColors.onSurfaceSummary,
                 maxLines = 1,
             )
         }
         if (selected) {
             Spacer(Modifier.width(8.dp))
-            MiuixSymbolIcon(
+            EditorSymbolIcon(
                 symbol = MiuixIcons.Symbol.Ok,
                 contentDescription = "已选",
-                tint = MiuixTheme.colorScheme.primary,
+                tint = editorColors.primary,
                 modifier = Modifier.size(20.dp),
                 weight = SymbolWeights.Medium,
             )
@@ -2930,6 +3194,7 @@ private fun FontPickerBottomSheetBody(
     selectedState: State<String?>,
     cfg: CardFaceConfig,
     fontImporting: Boolean,
+    editorColors: EditorColors,
     onApplyFamily: (String, String?, String?) -> Unit,
     onImport: () -> Unit,
     onClose: () -> Unit,
@@ -2942,6 +3207,7 @@ private fun FontPickerBottomSheetBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp)
             .padding(bottom = 16.dp),
     ) {
         if (sticker != null) {
@@ -2960,6 +3226,7 @@ private fun FontPickerBottomSheetBody(
                         label = "Sans Serif（西文，默认）",
                         previewFamily = tf,
                         selected = sticker.customFontPath == null && sticker.fontFamily.isNullOrEmpty(),
+                        editorColors = editorColors,
                     ) { onApplyFamily(sticker.id, null, null) }
                 }
                 FaceTypefaces.BUILT_IN_FAMILIES.forEach { (family, label) ->
@@ -2972,6 +3239,7 @@ private fun FontPickerBottomSheetBody(
                             label = label,
                             previewFamily = tf,
                             selected = sticker.customFontPath == null && sticker.fontFamily == family,
+                            editorColors = editorColors,
                         ) { onApplyFamily(sticker.id, family, null) }
                     }
                 }
@@ -2990,27 +3258,38 @@ private fun FontPickerBottomSheetBody(
                             label = "$customName（自定义）",
                             previewFamily = tf,
                             selected = true,
+                            editorColors = editorColors,
                         ) { }
                     }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Button(
+            EditorButton(
                 onClick = onImport,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !fontImporting,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-            ) { Text(if (fontImporting) "正在导入…" else "导入字体文件（.ttf / .otf）") }
+                primary = true,
+            ) {
+                EditorText(
+                    text = if (fontImporting) "正在导入…" else "导入字体文件（.ttf / .otf）",
+                    style = editorColors.body1Style,
+                    color = editorColors.onPrimary,
+                )
+            }
         } else {
-            Text(
+            EditorText(
                 text = "请先选中一个文字贴纸",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = editorColors.footnote1Style,
+                color = editorColors.onSurfaceSummary,
             )
         }
         Spacer(Modifier.height(10.dp))
-        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
-            Text("关闭")
+        EditorButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+            EditorText(
+                text = "关闭",
+                style = editorColors.body1Style,
+                color = editorColors.onSurface,
+            )
         }
     }
 }
@@ -3022,6 +3301,8 @@ private fun PreviewWithSelection(
     cfgState: androidx.compose.runtime.MutableState<CardFaceConfig>? = null,
     modifier: Modifier = Modifier,
     walletPackage: String? = null,
+    borderColor: Color? = null,
+    accentColor: Color? = null,
     backgroundImagePath: String? = null,
     snapEnabled: Boolean = false,
     onCfgChange: (CardFaceConfig) -> Unit,
@@ -3033,6 +3314,8 @@ private fun PreviewWithSelection(
         modifier = modifier,
         selectedStickerIdState = selectedState,
         walletPackage = walletPackage,
+        borderColor = borderColor,
+        accentColor = accentColor,
         backgroundImagePath = backgroundImagePath,
         snapEnabled = snapEnabled,
         onCfgChange = onCfgChange,
@@ -3047,6 +3330,7 @@ private fun StickerRow(
     selected: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
+    editorColors: EditorColors,
     onClick: () -> Unit,
     onLongPressName: () -> Unit,
     onToggleVisible: () -> Unit,
@@ -3058,7 +3342,7 @@ private fun StickerRow(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (selected) MiuixTheme.colorScheme.tertiaryContainer else Color.Transparent,
+                if (selected) editorColors.tertiaryContainer else Color.Transparent,
             )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -3067,65 +3351,67 @@ private fun StickerRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .squircleClip(8.dp)
-                .background(MiuixTheme.colorScheme.secondaryVariant),
+                .adaptiveShapeClip(8.dp)
+                .background(editorColors.secondaryVariant),
             contentAlignment = Alignment.Center,
         ) {
             if (spec.kind == StickerKind.TEXT) {
-                Text(
+                EditorText(
                     text = "文",
-                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                    color = MiuixTheme.colorScheme.onSecondaryVariant,
+                    style = editorColors.body2Style.copy(fontWeight = FontWeight.Medium),
+                    color = editorColors.onSecondaryVariant,
                 )
             } else {
                 StickerThumbnail(
                     path = spec.imagePath,
+                    editorColors = editorColors,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
+            EditorText(
                 text = stickerDisplayName(spec),
-                style = MiuixTheme.textStyles.body1,
+                style = editorColors.body1Style,
+                color = editorColors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .squircleClip(6.dp)
+                    .adaptiveShapeClip(6.dp)
                     .combinedClickable(
                         onClick = onClick,
                         onLongClick = onLongPressName,
                     ),
             )
-            Text(
+            EditorText(
                 text = if (spec.visible) "显示中" else "已隐藏",
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = editorColors.footnote2Style,
+                color = editorColors.onSurfaceSummary,
             )
         }
-        IconButton(onClick = onMoveUp, enabled = !isFirst, modifier = Modifier.size(34.dp)) {
-            MiuixSymbolIcon(
+        EditorIconButton(onClick = onMoveUp, enabled = !isFirst, modifier = Modifier.size(34.dp)) {
+            EditorSymbolIcon(
                 symbol = EditorIcons.Chevron,
                 contentDescription = "上移一层",
                 tint = if (!isFirst) {
-                    MiuixTheme.colorScheme.onSurfaceVariantActions
+                    editorColors.onSurfaceActions
                 } else {
-                    MiuixTheme.colorScheme.disabledOnSurface
+                    editorColors.disabledOnSurface
                 },
                 modifier = Modifier
                     .size(18.dp)
                     .rotate(-90f),
             )
         }
-        IconButton(onClick = onMoveDown, enabled = !isLast, modifier = Modifier.size(34.dp)) {
-            MiuixSymbolIcon(
+        EditorIconButton(onClick = onMoveDown, enabled = !isLast, modifier = Modifier.size(34.dp)) {
+            EditorSymbolIcon(
                 symbol = EditorIcons.Chevron,
                 contentDescription = "下移一层",
                 tint = if (!isLast) {
-                    MiuixTheme.colorScheme.onSurfaceVariantActions
+                    editorColors.onSurfaceActions
                 } else {
-                    MiuixTheme.colorScheme.disabledOnSurface
+                    editorColors.disabledOnSurface
                 },
                 modifier = Modifier
                     .size(18.dp)
@@ -3133,12 +3419,12 @@ private fun StickerRow(
             )
         }
         Spacer(Modifier.width(4.dp))
-        Switch(checked = spec.visible, onCheckedChange = { onToggleVisible() })
-        IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-            MiuixSymbolIcon(
+        EditorSwitch(checked = spec.visible, onCheckedChange = { onToggleVisible() })
+        EditorIconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+            EditorSymbolIcon(
                 symbol = MiuixIcons.Symbol.Delete,
                 contentDescription = "删除",
-                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                tint = editorColors.onSurfaceActions,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -3156,7 +3442,11 @@ private fun stickerDisplayName(spec: StickerSpec): String {
 }
 
 @Composable
-private fun StickerThumbnail(path: String?, modifier: Modifier = Modifier) {
+private fun StickerThumbnail(
+    path: String?,
+    editorColors: EditorColors,
+    modifier: Modifier = Modifier,
+) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
         value = if (path.isNullOrEmpty()) {
             null
@@ -3172,14 +3462,14 @@ private fun StickerThumbnail(path: String?, modifier: Modifier = Modifier) {
             bitmap = image,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = modifier.squircleClip(8.dp),
+            modifier = modifier.adaptiveShapeClip(8.dp),
         )
     } else {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            MiuixSymbolIcon(
+            EditorSymbolIcon(
                 symbol = MiuixIcons.Symbol.Photos,
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                tint = editorColors.onSecondaryVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -3199,6 +3489,7 @@ private fun LabeledSlider(
     unit: String = "",
     inputMultiplier: Float = 1f,
     inputDecimals: Int = 0,
+    editorColors: EditorColors,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: ((Float) -> Unit)? = null,
 ) {
@@ -3253,19 +3544,23 @@ private fun LabeledSlider(
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MiuixTheme.textStyles.body1)
+            EditorText(
+                text = title,
+                style = editorColors.body1Style,
+                color = editorColors.onSurface,
+            )
             Spacer(Modifier.weight(1f))
-            IconButton(
+            EditorIconButton(
                 onClick = { emit(defaultValue) },
                 modifier = Modifier.size(28.dp),
             ) {
-                MiuixSymbolIcon(
+                EditorSymbolIcon(
                     symbol = MiuixIcons.Symbol.Reset,
                     contentDescription = "$title 重置为默认",
                     tint = if (isModified) {
-                        MiuixTheme.colorScheme.primary
+                        editorColors.primary
                     } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantActions
+                        editorColors.onSurfaceActions
                     },
                     modifier = Modifier.size(16.dp),
                 )
@@ -3273,24 +3568,23 @@ private fun LabeledSlider(
             Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .squircleClip(6.dp)
-                    .background(MiuixTheme.colorScheme.tertiaryContainer)
+                    .adaptiveShapeClip(6.dp)
+                    .background(editorColors.tertiaryContainer)
                     .clickable { showInputDialog = true }
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
-                Text(
+                EditorText(
                     text = valueText,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                    color = MiuixTheme.colorScheme.onTertiaryContainer,
+                    style = editorColors.footnote1Style.copy(fontWeight = FontWeight.Medium),
+                    color = editorColors.onTertiaryContainer,
                 )
             }
         }
         Spacer(Modifier.height(4.dp))
-        Slider(
-            value = value,
-            onValueChange = { emit(it) },
-            valueRange = valueRange,
-            modifier = Modifier
+        val sliderModifier = if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier
                 .fillMaxWidth()
                 .onSizeChanged { trackWidthPx = it.width }
                 .pointerInput(valueRange, defaultValue, trackWidthPx) {
@@ -3321,11 +3615,18 @@ private fun LabeledSlider(
                         }
                         if (released) latestOnFinish?.invoke(lastValue)
                     }
-                },
-            showKeyPoints = showKeyPoints,
+                }
+        }
+        EditorSlider(
+            title = title,
+            value = value,
+            valueRange = valueRange,
+            onValueChange = { emit(it) },
             keyPoints = points,
+            showKeyPoints = showKeyPoints,
             magnetThreshold = magnetThreshold,
-            hapticEffect = SliderDefaults.SliderHapticEffect.None,
+            modifier = sliderModifier,
+            onCouiDragFinished = { latestOnFinish?.invoke(lastValue) },
         )
     }
 
@@ -3339,33 +3640,12 @@ private fun LabeledSlider(
         title = "输入$title",
         summary = rangeHint,
         onDismissRequest = { showInputDialog = false },
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
-                value = inputText,
-                onValueChange = {
-                    inputText = it
-                    errorText = null
-                },
-                label = "$title$unit",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (errorText != null) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = errorText!!,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.error,
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { showInputDialog = false },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(),
-                ) { Text("取消") }
-                Button(
+        actions = listOf(
+            listOf(
+                PanelAction(text = "取消", onClick = { showInputDialog = false }),
+                PanelAction(
+                    text = "确定",
+                    primary = true,
                     onClick = {
                         val normalized = inputText.trim()
                             .replace('，', '.')
@@ -3391,68 +3671,30 @@ private fun LabeledSlider(
                             }
                         }
                     },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) { Text("确定") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SegmentedControl(
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .squircleBackground(MiuixTheme.colorScheme.secondaryContainer, 10.dp)
-            .padding(3.dp),
+                ),
+            ),
+        ),
     ) {
-        options.forEachIndexed { index, label ->
-            val selected = index == selectedIndex
-            val bgColor by animateColorAsState(
-                targetValue = if (selected) MiuixTheme.colorScheme.surfaceVariant else Color.Transparent,
-                label = "segBg",
+        Column(modifier = Modifier.fillMaxWidth()) {
+            EditorTextField(
+                value = inputText,
+                onValueChange = {
+                    inputText = it
+                    errorText = null
+                },
+                label = "$title$unit",
+                modifier = Modifier.fillMaxWidth(),
+                inDialog = true,
             )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .squircleClip(8.dp)
-                    .background(bgColor)
-                    .clickable { if (!selected) onSelect(index) }
-                    .padding(vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                    ),
-                    color = if (selected) {
-                        MiuixTheme.colorScheme.onSurface
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    },
-                    maxLines = 1,
+            if (errorText != null) {
+                Spacer(Modifier.height(6.dp))
+                EditorText(
+                    text = errorText!!,
+                    style = editorColors.footnote1Style,
+                    color = editorColors.error,
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun SettingsGroup(content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        cornerRadius = 16.dp,
-        insideMargin = PaddingValues(0.dp),
-    ) {
-        content()
     }
 }
 
@@ -3462,10 +3704,12 @@ private fun ColorPickerBottomSheet(
     show: Boolean,
     title: String,
     initialColor: Int,
+    editorColors: EditorColors,
     onDismiss: () -> Unit,
     onApply: (Int) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val isCoui = LocalResolvedUiStyle.current == ResolvedUiStyle.COUI
     var hex by remember(show, initialColor) { mutableStateOf(colorToHex(initialColor)) }
     var savedSlots by remember(show) { mutableStateOf(EditorPrefs.getSavedPaletteColors(ctx)) }
     val parsed = parseHexColor(hex)
@@ -3479,13 +3723,14 @@ private fun ColorPickerBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .then(if (isCoui) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                .padding(horizontal = if (isCoui) 16.dp else 0.dp)
                 .padding(bottom = 16.dp),
         ) {
-            Text(
+            EditorText(
                 text = "预设色",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                style = editorColors.footnote1Style,
+                color = editorColors.onSurfaceSummary,
             )
             Spacer(Modifier.height(8.dp))
             Row(
@@ -3505,9 +3750,9 @@ private fun ColorPickerBottomSheet(
                             .border(
                                 width = if (isSelected) 2.5.dp else 1.dp,
                                 color = if (isSelected) {
-                                    MiuixTheme.colorScheme.primary
+                                    editorColors.primary
                                 } else {
-                                    MiuixTheme.colorScheme.outline
+                                    editorColors.outline
                                 },
                                 shape = CircleShape,
                             )
@@ -3522,15 +3767,15 @@ private fun ColorPickerBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                EditorText(
                     text = "存色盘",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = editorColors.footnote1Style,
+                    color = editorColors.onSurfaceSummary,
                 )
-                Text(
+                EditorText(
                     text = "点空位存入 · 长按清除",
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    style = editorColors.footnote2Style,
+                    color = editorColors.onSurfaceActions,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -3554,9 +3799,9 @@ private fun ColorPickerBottomSheet(
                                     .border(
                                         width = if (isSelected) 2.5.dp else 1.dp,
                                         color = if (isSelected) {
-                                            MiuixTheme.colorScheme.primary
+                                            editorColors.primary
                                         } else {
-                                            MiuixTheme.colorScheme.outline
+                                            editorColors.outline
                                         },
                                         shape = CircleShape,
                                     )
@@ -3575,10 +3820,10 @@ private fun ColorPickerBottomSheet(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                    .background(editorColors.secondaryContainer)
                                     .border(
                                         width = 1.dp,
-                                        color = MiuixTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                        color = editorColors.outline.copy(alpha = 0.7f),
                                         shape = CircleShape,
                                     )
                                     .clickable {
@@ -3589,10 +3834,10 @@ private fun ColorPickerBottomSheet(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                MiuixSymbolIcon(
+                                EditorSymbolIcon(
                                     symbol = MiuixIcons.Symbol.Add,
                                     contentDescription = "存入当前颜色",
-                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    tint = editorColors.onSurfaceActions,
                                     modifier = Modifier.size(14.dp),
                                 )
                             }
@@ -3601,12 +3846,11 @@ private fun ColorPickerBottomSheet(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            ColorPicker(
+            EditorColorPicker(
                 color = pickerColor,
                 onColorChanged = { newColor ->
                     hex = colorToHex(newColor.toArgb())
                 },
-                showPreview = true,
             )
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3615,10 +3859,10 @@ private fun ColorPickerBottomSheet(
                         .size(34.dp)
                         .clip(CircleShape)
                         .background(parsed?.let { Color(it) } ?: Color.Transparent)
-                        .border(1.dp, MiuixTheme.colorScheme.outline, CircleShape),
+                        .border(1.dp, editorColors.outline, CircleShape),
                 )
                 Spacer(Modifier.width(12.dp))
-                TextField(
+                EditorTextField(
                     value = hex,
                     onValueChange = { hex = it },
                     label = "#RRGGBB / #AARRGGBB",
@@ -3626,28 +3870,40 @@ private fun ColorPickerBottomSheet(
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Text(
+            EditorText(
                 text = if (parsed == null) {
                     "颜色格式无效（示例：#FF3482FF，支持 #RGB 简写与全角输入）"
                 } else {
                     "当前色值 ${colorToHex(parsed)}"
                 },
-                style = MiuixTheme.textStyles.footnote1,
+                style = editorColors.footnote1Style,
                 color = if (parsed == null) {
-                    MiuixTheme.colorScheme.error
+                    editorColors.error
                 } else {
-                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    editorColors.onSurfaceSummary
                 },
             )
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
-                Button(
+                EditorButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    EditorText(
+                        text = "取消",
+                        style = editorColors.body1Style,
+                        color = editorColors.onSurface,
+                    )
+                }
+                EditorButton(
                     onClick = { parsed?.let(onApply) },
                     modifier = Modifier.weight(1f),
                     enabled = parsed != null,
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) { Text("应用") }
+                    primary = true,
+                ) {
+                    EditorText(
+                        text = "应用",
+                        style = editorColors.body1Style,
+                        color = editorColors.onPrimary,
+                    )
+                }
             }
         }
     }
@@ -3657,6 +3913,7 @@ private fun ColorPickerBottomSheet(
 private fun RenameStickerDialog(
     show: Boolean,
     spec: StickerSpec?,
+    editorColors: EditorColors,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -3666,30 +3923,31 @@ private fun RenameStickerDialog(
         title = "重命名元素",
         summary = "留空则恢复默认名称；长按列表中的名称也可重命名。",
         onDismissRequest = onDismiss,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
-                value = name,
-                onValueChange = { name = it },
-                label = "元素名称",
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
-                Button(
+        actions = listOf(
+            listOf(
+                PanelAction(text = "取消", onClick = onDismiss),
+                PanelAction(
+                    text = "确定",
+                    primary = true,
                     onClick = { onConfirm(name.trim()) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) { Text("确定") }
-            }
-        }
+                ),
+            ),
+        ),
+    ) {
+        EditorTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = "元素名称",
+            modifier = Modifier.fillMaxWidth(),
+            inDialog = true,
+        )
     }
 }
 
 @Composable
 private fun AddTextDialog(
     show: Boolean,
+    editorColors: EditorColors,
     onDismiss: () -> Unit,
     onConfirm: (String, Int) -> Unit,
 ) {
@@ -3700,13 +3958,25 @@ private fun AddTextDialog(
         title = "添加文字",
         summary = "文字会显示在卡面图片上方，可拖动调整位置。",
         onDismissRequest = onDismiss,
+        actions = listOf(
+            listOf(
+                PanelAction(text = "取消", onClick = onDismiss),
+                PanelAction(
+                    text = "添加",
+                    primary = true,
+                    enabled = text.isNotBlank(),
+                    onClick = { if (text.isNotBlank()) onConfirm(text.trim(), color) },
+                ),
+            ),
+        ),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            TextField(
+            EditorTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = "输入文字",
                 modifier = Modifier.fillMaxWidth(),
+                inDialog = true,
             )
             Spacer(Modifier.height(14.dp))
             Row(
@@ -3724,25 +3994,15 @@ private fun AddTextDialog(
                             .border(
                                 width = if (color == colorInt) 3.dp else 1.dp,
                                 color = if (color == colorInt) {
-                                    MiuixTheme.colorScheme.primary
+                                    editorColors.primary
                                 } else {
-                                    MiuixTheme.colorScheme.outline
+                                    editorColors.outline
                                 },
                                 shape = CircleShape,
                             )
                             .clickable { color = colorInt },
                     )
                 }
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
-                Button(
-                    onClick = { if (text.isNotBlank()) onConfirm(text.trim(), color) },
-                    modifier = Modifier.weight(1f),
-                    enabled = text.isNotBlank(),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                ) { Text("添加") }
             }
         }
     }

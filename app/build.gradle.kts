@@ -1,6 +1,6 @@
 // 药做卡面 (Card Personality) app module.
 // - LSPosed module: libxposed API 102 is compileOnly.
-// - UI: Miuix 0.9.5-rc05 / Compose.
+// - UI: Miuix 0.9.5-rc06 / COUI-Kit 17.0.1 / Compose.
 // Build ONLY through scripts/build.ps1 (exclusive lock).
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -27,7 +27,7 @@ android {
         //  - versionCode is permanently pinned to 1 (never auto-incremented; no script bumps it).
         //  - versionName is semantic and user-visible (shown in-app) — bump per release.
         versionCode = 1
-        versionName = "0.2.31"
+        versionName = "0.2.32"
     }
 
     buildFeatures {
@@ -117,13 +117,21 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview:1.10.5")
     debugImplementation("androidx.compose.ui:ui-tooling:1.10.5")
 
-    implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc05")
-    implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc05")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol:0.9.5-rc05")
-    implementation("top.yukonga.miuix.kmp:miuix-squircle:0.9.5-rc05")
-    implementation("top.yukonga.miuix.kmp:miuix-blur:0.9.5-rc05")
-    implementation("top.yukonga.miuix.kmp:miuix-nav:0.9.5-rc05")
+    implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-preference:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-squircle:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-blur:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-material:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-glass:0.9.5-rc06")
+    implementation("top.yukonga.miuix.kmp:miuix-nav:0.9.5-rc06")
     implementation("io.github.kyant0:backdrop:2.0.2")
     implementation("io.github.kyant0:shapes:1.2.1")
+    implementation("io.github.itoseo:coui:17.0.1")
+    implementation("io.github.itoseo:coui-icons:17.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+
+    // JVM unit test: DexClassIndex is pure-JVM so the shipped wallet APK can be parsed on desktop
+    // (the Xiaomi port has no test device). Only the test classpath, never packaged.
+    testImplementation("junit:junit:4.13.2")
 }

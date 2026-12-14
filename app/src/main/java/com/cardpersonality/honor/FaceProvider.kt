@@ -9,10 +9,13 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.content.Intent
+import com.cardpersonality.honor.data.AtomicFiles
 import com.cardpersonality.honor.data.CardKey
+import com.cardpersonality.honor.data.EngineProcessStore
 import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.data.Hashing
 import com.cardpersonality.honor.data.OpLog
+import com.cardpersonality.honor.data.WalletScope
 import com.cardpersonality.honor.hook.Wallets
 import org.json.JSONArray
 import org.json.JSONObject
@@ -111,17 +114,17 @@ class FaceProvider : ContentProvider() {
                             putExtra("type", type)
                             putExtra("id", identity)
                         }
-                        val targets = listOf(
-                            com.cardpersonality.honor.data.WalletScope.HONOR
-                        ) + com.cardpersonality.honor.data.WalletScope.OPPO_PACKAGES +
-                            com.cardpersonality.honor.data.WalletScope.XIAOMI_PACKAGES
+                        val targets = listOf(WalletScope.HONOR) +
+                            WalletScope.OPPO_PACKAGES +
+                            WalletScope.XIAOMI_PACKAGES
                         for (pkg in targets.distinct()) {
                             try {
                                 ctx.sendBroadcast(Intent(recapture).setPackage(pkg))
                             } catch (_: Throwable) {
                             }
                         }
-                        OpLog.record(ctx, "config", "recapture-broadcast", "$type:$identity")
+                        if (file != null) FaceImageLoader.evict(file.absolutePath)
+                        OpLog.record(ctx, "config", "recapture-broadcast", OpLog.maskKey("$type:$identity"))
                     } catch (_: Throwable) {
                     }
                     out.putBoolean(EXTRA_OK, true)
@@ -153,112 +156,21 @@ class FaceProvider : ContentProvider() {
         }
     }
 
-    /**
-     * Round-10 wallet detection for the panel: known wallet packages with install state, version
-     * name and kind, plus the active wallet package (last package that reported cards).
-     * Returning this does not launch or touch the other wallet app.
-     */
-    /** Round-12: last wallet-engine diagnostics JSON (OPPO hook counts/observed URLs/cards). */
-    private fun engineStateFile(ctx: Context): File = File(ctx.filesDir, ENGINE_STATE_FILE)
-
-    /** Round-16: per-process heartbeats (map processName -> heartbeat JSON). */
-    private fun engineProcessesFile(ctx: Context): File = File(ctx.filesDir, ENGINE_PROCESSES_FILE)
-
     private fun mergeProcessHeartbeat(ctx: Context, json: String) {
-        try {
-            val obj = JSONObject(json)
-            val processName = obj.optString("processName").ifBlank { "default" }
-            obj.put("processName", processName)
-            obj.put("lastSeen", System.currentTimeMillis())
-            val map = readProcessMap(ctx)
-            map.put(processName, obj)
-            writeProcessMap(ctx, map)
-            // keep the legacy single-state file for older panel builds
-            saveEngineState(ctx, json)
-            OpLog.record(
-                ctx,
-                "oppo",
-                "heartbeat-ok",
-                "proc=$processName armed=${obj.optBoolean("armed")} hooks=${obj.optInt("installedCount")}",
-            )
-        } catch (_: Throwable) {
-        }
+        val hb = EngineProcessStore.recordHeartbeat(ctx, json, updateLegacy = true) ?: return
+        OpLog.record(
+            ctx,
+            hb.walletSource,
+            "heartbeat-ok",
+            "proc=${hb.processName} armed=${hb.armed} hooks=${hb.installedCount}",
+        )
     }
 
-    private fun readProcessMap(ctx: Context): JSONObject {
-        return try {
-            val f = engineProcessesFile(ctx)
-            if (f.isFile) JSONObject(f.readText(Charsets.UTF_8)) else JSONObject()
-        } catch (_: Throwable) {
-            JSONObject()
-        }
-    }
-
-    private fun writeProcessMap(ctx: Context, map: JSONObject) {
-        try {
-            val f = engineProcessesFile(ctx)
-            val tmp = File(f.absolutePath + ".tmp")
-            tmp.writeText(map.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(f)) {
-                f.delete()
-                tmp.renameTo(f)
-            }
-        } catch (_: Throwable) {
-        }
-    }
-
-    /**
-     * Round-16 merged engine state: `processes` array (per process heartbeat) + the freshest
-     * process's flat fields (backward compatible with round-12..15 consumers) + lastHeartbeatProcess.
-     */
-    private fun mergedEngineStateJson(ctx: Context): String {
-        return try {
-            val map = readProcessMap(ctx)
-            val entries = ArrayList<JSONObject>()
-            val keys = map.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                map.optJSONObject(key)?.let { entries.add(it) }
-            }
-            entries.sortByDescending { it.optLong("lastSeen", 0L) }
-            val processes = JSONArray()
-            entries.forEach { processes.put(it) }
-            val merged = JSONObject()
-            val last = entries.firstOrNull()
-            if (last != null) {
-                val lastKeys = last.keys()
-                while (lastKeys.hasNext()) {
-                    val k = lastKeys.next()
-                    if (k == "processes") continue
-                    merged.put(k, last.get(k))
-                }
-            } else {
-                merged.put("installed", false)
-                merged.put("heartbeatSent", false)
-            }
-            merged.put("processes", processes)
-            merged.put("lastHeartbeatProcess", last?.optString("processName").orEmpty())
-            merged.put("heartbeatSent", last != null)
-            merged.toString()
-        } catch (_: Throwable) {
-            "{}"
-        }
-    }
+    private fun mergedEngineStateJson(ctx: Context): String =
+        EngineProcessStore.mergedStateJson(ctx)
 
     private fun saveEngineState(ctx: Context, json: String) {
-        try {
-            engineStateFile(ctx).writeText(json, Charsets.UTF_8)
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun readEngineState(ctx: Context): String {
-        return try {
-            val f = engineStateFile(ctx)
-            if (f.isFile) f.readText(Charsets.UTF_8) else "{}"
-        } catch (_: Throwable) {
-            "{}"
-        }
+        EngineProcessStore.saveLegacyState(ctx, json)
     }
 
     private fun putWallets(ctx: Context, out: Bundle) {
@@ -410,21 +322,16 @@ class FaceProvider : ContentProvider() {
         val source = extras?.getString("source")?.takeIf { it.isNotBlank() } ?: "wallet"
         val file = originalFile(ctx, type, id)
         if (file.isFile && file.length() == data.size.toLong()) {
-            OpLog.record(ctx, "bridge", "original-ok", "$type:$id source=$source skipped=true")
+            OpLog.record(ctx, "bridge", "original-ok", "${OpLog.maskKey("$type:$id")} source=$source skipped=true")
             out.putBoolean(EXTRA_OK, true)
             out.putBoolean(EXTRA_SKIPPED, true)
             return
         }
         try {
-            file.parentFile?.mkdirs()
-            val tmp = File(file.absolutePath + ".tmp")
-            tmp.writeBytes(data)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.renameTo(file)
-            }
+            AtomicFiles.writeBytes(file, data)
+            FaceImageLoader.evict(file.absolutePath)
             Log.i(TAG, "saveOriginalFace $type bytes=${data.size} (key=${file.name})")
-            OpLog.record(ctx, "bridge", "original-ok", "$type:$id source=$source bytes=${data.size}")
+            OpLog.record(ctx, "bridge", "original-ok", "${OpLog.maskKey("$type:$id")} source=$source bytes=${data.size}")
             out.putBoolean(EXTRA_OK, true)
             out.putBoolean(EXTRA_SKIPPED, false)
         } catch (t: Throwable) {
@@ -546,12 +453,7 @@ class FaceProvider : ContentProvider() {
         /** File remembering which wallet package last reported cards (active wallet). */
         private const val ACTIVE_WALLET_FILE = "active_wallet.txt"
 
-        /** Last wallet-engine diagnostics JSON (OPPO hook state, shown in About/diagnostics). */
-        private const val ENGINE_STATE_FILE = "oppo_engine.json"
         private const val ACTION_RECAPTURE = "com.cardpersonality.honor.RECAPTURE_ORIGINAL"
-
-        /** Round-16: per-process heartbeat map (processName -> heartbeat JSON). */
-        private const val ENGINE_PROCESSES_FILE = "oppo_engine_processes.json"
 
         /** Hard cap for one stored snapshot (hook sends long-side<=640 JPEG q85). */
         private const val ORIGINAL_MAX_BYTES = 3 * 1024 * 1024

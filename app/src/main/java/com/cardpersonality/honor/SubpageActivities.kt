@@ -20,9 +20,14 @@ import com.cardpersonality.honor.ui.EditorScreen
 import com.cardpersonality.honor.ui.EditorTarget
 import com.cardpersonality.honor.ui.OpenSourceScreen
 import com.cardpersonality.honor.ui.ThemeSettingsScreen
+import com.cardpersonality.honor.ui.coui.CouiOpenSourceScreen
+import com.cardpersonality.honor.ui.coui.CouiThemeSettingsScreen
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
+import com.cardpersonality.honor.ui.theme.LocalResolvedUiStyle
+import com.cardpersonality.honor.ui.theme.ResolvedUiStyle
 import com.cardpersonality.honor.ui.theme.applyInitialWindowBackground
+import com.itos.coui.layout.CouiPageDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
@@ -37,7 +42,11 @@ class ThemeSettingsActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SubpageHost(onFinish = { finish() }) {
-                ThemeSettingsScreen(onBack = { finish() })
+                if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
+                    CouiThemeSettingsScreen(onBack = { finish() })
+                } else {
+                    ThemeSettingsScreen(onBack = { finish() })
+                }
             }
         }
     }
@@ -54,7 +63,11 @@ class OpenSourceActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SubpageHost(onFinish = { finish() }) {
-                OpenSourceScreen(onBack = { finish() })
+                if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
+                    CouiOpenSourceScreen(onBack = { finish() })
+                } else {
+                    OpenSourceScreen(onBack = { finish() })
+                }
             }
         }
     }
@@ -76,10 +89,15 @@ class EditorActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CardPersonalityTheme {
+                val bg = if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
+                    CouiPageDefaults.themeColors().background
+                } else {
+                    MiuixTheme.colorScheme.surface
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MiuixTheme.colorScheme.surface),
+                        .background(bg),
                 ) {
                     EditorScreen(
                         ctx = this@EditorActivity,
@@ -140,13 +158,18 @@ private fun SubpageHost(
 ) {
     CardPersonalityTheme {
         val appearance = LocalAppAppearanceState.current
+        val bg = if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
+            CouiPageDefaults.themeColors().background
+        } else {
+            MiuixTheme.colorScheme.surface
+        }
         if (!appearance.predictiveBackEnabled) {
             BackHandler(enabled = true) { onFinish() }
         }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MiuixTheme.colorScheme.surface)
+                .background(bg)
                 .innerSwipeBack(enabled = appearance.swipeBackEnabled, onBack = onFinish),
         ) {
             content()
