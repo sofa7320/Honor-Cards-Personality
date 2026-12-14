@@ -2,6 +2,7 @@ package com.cardpersonality.honor.hook.xiaomi
 
 import com.cardpersonality.honor.hook.CardIdentity
 import com.cardpersonality.honor.hook.HLog
+import com.cardpersonality.honor.data.CardKey
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -262,11 +263,13 @@ internal object XiaomiBridge {
             faceVersions[fileKey] = version
             if (!faceUrl.isNullOrBlank()) registerUrlFace(faceUrl, file, fileKey)
             val n = putOkCount.incrementAndGet()
-            if (n <= 20) oplog("put-ok", "$fileKey v=$version ${bytes.size}B url=${(faceUrl ?: "").take(60)}")
-            HLog.i("Xiaomi bridge: face stored $fileKey v=$version ${bytes.size}B")
+            if (n <= 20) {
+                oplog("put-ok", "${maskFileKey(fileKey)} v=$version ${bytes.size}B url=${maskUrlForLog(faceUrl)}")
+            }
+            HLog.i("Xiaomi bridge: face stored ${maskFileKey(fileKey)} v=$version ${bytes.size}B")
             configListener?.invoke()
         } catch (t: Throwable) {
-            if (putOkCount.get() <= 20) oplog("put-fail", "${fileKey.take(60)}::${t.javaClass.simpleName}")
+            if (putOkCount.get() <= 20) oplog("put-fail", "${maskFileKey(fileKey)}::${t.javaClass.simpleName}")
         }
     }
 
@@ -289,7 +292,7 @@ internal object XiaomiBridge {
             }
             persistUrlMap()
             val n = putOkCount.incrementAndGet()
-            if (n <= 20) oplog("del-ok", fileKey.take(80))
+            if (n <= 20) oplog("del-ok", maskFileKey(fileKey))
             configListener?.invoke()
         } catch (_: Throwable) {
         }
@@ -418,7 +421,9 @@ internal object XiaomiBridge {
     /** Storage keys tried for an identity: wallet-scoped exact, wallet-scoped type default. */
     private fun candidateKeys(type: String, id: String): List<String> {
         val out = ArrayList<String>(2)
-        out.add("$walletPackage|$type:$id")
+        // Same sanitization as the panel's CardKey.fileKey (used for PUT/DEL and config keys);
+        // raw live ids may contain unsafe characters or exceed 48 chars.
+        out.add("$walletPackage|${CardKey(type, id).fileKey}")
         out.add("$walletPackage|type:$type")
         return out
     }
@@ -428,11 +433,24 @@ internal object XiaomiBridge {
         val fileUrl: String get() = "file://" + file.absolutePath
     }
 
-    fun resolveFace(identity: CardIdentity): Face? {
+    /**
+     * Finds the rendered face for [identity].
+     *
+     * @param allowTypeDefault when true the wallet-scoped "按卡类型默认" key (`type:<type>`) is
+     *   consulted as a fallback. Callers on the generic image funnel must pass **false** unless the
+     *   URL was positively identified as a card face, otherwise any banner/icon whose identity hash
+     *   happens to fall into a configured type would be swapped for a card face.
+     */
+    fun resolveFace(identity: CardIdentity, allowTypeDefault: Boolean = true): Face? {
         // Fast negative path: nothing configured / nothing persisted -> avoid directory scans on the
         // (hot) Glide hook path.
         if (faceVersions.isEmpty() && faceFiles.isEmpty()) return null
-        for (key in candidateKeys(identity.type, identity.id)) {
+        val keys = if (allowTypeDefault) {
+            candidateKeys(identity.type, identity.id)
+        } else {
+            listOf("$walletPackage|${CardKey(identity.type, identity.id).fileKey}")
+        }
+        for (key in keys) {
             val cached = faceFiles[key]
             if (cached != null && cached.isFile && cached.length() > 0L) {
                 return Face(key, faceVersions[key] ?: 0, cached)
@@ -458,22 +476,104 @@ internal object XiaomiBridge {
         return null
     }
 
-    /** Exact/normalized/basename URL matching against faces the panel pushed WITH a faceUrl. */
+    /**
+     * Exact/normalized URL matching against faces the panel pushed WITH a faceUrl, plus a guarded
+     * basename tier.
+     *
+     * The basename tier only fires when the file name maps to **exactly one** pushed fileKey across
+     * all persisted URL aliases: two different cards may legitimately both ship `card.png`, and an
+     * unguarded basename match would then show the wrong face (review P1/P3).
+     */
     fun resolveFaceByUrl(rawUrl: String?): Face? {
         for (alias in urlAliases(rawUrl)) {
-            val file = urlFaces[alias] ?: continue
-            if (!file.isFile || file.length() <= 0L) continue
-            val key = urlFaceKeys[alias] ?: alias
+            val face = faceForAlias(alias) ?: continue
             val n = urlHitCount.incrementAndGet()
-            if (n <= 20) oplog("replace-hit", "url=${(rawUrl ?: "").take(80)}")
-            return Face(key, faceVersions[key] ?: 0, file)
+            if (n <= 20) oplog("replace-hit", "url=${maskUrlForLog(rawUrl)}")
+            return face
+        }
+        val base = basenameOf(rawUrl)
+        if (!base.isNullOrBlank()) {
+            var ownerKey: String? = null
+            var ambiguous = false
+            for ((alias, value) in urlPersist) {
+                if (basenameOf(alias) != base) continue
+                val k = value.substringBefore('|')
+                if (k.isEmpty()) continue
+                if (ownerKey == null) ownerKey = k else if (ownerKey != k) {
+                    ambiguous = true
+                    break
+                }
+            }
+            if (!ambiguous && ownerKey != null) {
+                val face = resolveFaceByKey(ownerKey)
+                if (face != null) {
+                    val n = urlHitCount.incrementAndGet()
+                    if (n <= 20) oplog("replace-hit", "url=${maskUrlForLog(rawUrl)} tier=basename")
+                    return face
+                }
+            }
         }
         val m = urlMissCount.incrementAndGet()
-        if (m <= 20) oplog("replace-miss", "url=${(rawUrl ?: "").take(80)}")
+        if (m <= 20) oplog("replace-miss", "url=${maskUrlForLog(rawUrl)}")
         return null
     }
 
+    private fun faceForAlias(alias: String): Face? {
+        val file = urlFaces[alias] ?: return null
+        if (!file.isFile || file.length() <= 0L) return null
+        val key = urlFaceKeys[alias] ?: return null
+        return Face(key, faceVersions[key] ?: 0, file)
+    }
+
+    /** Lower-cased last path segment of a URL/alias (query + fragment stripped). */
+    private fun basenameOf(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val v = try {
+            java.net.URLDecoder.decode(raw.trim(), "UTF-8")
+        } catch (_: Throwable) {
+            raw.trim()
+        }
+        val noWhere = v.substringBefore('#').substringBefore('?').trimEnd('/')
+        val base = noWhere.substringAfterLast('/')
+        if (base.isBlank() || base.contains(':')) return null
+        return base.lowercase()
+    }
+
+    /** Journal/log form of a face key: the raw key embeds "<type>:<card identity>". */
+    private fun maskFileKey(fileKey: String): String = "k_" + sha256Hex(fileKey).take(12)
+
     fun faceUri(identity: CardIdentity): String? = resolveFace(identity)?.fileUrl
+
+    /**
+     * Diagnostic form of a face URL: scheme://host/path?query-keys only. Card-art URLs carry signed
+     * query values / user identifiers; the OpLog is exported in the diagnostic report, so raw URLs
+     * must never reach it.
+     */
+    private fun maskUrlForLog(raw: String?): String {
+        if (raw.isNullOrEmpty()) return "-"
+        return try {
+            val uri = android.net.Uri.parse(raw)
+            val host = uri.host ?: ""
+            val path = maskPath((uri.path ?: "").take(64))
+            val keys = try {
+                uri.queryParameterNames?.sorted()?.joinToString(",").orEmpty()
+            } catch (_: Throwable) {
+                ""
+            }
+            val u = "scheme=${uri.scheme ?: ""} host=$host path=$path" +
+                (if (keys.isEmpty()) "" else " queryKeys=$keys")
+            "len=${raw.length} sha=${sha256Hex(raw).take(10)} $u"
+        } catch (_: Throwable) {
+            "len=${raw.length} sha=${sha256Hex(raw).take(10)}"
+        }
+    }
+
+    /** Masks long numeric / hex path segments (card numbers, tokens) inside a logged path. */
+    private fun maskPath(path: String): String = path.split('/').joinToString("/") { seg ->
+        val digits = seg.isNotEmpty() && seg.all { it.isDigit() }
+        val hex = seg.length >= 12 && seg.all { it in "0123456789abcdefABCDEF" }
+        if ((digits && seg.length >= 6) || hex) "***" else seg
+    }
 
     private fun registerUrlFace(rawUrl: String, file: File, fileKey: String) {
         for (alias in urlAliases(rawUrl)) {
@@ -485,8 +585,10 @@ internal object XiaomiBridge {
     }
 
     /**
-     * Aliases for robust URL matching: raw, URL-decoded, query/fragment stripped, scheme stripped,
-     * and (unique) file basename. Mirrors the reference module's `UrlMapper.lookupMapping` tiers.
+     * Aliases for robust URL matching: raw, URL-decoded, query/fragment stripped, scheme stripped.
+     * The file **basename is deliberately NOT an alias here** — it is resolved separately in
+     * [resolveFaceByUrl] only when it maps to a single pushed face (two cards can both ship
+     * `card.png`; an unguarded basename alias would swap their faces).
      */
     private fun urlAliases(rawUrl: String?): List<String> {
         if (rawUrl.isNullOrBlank()) return emptyList()
@@ -503,7 +605,6 @@ internal object XiaomiBridge {
             out.add(noWhere)
             out.add(noWhere.removePrefix("file://"))
             out.add(noWhere.removePrefix("https://").removePrefix("http://"))
-            out.add(noWhere.trimEnd('/').substringAfterLast('/'))
         }
         addVariants(rawUrl.trim())
         addVariants(decoded)
@@ -627,6 +728,9 @@ internal object XiaomiBridge {
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val alias = keys.next()
+                // Legacy builds persisted bare file basenames as aliases. They are ambiguous across
+                // cards and are no longer accepted (basename matching is uniqueness-guarded now).
+                if (!alias.contains('/')) continue
                 val value = obj.optString(alias, "")
                 if (value.isEmpty()) continue
                 val fileKey = value.substringBefore('|')

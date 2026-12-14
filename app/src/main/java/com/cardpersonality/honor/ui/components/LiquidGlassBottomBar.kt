@@ -446,6 +446,7 @@ fun LiquidGlassEditorTabs(
         outerLensDp = 16.dp,
         lensRefractionHeight = 8.dp,
         lensRefractionAmount = 12.dp,
+        liveSwitchOnDrag = true,
         modifier = modifier.fillMaxWidth(),
     ) { index, contentColor ->
         Text(
@@ -474,6 +475,7 @@ private fun LiquidGlassTabSlider(
     outerLensDp: Dp,
     lensRefractionHeight: Dp,
     lensRefractionAmount: Dp,
+    liveSwitchOnDrag: Boolean = false,
     modifier: Modifier = Modifier,
     tabContent: @Composable ColumnScope.(index: Int, contentColor: Color) -> Unit,
 ) {
@@ -548,7 +550,7 @@ private fun LiquidGlassTabSlider(
             )
         }
 
-        val stationaryGestureModifier = Modifier.pointerInput(tabCount, isLtr) {
+        val stationaryGestureModifier = Modifier.pointerInput(tabCount, isLtr, liveSwitchOnDrag) {
             val touchSlop = viewConfiguration.touchSlop
             val maxIdx = (tabCount - 1).toFloat()
             val innerLeft = with(density) { 4.dp.toPx() }
@@ -577,6 +579,7 @@ private fun LiquidGlassTabSlider(
                 var dragged = false
                 var upNormally = false
                 var lastHovered = downTab
+                var lastCommitted = startSelected
 
                 if (startedOnSelected) {
                     dampedDragAnimation.press()
@@ -597,11 +600,19 @@ private fun LiquidGlassTabSlider(
                         if (abs(dx) >= abs(dy) * 0.75f) {
                             dragged = true
                             dampedDragAnimation.beginDrag()
+                            val startPos = xToTabIndex(change.position.x)
                             dampedDragAnimation.snapDragTo(
-                                xToTabIndex(change.position.x),
+                                startPos,
                                 change.uptimeMillis,
                             )
                             interactiveHighlight.onTouchDown(change.position)
+                            val initialHovered = startPos.fastRoundToInt().fastCoerceIn(0, tabCount - 1)
+                            lastHovered = initialHovered
+                            if (liveSwitchOnDrag && initialHovered != lastCommitted) {
+                                lastCommitted = initialHovered
+                                Haptics.tick(ctx)
+                                latestOnSelectTab(initialHovered)
+                            }
                         } else if (!startedOnSelected) {
                             break
                         }
@@ -618,6 +629,10 @@ private fun LiquidGlassTabSlider(
                         if (hovered != lastHovered) {
                             lastHovered = hovered
                             Haptics.tick(ctx)
+                            if (liveSwitchOnDrag && hovered != lastCommitted) {
+                                lastCommitted = hovered
+                                latestOnSelectTab(hovered)
+                            }
                         }
                         animationScope.launch {
                             offsetAnimation.snapTo((change.position.x - downPos.x) * 0.35f)
@@ -632,7 +647,7 @@ private fun LiquidGlassTabSlider(
                     animationScope.launch {
                         offsetAnimation.animateTo(0f, spring(1f, 300f, 0.5f))
                     }
-                    if (targetTab != startSelected && upNormally) {
+                    if (targetTab != lastCommitted && upNormally) {
                         latestOnSelectTab(targetTab)
                     }
                 } else if (upNormally) {

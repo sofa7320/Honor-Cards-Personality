@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur,com.itos.coui,com.itos.coui.icons" />
 
     <!-- The panel downloads the wallet's current CDN card-face image for the "current face" preview -->
     <uses-permission android:name="android.permission.INTERNET" />

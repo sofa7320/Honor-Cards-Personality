@@ -109,13 +109,13 @@ object WalletFaceClient {
         walletPackage: String? = null
     ): Boolean {
         if (!isOppoWallet(walletPackage)) {
-            OpLog.record(ctx, "bridge", "push-face-skip", "key=$fileKey wallet=$walletPackage (not OPPO)")
+            OpLog.record(ctx, "bridge", "push-face-skip", "key=${OpLog.maskKey(fileKey)} wallet=$walletPackage (not OPPO)")
             return false
         }
         var delay = 400L
         repeat(attempts) { index ->
             if (put(url, jpeg)) {
-                OpLog.record(ctx, "bridge", "push-face-ok", "key=$fileKey try=${index + 1} url=${url.take(80)}")
+                OpLog.record(ctx, "bridge", "push-face-ok", "key=${OpLog.maskKey(fileKey)} try=${index + 1} url=${OpLog.maskUrl(url)}")
                 return true
             }
             try {
@@ -124,7 +124,7 @@ object WalletFaceClient {
             }
             delay = (delay * 2).coerceAtMost(2_000L)
         }
-        OpLog.record(ctx, "bridge", "push-face-fail", "key=$fileKey url=${url.take(80)}")
+        OpLog.record(ctx, "bridge", "push-face-fail", "key=${OpLog.maskKey(fileKey)} url=${OpLog.maskUrl(url)}")
         return false
     }
 }

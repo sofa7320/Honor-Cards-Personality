@@ -19,6 +19,11 @@ object EditorPrefs {
     private const val KEY_SWIPE_BACK = "swipe_back_enabled"
     private const val KEY_UI_SCALE = "ui_scale"
     private const val KEY_SAVED_PALETTE = "saved_palette_colors"
+    private const val KEY_UI_STYLE = "ui_style"
+    private const val KEY_COUI_CONTOUR_GLOW = "coui_contour_glow"
+    private const val KEY_MIUIX_GLASS = "miuix_glass_enabled"
+    private const val KEY_MIUIX_BG_EFFECT_VARIANT = "miuix_bg_effect_variant"
+    private const val KEY_MIUIX_BG_EFFECT_FULLSCREEN = "miuix_bg_effect_fullscreen"
 
     const val SAVED_PALETTE_SLOTS = 14
 
@@ -98,6 +103,44 @@ object EditorPrefs {
 
     fun setUiScale(ctx: Context, scale: Float) {
         prefs(ctx).edit().putFloat(KEY_UI_SCALE, scale.coerceIn(0.75f, 1.15f)).apply()
+    }
+
+    /** UI design system preference (0 = AUTO by wallet, 1 = MIUIX, 2 = COUI). */
+    fun getUiStyleIndex(ctx: Context): Int =
+        prefs(ctx).getInt(KEY_UI_STYLE, 0).coerceIn(0, 2)
+
+    fun setUiStyleIndex(ctx: Context, index: Int) {
+        prefs(ctx).edit().putInt(KEY_UI_STYLE, index.coerceIn(0, 2)).apply()
+    }
+
+    fun isCouiContourGlowEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_COUI_CONTOUR_GLOW, true)
+
+    fun setCouiContourGlowEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_COUI_CONTOUR_GLOW, enabled).apply()
+    }
+
+    fun isMiuixGlassEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_MIUIX_GLASS, true)
+
+    fun setMiuixGlassEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_MIUIX_GLASS, enabled).apply()
+    }
+
+    /** Miuix About BgEffect variant index (0 = OS2, 1 = OS3). */
+    fun getMiuixBgEffectVariantIndex(ctx: Context): Int =
+        prefs(ctx).getInt(KEY_MIUIX_BG_EFFECT_VARIANT, 1).coerceIn(0, 1)
+
+    fun setMiuixBgEffectVariantIndex(ctx: Context, index: Int) {
+        prefs(ctx).edit().putInt(KEY_MIUIX_BG_EFFECT_VARIANT, index.coerceIn(0, 1)).apply()
+    }
+
+    /** Whether Miuix About BgEffect stays full-screen visible while scrolling down. */
+    fun isMiuixBgEffectFullScreen(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_MIUIX_BG_EFFECT_FULLSCREEN, false)
+
+    fun setMiuixBgEffectFullScreen(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_MIUIX_BG_EFFECT_FULLSCREEN, enabled).apply()
     }
 
     /** Persistent 14-slot (2 rows x 7 columns) user color palette for the editor color sheet. */

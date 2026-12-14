@@ -359,6 +359,37 @@ object OppoBridge {
         }
     }
 
+    /**
+     * Journal-safe key: `<pkg>|<type>:****<last4>` (or legacy `<type>:****<last4>`). The OpLog is
+     * exported in diagnostic reports, so raw card identities must never be written (2026-12-14).
+     */
+    private fun maskKeyForLog(fileKey: String): String {
+        val bar = fileKey.indexOf('|')
+        val wallet = if (bar > 0) fileKey.substring(0, bar) else ""
+        val inner = if (bar > 0) fileKey.substring(bar + 1) else fileKey
+        val colon = inner.indexOf(':')
+        val type = if (colon > 0) inner.substring(0, colon) else ""
+        val id = (if (colon > 0) inner.substring(colon + 1) else inner).trim()
+        val maskedId = when {
+            id.isEmpty() -> "-"
+            id.length <= 4 -> "****"
+            else -> "****" + id.takeLast(4)
+        }
+        val core = if (type.isEmpty()) maskedId else "$type:$maskedId"
+        return if (wallet.isEmpty()) core else "$wallet|$core"
+    }
+
+    /** Journal-safe URL: length + host + short hash only (no query/path values). */
+    private fun maskUrlForLog(raw: String?): String {
+        if (raw.isNullOrBlank()) return "-"
+        return try {
+            val host = android.net.Uri.parse(raw).host ?: ""
+            "len=${raw.length} host=$host sha=${sha256Hex(raw).take(10)}"
+        } catch (_: Throwable) {
+            "len=${raw.length}"
+        }
+    }
+
     /** Round-19: flush queued CARD/OPLOG frames once a socket is up. */
     private fun flushPending() {
         try {
@@ -454,13 +485,13 @@ object OppoBridge {
                     faceFiles[key] = f
                     faceVersions[key] = version
                     val n = localConfigHits.incrementAndGet()
-                    if (n <= 12) oplog("oppo", "local-config-hit", "$key v=$version")
+                    if (n <= 12) oplog("oppo", "local-config-hit", "${maskKeyForLog(key)} v=$version")
                     return Face(key, version, f)
                 }
             }
         }
         val n = localConfigMisses.incrementAndGet()
-        if (n <= 12) oplog("oppo", "local-config-miss", "${identity.type}:${identity.id}")
+        if (n <= 12) oplog("oppo", "local-config-miss", maskKeyForLog("${identity.type}:${identity.id}"))
         return null
     }
 
@@ -490,19 +521,19 @@ object OppoBridge {
             if (mapped != null && mapped.isFile && mapped.length() > 0L) {
                 val key = urlFaceKeys[alias] ?: alias
                 val n = urlHitCount.incrementAndGet()
-                if (n <= 20) oplog("oppo", "replace-hit", "url=${(rawUrl ?: "").take(80)}")
+                if (n <= 20) oplog("oppo", "replace-hit", "url=${maskUrlForLog(rawUrl)}")
                 return Face(key, faceVersions[key] ?: 0, mapped)
             }
             val hashed = urlHashedFile(alias)
             if (hashed.isFile && hashed.length() > 0L) {
                 urlFaces[alias] = hashed
                 val n = urlHitCount.incrementAndGet()
-                if (n <= 20) oplog("oppo", "replace-hit", "url=${(rawUrl ?: "").take(80)}")
+                if (n <= 20) oplog("oppo", "replace-hit", "url=${maskUrlForLog(rawUrl)}")
                 return Face(alias, 0, hashed)
             }
         }
         val m = urlMissCount.incrementAndGet()
-        if (m <= 20) oplog("oppo", "replace-miss", "url=${(rawUrl ?: "").take(80)}")
+        if (m <= 20) oplog("oppo", "replace-miss", "url=${maskUrlForLog(rawUrl)}")
         return null
     }
 
@@ -520,12 +551,12 @@ object OppoBridge {
             }
             registerUrlFace(rawUrl, file, "url:" + canonicalUrl(rawUrl))
             val n = putOkCount.incrementAndGet()
-            if (n <= 20) oplog("oppo", "put-ok", "url=${rawUrl.take(80)} bytes=${bytes.size}")
+            if (n <= 20) oplog("oppo", "put-ok", "url=${maskUrlForLog(rawUrl)} bytes=${bytes.size}")
             HLog.i("OPPO face server: stored url face ${file.name} ${bytes.size}B")
             true
         } catch (t: Throwable) {
             val n = putFailCount.incrementAndGet()
-            if (n <= 20) oplog("oppo", "put-fail", "${rawUrl.take(60)} :: ${t.javaClass.simpleName}")
+            if (n <= 20) oplog("oppo", "put-fail", "${maskUrlForLog(rawUrl)} :: ${t.javaClass.simpleName}")
             false
         }
     }
@@ -536,7 +567,7 @@ object OppoBridge {
             val aliases = urlAliases(rawUrl).toSet()
             urlFaces.keys.filter { it in aliases }.forEach { urlFaces.remove(it) }
             urlFaceKeys.keys.filter { it in aliases }.forEach { urlFaceKeys.remove(it) }
-            oplog("oppo", "del-ok", "url=${rawUrl.take(80)}")
+            oplog("oppo", "del-ok", "url=${maskUrlForLog(rawUrl)}")
         } catch (_: Throwable) {
         }
     }
@@ -601,7 +632,7 @@ object OppoBridge {
 
     private fun logPutOk(fileKey: String, faceUrl: String?) {
         val n = putOkCount.incrementAndGet()
-        if (n <= 20) oplog("oppo", "put-ok", "$fileKey url=${(faceUrl ?: "").take(60)}")
+        if (n <= 20) oplog("oppo", "put-ok", "${maskKeyForLog(fileKey)} url=${maskUrlForLog(faceUrl)}")
     }
 
     private fun logConfigOk() {

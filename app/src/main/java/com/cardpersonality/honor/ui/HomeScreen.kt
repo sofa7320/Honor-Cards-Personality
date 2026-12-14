@@ -1,8 +1,6 @@
 package com.cardpersonality.honor.ui
 
 import android.content.Context
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -17,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,15 +28,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,7 +44,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -55,9 +53,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.FaceImageLoader
 import com.cardpersonality.honor.R
@@ -65,12 +60,10 @@ import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardInfo
 import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.data.CardTypes
-import com.cardpersonality.honor.data.Contract
 import com.cardpersonality.honor.data.FaceRepository
+import com.cardpersonality.honor.ui.components.MiuixAdaptiveTopAppBar
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
-import com.cardpersonality.honor.ui.util.DiagnosticExporter
-import com.cardpersonality.honor.ui.util.OppoEngineProbe
 import com.cardpersonality.honor.ui.util.OppoEngineStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -83,20 +76,19 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.blur.BlendColorEntry
-import top.yukonga.miuix.kmp.blur.BlurBlendMode
-import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.textureBlur
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -107,14 +99,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Snapshot of Home data kept by AppRoot so returning from the editor does not reload/flash. */
-data class HomeSnapshot(
-    val cards: List<CardInfo>,
-    val reportUpdatedAt: Long,
-    val storeVersion: Int,
-)
-
 /** Home: cards reported by the hook (grouped by family) + per-type default entries. */
+@OptIn(ExperimentalScrollBarApi::class)
 @Composable
 fun HomeScreen(
     ctx: Context,
@@ -123,164 +109,75 @@ fun HomeScreen(
     initialSnapshot: HomeSnapshot? = null,
     onSnapshot: (HomeSnapshot) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
-    /** Round 31: pause automatic refresh/thumbnail work while a navigation transition runs. */
+    scrollBehavior: ScrollBehavior = MiuixScrollBehavior(),
+    /** Pause automatic refresh/thumbnail work while a navigation transition runs. */
     allowAutoRefresh: Boolean = true,
     bottomContentPadding: Dp = 0.dp,
 ) {
-    var cards by remember { mutableStateOf(initialSnapshot?.cards ?: emptyList()) }
-    var reloadKey by remember { mutableIntStateOf(0) }
-    var reportUpdatedAt by remember { mutableStateOf(initialSnapshot?.reportUpdatedAt ?: 0L) }
-    var loading by remember { mutableStateOf(initialSnapshot == null) }
-    var showPullIndicator by remember { mutableStateOf(false) }
-    var moduleConnected by remember { mutableStateOf<Boolean?>(null) }
-    // Round 37: whether every reported card's face is readable (faceUrl or local original exists).
-    var facesReadable by remember { mutableStateOf(false) }
-    var hasLoadedOnce by remember { mutableStateOf(initialSnapshot != null) }
-    var manualRefresh by remember { mutableStateOf(false) }
-    var storeVersion by remember { mutableIntStateOf(initialSnapshot?.storeVersion ?: 0) }
-    var detectedWallets by remember { mutableStateOf<List<WalletPackages.InstalledWallet>>(emptyList()) }
-    var walletSnapshot by remember { mutableStateOf<WalletsSnapshot?>(null) }
-    var oppoEngineStatus by remember { mutableStateOf<OppoEngineStatus?>(null) }
-    var exportingDiagnostics by remember { mutableStateOf(false) }
-    var refreshOriginalsOnResume by remember { mutableStateOf(false) }
+    val controller = rememberHomeDataController(
+        ctx = ctx,
+        initialSnapshot = initialSnapshot,
+        onSnapshot = onSnapshot,
+        allowAutoRefresh = allowAutoRefresh,
+    )
     val scope = rememberCoroutineScope()
     val appearance = LocalAppAppearanceState.current
 
-    val walletPackagesText = remember(detectedWallets, walletSnapshot) {
-        val installed = walletSnapshot?.installedPackages?.takeIf { it.isNotEmpty() }
-            ?: detectedWallets.map { it.packageName }
-        installed.joinToString(" / ").ifEmpty { "未检测到已安装的受支持钱包" }
-    }
-    val activeWalletPackage = walletSnapshot?.activeWalletPackage
-        ?: detectedWallets.singleOrNull()?.packageName
+    val cards = controller.cards
+    val reloadKey = controller.reloadKey
+    val reportUpdatedAt = controller.reportUpdatedAt
+    val loading = controller.loading
+    val showPullIndicator = controller.showPullIndicator
+    val moduleConnected = controller.moduleConnected
+    val facesReadable = controller.facesReadable
+    val oppoEngineStatus = controller.oppoEngineStatus
+    val exportingDiagnostics = controller.exportingDiagnostics
+    val walletPackagesText = controller.walletPackagesText
+    val activeWalletPackage = controller.activeWalletPackage
+    val customCardCount = controller.customCardCount
+    val oppoDetected = controller.oppoDetected
+    val xiaomiDetected = controller.xiaomiDetected
+    val oppoNotInjected = controller.oppoNotInjected
 
-    val customCardCount = remember(cards, reloadKey, activeWalletPackage, storeVersion) {
-        cards.count { card ->
-            val wallet = card.walletPackage.takeIf { it.isNotBlank() } ?: activeWalletPackage
-            FaceRepository.hasCustomFace(ctx, card.key.type, card.key.id, wallet)
-        }
-    }
-
-    // Refresh the card report whenever the panel comes back to the foreground.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                refreshOriginalsOnResume = true
-                reloadKey++
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(reloadKey, allowAutoRefresh) {
-        if (!allowAutoRefresh) return@LaunchedEffect
-        if (!hasLoadedOnce || manualRefresh) loading = true
-        manualRefresh = false
-        val loadResult = runCatching {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    com.cardpersonality.honor.data.bridge.PanelBridgeServer.ensureStarted(ctx)
-                }
-                cards = FaceRepository.cards(ctx).filterNot { isPlaceholderCard(it) }
-                facesReadable = cards.isNotEmpty() && cards.all { card ->
-                    !card.faceUrl.isNullOrBlank() ||
-                        FaceRepository.originalSnapshotFile(ctx, card.type, card.key.id)?.isFile == true
-                }
-                if (refreshOriginalsOnResume) {
-                    refreshOriginalsOnResume = false
-                    cards.forEach { card ->
-                        if (card.key.id != CardKey.TYPE_DEFAULT_ID &&
-                            !FaceRepository.hasCustomFace(
-                                ctx, card.key.type, card.key.id, card.walletPackage,
-                            )
-                        ) {
-                            com.cardpersonality.honor.ui.util.OriginalSnapshotRefresh.refreshIfNeeded(
-                                ctx, card.key.type, card.key.id,
-                            )
-                        }
-                    }
-                }
-                reportUpdatedAt = FaceRepository.reportUpdatedAt(ctx)
-                storeVersion = FaceRepository.storeVersion(ctx)
-                detectedWallets = WalletPackages.installed(ctx)
-                walletSnapshot = WalletProbe.query(ctx)
-                oppoEngineStatus = OppoEngineProbe.query(ctx)
-            }
-        }
-        hasLoadedOnce = true
-        onSnapshot(HomeSnapshot(cards, reportUpdatedAt, storeVersion))
-        moduleConnected = withContext(Dispatchers.IO) {
-            runCatching {
-                ctx.contentResolver.call(
-                    Uri.parse("content://" + FaceRepository.AUTHORITY),
-                    Contract.CALL_PING,
-                    null,
-                    null,
-                ) != null
-            }.getOrDefault(false)
-        }
-        loading = false
-        showPullIndicator = false
-        loadResult.exceptionOrNull()?.let { t ->
-            Toast.makeText(
-                ctx,
-                "刷新失败：" + (t.message?.take(80) ?: t.javaClass.simpleName),
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
-    val oppoDetected = walletPackagesText.contains(WalletPackages.OPPO)
-    val xiaomiDetected = walletPackagesText.contains(WalletPackages.XIAOMI)
-    val oppoNotInjected = oppoDetected && oppoEngineStatus?.injected != true
-
-    fun triggerRefresh(fromPull: Boolean = false) {
-        if (loading) return
-        manualRefresh = true
-        if (fromPull) showPullIndicator = true
-        reloadKey++
-    }
-
-    fun openLsposed() {
-        if (!OppoEngineProbe.openLsposedManager(ctx)) {
-            Toast.makeText(
-                ctx,
-                "未找到 LSPosed 管理器，请在 LSPosed 中手动为「欧加钱包」勾选模块作用域",
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
+    fun triggerRefresh(fromPull: Boolean = false) = controller.triggerRefresh(fromPull)
+    fun openLsposed() = controller.openLsposed()
     fun exportDiagnosticsNow() {
-        if (exportingDiagnostics) return
-        exportingDiagnostics = true
-        scope.launch {
-            val result = DiagnosticExporter.export(ctx)
-            exportingDiagnostics = false
-            if (result.ok) {
-                val suffix = result.error?.let { "（$it）" } ?: ""
-                Toast.makeText(ctx, "已导出诊断报告：${result.path}$suffix", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(ctx, "导出失败：" + (result.error ?: "未知错误"), Toast.LENGTH_LONG).show()
-            }
-        }
+        scope.launch { controller.exportDiagnosticsNow() }
     }
 
-    val scrollBehavior = MiuixScrollBehavior()
     val pullToRefreshState = rememberPullToRefreshState()
-    val blurEnabled = appearance.miuixBlurEnabled && remember { isRuntimeShaderSupported() }
+    val shaderSupported = remember { isRuntimeShaderSupported() }
+    val blurEnabled = appearance.miuixBlurEnabled && shaderSupported
+    val glassEnabled = appearance.miuixGlassEnabled && shaderSupported
     val surfaceColor = MiuixTheme.colorScheme.surface
     val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
-    val topBarBlurColors = BlurDefaults.blurColors(
-        blendColors = listOf(
-            BlendColorEntry(
-                color = surfaceColor.copy(alpha = 0.78f),
-                mode = BlurBlendMode.SrcOver,
-            ),
-        ),
-    )
+    val contentUnderTopBar by remember(listState) {
+        derivedStateOf { listState.canScrollBackward }
+    }
+
+    // Reconcile fresh ScrollBehavior against an already-scrolled LazyListState (e.g. returning
+    // to Home after switching UI style from Theme Settings) so the large title stays collapsed
+    // and top-bar progressive blur remains active.
+    LaunchedEffect(listState, scrollBehavior) {
+        snapshotFlow {
+            Triple(
+                scrollBehavior.state.heightOffsetLimit,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+            )
+        }.collect { (limit, firstIdx, firstOff) ->
+            if (limit < -1f && !listState.isScrollInProgress) {
+                val isScrolled = firstIdx > 0 || firstOff > 0
+                if (isScrolled && scrollBehavior.state.heightOffset > limit + 1f) {
+                    scrollBehavior.state.heightOffset = limit
+                    val contentEst = (kotlin.math.abs(limit) + firstOff).coerceAtLeast(1f)
+                    if (scrollBehavior.state.contentOffset > -1f) {
+                        scrollBehavior.state.contentOffset = -contentEst
+                    }
+                }
+            }
+        }
+    }
 
     val baseTextStyles = MiuixTheme.textStyles
     val homeTopBarTextStyles = remember(baseTextStyles) {
@@ -293,25 +190,22 @@ fun HomeScreen(
                 colors = MiuixTheme.colorScheme,
                 textStyles = homeTopBarTextStyles,
             ) {
-                TopAppBar(
+                MiuixAdaptiveTopAppBar(
                     title = stringResource(R.string.app_name),
                     largeTitle = stringResource(R.string.app_name),
                     scrollBehavior = scrollBehavior,
-                    color = if (blurEnabled) Color.Transparent else surfaceColor,
-                    modifier = if (blurEnabled) {
-                        Modifier.textureBlur(
-                            backdrop = backdrop,
-                            shape = RectangleShape,
-                            blurRadius = 24f,
-                            colors = topBarBlurColors,
-                        )
-                    } else {
-                        Modifier
-                    },
+                    backdrop = backdrop,
+                    blurEnabled = blurEnabled,
+                    glassEnabled = glassEnabled,
+                    isContentScrolled = contentUnderTopBar,
                 )
             }
         },
     ) { innerPadding ->
+        val listContentPadding = PaddingValues(
+            top = innerPadding.calculateTopPadding() + 4.dp,
+            bottom = bottomContentPadding + 28.dp,
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -330,10 +224,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEndHaptic(),
-                    contentPadding = PaddingValues(
-                        top = innerPadding.calculateTopPadding() + 4.dp,
-                        bottom = bottomContentPadding + 28.dp,
-                    ),
+                    contentPadding = listContentPadding,
                 ) {
                     item(key = "status_card") {
                         StatusCard(
@@ -346,7 +237,6 @@ fun HomeScreen(
                             versionName = BuildConfig.VERSION_NAME,
                             oppoStatus = oppoEngineStatus,
                             oppoDetected = oppoDetected,
-                            xiaomiDetected = xiaomiDetected,
                             exportingDiagnostics = exportingDiagnostics,
                             onOpenLsposed = { openLsposed() },
                             onExportDiagnostics = { exportDiagnosticsNow() },
@@ -401,6 +291,7 @@ fun HomeScreen(
                                             DetectedCardRow(
                                                 ctx = ctx,
                                                 card = card,
+                                                cfg = controller.configFor(card),
                                                 refreshToken = reloadKey,
                                                 walletPackage = activeWalletPackage,
                                                 onOpenEditor = onOpenEditor,
@@ -432,6 +323,7 @@ fun HomeScreen(
                                 TypeDefaultRow(
                                     ctx = ctx,
                                     type = type,
+                                    cfg = controller.typeDefaultConfig(type),
                                     refreshToken = reloadKey,
                                     walletPackage = activeWalletPackage,
                                     onOpenEditor = onOpenEditor,
@@ -450,6 +342,14 @@ fun HomeScreen(
                     }
                 }
             }
+            VerticalScrollBar(
+                adapter = rememberScrollBarAdapter(listState),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight(),
+                trackPadding = listContentPadding,
+                topAppBarScrollBehavior = scrollBehavior,
+            )
         }
     }
 }
@@ -465,7 +365,6 @@ private fun StatusCard(
     versionName: String,
     oppoStatus: OppoEngineStatus?,
     oppoDetected: Boolean,
-    xiaomiDetected: Boolean,
     exportingDiagnostics: Boolean,
     onOpenLsposed: () -> Unit,
     onExportDiagnostics: () -> Unit,
@@ -778,27 +677,6 @@ private fun StatusCard(
                     }
                 }
             }
-
-            if (xiaomiDetected) {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("小米智能卡", style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium))
-                    Text(
-                        text = if (cardCount > 0) {
-                            "已检测到小米智能卡；如卡片未显示，请打开小米智能卡后返回本页刷新。"
-                        } else {
-                            "已检测到小米智能卡：请打开小米智能卡后返回本页刷新。"
-                        },
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
         }
     }
 }
@@ -807,15 +685,12 @@ private fun StatusCard(
 private fun DetectedCardRow(
     ctx: Context,
     card: CardInfo,
+    cfg: CardFaceConfig,
     refreshToken: Int,
     walletPackage: String?,
     onOpenEditor: (EditorTarget) -> Unit,
 ) {
     val cardWallet = card.walletPackage.takeIf { it.isNotBlank() } ?: walletPackage
-    val cfg = remember(card.key.fileKey, refreshToken, cardWallet) {
-        FaceRepository.resolveConfig(ctx, card.key.type, card.key.id, cardWallet)
-            ?: CardFaceConfig()
-    }
     val displayName = card.name.ifBlank { CardTypes.displayName(card.type) }
     Row(
         modifier = Modifier
@@ -880,14 +755,12 @@ private fun DetectedCardRow(
 private fun TypeDefaultRow(
     ctx: Context,
     type: String,
+    cfg: CardFaceConfig,
     refreshToken: Int,
     walletPackage: String?,
     onOpenEditor: (EditorTarget) -> Unit,
 ) {
     val key = remember(type) { CardKey.typeDefault(type) }
-    val cfg = remember(type, key, refreshToken) {
-        FaceRepository.loadCard(ctx, key) ?: CardFaceConfig()
-    }
     val displayName = CardTypes.displayName(type)
     Row(
         modifier = Modifier
@@ -905,7 +778,7 @@ private fun TypeDefaultRow(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TypeDefaultThumbnail(ctx, type, cfg, refreshToken)
+        TypeDefaultThumbnail(ctx, type, cfg, refreshToken, walletPackage = walletPackage)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -941,11 +814,12 @@ private fun TypeDefaultRow(
 }
 
 @Composable
-private fun CardFaceRowThumbnail(
+internal fun CardFaceRowThumbnail(
     ctx: Context,
     card: CardInfo,
     cfg: CardFaceConfig,
     refreshToken: Int,
+    borderColor: Color? = null,
 ) {
     val density = LocalDensity.current
     val thumbTargetPx = with(density) { 120.dp.toPx().toInt() }.coerceIn(96, 640)
@@ -972,7 +846,6 @@ private fun CardFaceRowThumbnail(
                 )
             }
             file?.let { f ->
-                FaceImageLoader.evict(f.absolutePath)
                 FaceImageLoader.load(f.absolutePath, thumbTargetPx)?.asImageBitmap()
             }
         }
@@ -990,7 +863,7 @@ private fun CardFaceRowThumbnail(
             )
             .squircleBorder(
                 width = 0.5.dp,
-                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
+                color = borderColor ?: MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
                 cornerRadius = 11.dp,
             ),
         contentAlignment = Alignment.Center,
@@ -1014,26 +887,30 @@ private fun CardFaceRowThumbnail(
 }
 
 @Composable
-private fun TypeDefaultThumbnail(
+internal fun TypeDefaultThumbnail(
     ctx: Context,
     type: String,
     cfg: CardFaceConfig,
     refreshToken: Int,
+    walletPackage: String? = null,
+    placeholderBg: Color? = null,
+    borderColor: Color? = null,
+    iconTint: Color? = null,
 ) {
     val bitmap by produceState<ImageBitmap?>(
         initialValue = null,
         type,
         cfg.version,
         cfg.hasCustomFace,
+        walletPackage,
         refreshToken,
     ) {
         value = withContext(Dispatchers.IO) {
             if (!cfg.hasCustomFace) {
                 null
             } else {
-                FaceRepository.exportFileFor(ctx, type, CardKey.TYPE_DEFAULT_ID)
+                FaceRepository.exportFileFor(ctx, type, CardKey.TYPE_DEFAULT_ID, walletPackage)
                     ?.let { file ->
-                        FaceImageLoader.evict(file.absolutePath)
                         FaceImageLoader.load(file.absolutePath, 320)?.asImageBitmap()
                     }
             }
@@ -1045,10 +922,10 @@ private fun TypeDefaultThumbnail(
             .width(104.dp)
             .height(64.dp)
             .squircleClip(11.dp)
-            .background(MiuixTheme.colorScheme.secondaryVariant)
+            .background(placeholderBg ?: MiuixTheme.colorScheme.secondaryVariant)
             .squircleBorder(
                 width = 0.5.dp,
-                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
+                color = borderColor ?: MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
                 cornerRadius = 11.dp,
             ),
         contentAlignment = Alignment.Center,
@@ -1064,7 +941,7 @@ private fun TypeDefaultThumbnail(
             MiuixSymbolIcon(
                 symbol = CardTypeUi.icon(type),
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.onSecondaryVariant,
+                tint = iconTint ?: MiuixTheme.colorScheme.onSecondaryVariant,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -1191,7 +1068,7 @@ private fun EmptyState(
  * Round 22: wallet "add card" placeholders are reported like real cards on some OPPO builds
  * (name「添加卡」/ identity -1). Hide them defensively at the list layer too.
  */
-private fun isPlaceholderCard(card: CardInfo): Boolean {
+internal fun isPlaceholderCard(card: CardInfo): Boolean {
     val identity = card.key.id.trim()
     if (identity.isEmpty() || identity == "-1") return true
     val name = card.name.trim()
@@ -1205,7 +1082,7 @@ private fun isPlaceholderCard(card: CardInfo): Boolean {
         name.contains("添加门禁卡")
 }
 
-private fun formatTime(millis: Long): String {
+internal fun formatTime(millis: Long): String {
     if (millis <= 0L) return ""
     return try {
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(millis))

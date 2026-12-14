@@ -3,35 +3,96 @@
 本文件记录「荣耀卡面工坊」的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`versionCode` 固定为 1，不随版本递增）。
 
-## 0.3.0 预发布系列汇总（0.2.6 – 0.2.31，自 0.2.5 以来的变更）
+## 0.3.0 预发布系列汇总（0.2.6 – 0.2.33，自 0.2.5 以来的变更）
 
-> **0.3.0 正式发布说明草稿**：以下为 `0.2.6`～`0.2.31` 全部预发布版本相对 `0.2.5` 的统一汇总，正式发布 `0.3.0` 时可直接作为「自 0.2.5 以来的变更」发布；下方逐版本条目保留为历史记录。
+> **0.3.0 正式发布说明草稿**：以下为 `0.2.6`～`0.2.33` 全部预发布版本相对 `0.2.5` 的统一汇总，正式发布 `0.3.0` 时可直接作为「自 0.2.5 以来的变更」发布；下方逐版本条目保留为历史记录。
 
 ### 新增与多钱包适配
-- **多钱包支持**：从仅支持荣耀钱包扩展为支持 **荣耀钱包**（`com.hihonor.wallet`，最新已适配至 `11.0.4.300` 混淆类名别名映射）、**OPPO/欧加钱包**（`com.finshell.wallet` 5.52.0，独立进程内 loopback ServerSocket + URL/identity 双表匹配 + 静态移植）、**小米智能卡**（`com.miui.tsmclient`，Glide 加载入口 hook + loopback bridge）；按钱包维度隔离配置键与卡面圆角/比例几何。
-- **全新纯 Miuix / Liquid Glass 导航体系与「关于 / 外观设置」页**：主页新增底部导航栏，并在「外观设置」整合 **底栏设置** 三选一下拉项（**普通底栏** / **悬浮底栏** / 基于 `Kyant0/AndroidLiquidGlass` 的实时光学折射与可拖动 **液态玻璃底栏**）；启用「液态玻璃底栏」时，底部导航栏与编辑页四栏标签均采用三层架构清透无灰雾 **Glass Slider** 晶莹液滴滑块（点击/拖动中心 1:1 紧跟手指、左右对称拉伸形变、溢框折射、边缘霓虹色散与快速消散点击涟漪）；开启模糊且未启用液态玻璃时「关于」页底栏自动匹配低浓度半透底色；分离「卡面」编辑与「关于 / 外观设置」页，并将「开源支持」迁至独立二级页面；「关于」页配备 **HyperOS 流光极光动态渐变背景**（Android 13+ AGSL `RuntimeShader` 两阶流体扭曲 + 波纹调制 + 大留白 Hero 展示区 + 半透磨砂卡片 + 标题随背景联动变色，关闭「模糊」时自动切回纯色背景）及专属外观设置（去莫奈化仅保留跟随系统/浅色/深色、顶/底栏与动态背景模糊、三合一底栏设置、预测性返回手势、横移返回、4 关键点全局界面缩放）；首页放大「药做卡面」大标题并精简顶栏与中文下拉刷新提示。
-- **编辑页上下文工作台、液态玻璃四栏与背景高斯模糊**：预览下方新增画布快捷条（常驻一键「吸附」开关与选中重命名/完成）及顶栏全局「图层管理」抽屉；四栏切换条支持跟随「液态玻璃底栏」切换为可拖动 Glass Slider（外层 `SizeTransform(clip = false)` 防溢框裁切），或回退 Miuix `textureBlur` 毛玻璃并在切换子页面时添加方向性动效；未选中态重排为「底图 / 贴纸 / 组件 / 输出」四栏，新增 **底图高斯模糊** 开关与模糊半径滑杆（`1–30`）、同时提供 **导出可编辑卡面（ZIP）** 与 **导出纯图片卡面（PNG）**（均保存至 `/sdcard/Download/honor_cards_personality`）；选中任意贴纸自动进入无长滚动的专属属性台（文字分「内容 / 排版 / 特效 / 变换」、图片分「尺寸 / 变换」，修复旋转按钮换行与小按键直角波纹）；颜色选择器改用正圆点，保留 1 排 7 色彩虹预设（红橙黄绿青蓝紫）+ 2 排 14 格持久化「存色盘」。
-- **一键导出诊断报告 & OpLog**：关于页支持导出脱敏设备 / Root / LSPosed / 钱包与最近 300 条操作日志，便于排查问题。
+- **多钱包支持**：从仅支持荣耀钱包扩展为支持 **荣耀钱包**（`com.hihonor.wallet`，最新支持版本 `11.0.4.300`，含混淆类名别名映射）、**OPPO/欧加钱包**（`com.finshell.wallet` `5.52.0`，独立进程内 loopback ServerSocket + URL/identity 双表匹配 + 静态移植）、**小米智能卡**（`com.miui.tsmclient` `26.10.09.4.f`，内置纯 JVM 零依赖 `DexClassIndex` 混淆鲁棒类发现、`File` 模型卡面替换、适配器/详情页绑定上下文追踪、`XiaomiFacePolicy` 严格卡面门禁、`XiaomiCardClassifier` 门禁/银行/交通/车钥匙精确分类、`XiaomiCardNaming` 银行卡真实银行名解析与旧数据自动迁移）；按钱包维度隔离配置键与卡面圆角/比例几何。
+- **全新纯 Miuix / Liquid Glass 导航体系与「关于 / 主题设置」页**：主页新增底部导航栏，并在「主题设置」整合 **底栏设置** 三选一下拉项（**普通底栏** / **悬浮底栏** / 基于 `Kyant0/AndroidLiquidGlass` 的实时光学折射与可拖动 **液态玻璃底栏**）；启用「液态玻璃底栏」时，底部导航栏与编辑页四栏标签均采用三层架构清透无灰雾 **Glass Slider** 晶莹液滴滑块（点击/拖动中心 1:1 紧跟手指、左右对称拉伸形变、溢框折射、边缘霓虹色散与快速消散点击涟漪）；开启模糊且未启用液态玻璃时「关于」页底栏与「卡面」页底栏半透模糊一致；分离「卡面」编辑与「关于 / 主题设置」页，将「开源支持」迁至独立二级页面，并在关于页「主题设置」上方新增 **作者卡片（SOFA沙发 / GitHub 主页跳转）**；首页放大「药做卡面」大标题并精简顶栏、移除状态卡多余提示块与中文化下拉刷新。
+- **编辑页上下文工作台、全国真实官标交通联合贴纸预设、液态玻璃四栏与背景高斯模糊**：预览下方新增画布快捷条（常驻一键「吸附」开关与选中重命名/完成）及顶栏全局「图层管理」抽屉；四栏切换条与 Miuix 编辑页全部导航分段条支持拖动时实时跟随切换页面（同步 COUI 体验，并在液态玻璃模式使用 `SizeTransform(clip = false)` 防止溢框裁切）；未选中态重排为「底图 / 贴纸 / 组件 / 输出」四栏，新增 **全国交通联合与贴纸预设**（内置 55 套基于真实官方透明 PNG 标志的全国及港澳各地交通联合卡纯贴纸版面，不含底图、支持地区筛选/搜索/交联角位与无边·白边官标切换，并支持自定义保存、重命名、删除与 `.zip` 预设包导入/导出）、**底图高斯模糊** 开关与模糊半径滑杆（`1–30`）、同时提供 **导出可编辑卡面（ZIP）** 与 **导出纯图片卡面（PNG）**（均保存至 `/sdcard/Download/honor_cards_personality`）；选中任意贴纸自动进入无长滚动的专属属性台（文字分「内容 / 排版 / 特效 / 变换」、图片分「尺寸 / 变换」，修复旋转按钮换行与小按键直角波纹）；颜色选择器改用正圆点，保留 1 排 7 色彩虹预设（红橙黄绿青蓝紫）+ 2 排 14 格持久化「存色盘」。
+- **三侧分栏诊断报告 & 脱敏 OpLog**：关于页一键导出按「公共信息 / Root 与 LSPosed / 荣耀侧 / OPPO 侧 / 小米侧 / 共享通道与面板 / 卡片与开关 / 异常摘要」分段的完整诊断报告，并对卡号 identity 与签名 URL 全面掩码脱敏。
 
 ### 界面与交互
-- **Miuix `0.9.5-rc05` 与 `AndroidLiquidGlass 2.0.2` 集成**：接入 `miuix-icons-symbol`、`miuix-squircle`、`miuix-blur` 与 `WindowDialog` / `WindowBottomSheet` 窗口级弹窗，并引入 `io.github.kyant0:backdrop:2.0.2` 与 `shapes:1.2.1`。
+- **Miuix `0.9.5-rc06` 与 `AndroidLiquidGlass 2.0.2` 集成**：全量升级至 Miuix `0.9.5-rc06`（含 `miuix-ui`、`miuix-preference`、`miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav`、`miuix-material`、`miuix-glass`）与 `io.github.kyant0:backdrop:2.0.2` / `shapes:1.2.1`；引入官方 `BgEffect` 动态渐变背景（支持「主题设置」切换 **OS2 / OS3** 变体与「动态背景全屏」常驻开关）、原生 **玻璃效果**（`GlassTopAppBar`、`GlassNavigationBar`、`GlassSegmentedTabRow`、`GlassDialog`、`GlassBottomSheet`、`GlassDropdownPreference`、`GlassCard`、`GlassIconButton`）、首页与编辑页同款方向滑动 + 零重组绘制期缓存动效模糊、普通底栏与关于页顶栏模糊全页统一，以及 `VerticalScrollBar` / `overScrollVertical`。
+- **第二套界面风格 COUI-Kit `17.0.1` 双主题适配与平滑风格切换**：新增 `io.github.itoseo:coui:17.0.1` 与 `coui-icons:17.0.1`（ColorOS 17 设计语言，纯 Compose 无 Material 3 依赖），实现主页（下拉刷新、折叠状态跨标签保持、方向滑动 + 动效模糊）、关于（与主页对齐的顶部渐进模糊遮罩）、主题设置（固定锚定右侧的弹出列表、界面缩放关键点震动反馈）、开源支持与卡面编辑页（工作台越界裁剪、顶部渐进模糊遮罩及分段导航栏浮动流光轮廓）完整 UI/UX 适配；基于已安装钱包自动选择默认主题（OPPO/欧加系默认 COUI、荣耀/小米默认 Miuix、Android 12 以下自动回退 Miuix），亦可在「主题设置 → 界面风格」手动切换并附带柔焦缩放淡入淡出过渡动画；「开源支持」页补充致谢 `COUI-Kit`（MPL-2.0）。
 - **多 Activity 原生系统级预测性返回**：将「外观设置」「开源支持」「卡面编辑」拆分为独立轻量级 Android Activity（`ThemeSettingsActivity` / `OpenSourceActivity` / `EditorActivity`），配进程级共享 `AppAppearanceStore` 与防白屏窗口底色同步；全面激活 OS 原生 `TYPE_CROSS_ACTIVITY` 与 `TYPE_RETURN_TO_HOME` 预测性返回动画与全边缘系统 `<` 返回指示器，完美适应人类自然斜向弧线与变速手势；`MainActivity` 内置 `!isTaskRoot` 启动守卫防止后台切回重启或覆叠。
 - **主页状态指示灯三色重做**：红（未激活或无卡）/ 黄（检测中或卡面不可读）/ 绿（激活且卡片与卡面均正常），并修复加载圆圈尺寸与居中对齐。
 - **编辑页零闪烁直达体验**：冷启动直开编辑页时同步播种底图缓存与卡面原图快照（不再延迟闪现/丢失「当前卡面」瓷贴），预热字体资源消除首开卡顿；返回主页保持滚动位置。
 
 ### 性能与架构
 - **libxposed API 102 全量迁移**：移除旧版 Xposed stub 与 legacy 元数据，全面切换现代模块元数据。
-- **Lanczos3 流式低内存重写与分级渲染**：预览/缩略图采用采样解码 + bilinear，导出启用流式 Lanczos3 + LUT + 缓存分级 + 3 趟可分离边缘钳位背景模糊，3x/10x 保存速度大幅提升且内存峰值显著下降；拖动/旋转/缩放仅在 Draw 阶段读取实时状态，不再每帧触发整页重组。
+- **模块化数据层、细粒度并发与缓存提速**：拆分解耦 `AtomicFiles`、`EngineProcessStore`、`CardAssetStore`、`CardArchiveManager`、`ImageProcessing`、`HomeDataController` 与 `AboutShared`；重构 `OpLog` 为线程安全 `DateTimeFormatter` + 内存环形缓冲 + 异步合并落盘；修复 `PanelBridgeServer` 多进程连接饥饿、`HELLO` 目标错发与删除卡面重连复活问题；为 `report.json` / `config.json` 引入 `(mtime, size)` 内存缓存并将耗时渲染/桥接推送移出配置锁；消除双主题首页主线程磁盘 IO 与缩略图缓存强清闪烁。
+- **Lanczos3 流式低内存重写与分级渲染**：预览/缩略图采用采样解码 + bilinear + `fileStamp` 校验 WebP 缓存，导出启用头解码尺寸探测、流式 Lanczos3（零分配窗口清理）+ LUT + 3 趟除法 LUT 可分离边缘钳位背景模糊，修复并发 Paint/Typeface 竞态与贴纸临时 Bitmap 泄露，3x/10x 保存速度大幅提升且内存峰值显著下降；拖动/旋转/缩放仅在 Draw 阶段读取实时状态，不再每帧触发整页重组。
 
 ### 修复与变更
-- 修复从编辑页返回桌面再重新打开应用时因 `AppRoute.Editor.type` 与 `kotlinx.serialization` 多态鉴别器冲突导致的崩溃重启；修复荣耀钱包 11.0.4.300 混淆类名变更、荣耀门禁卡 `xi#j` 预览/替换与双向保存、文字发光/描边离屏渲染错位及大半径截断、OPPO 占位卡过滤/包可见性/卡片去重、编辑页返回双层动画与主页缩略图刷新等问题。
-- 软件正式更名为 **「药做卡面」**（包名不变）；开源协议由 Apache-2.0 更换为 **GPL-3.0**；关于页精简分段冗余小标题、调整致谢说明并将完整「开源支持」迁入独立二级页。
+- 修复从编辑页返回桌面再重新打开应用时因 `AppRoute.Editor.type` 与 `kotlinx.serialization` 多态鉴别器冲突导致的崩溃重启；修复主页滚动收起后前往关于页切换界面风格再返回主页时大标题未按预期折叠、以及 Miuix 顶部渐进模糊消失的问题；修复协程取消时首页误弹「刷新失败」提示、荣耀钱包 11.0.4.300 混淆类名变更、荣耀门禁卡 `xi#j` 预览/替换与双向保存、文字发光/描边离屏渲染错位及大半径截断、OPPO 占位卡过滤/包可见性/卡片去重、编辑页返回双层动画与主页缩略图刷新等问题；修复 Miuix 浅色模式编辑页预览下方分界线（收窄 `CardFacePreview` 阴影并提升预览层 `zIndex` 与底边距，消除与下方工作台 `layerBackdrop` 交界处的水平截断线）。
+- 软件正式更名为 **「药做卡面」**（包名不变）；开源协议由 Apache-2.0 更换为 **GPL-3.0**；关于页精简分段冗余小标题、新增作者卡片、调整致谢说明并将完整「开源支持」迁入独立二级页。
 
 ---
 
-## [Unreleased]
+## [0.2.33] - 2026-12-15
 
-（暂无）
+> 版本号更新至 `0.2.33`（`versionCode = 1`），通过 Pull Request（`feat/v0.2.33-transit-presets-and-polish`）提交至 `main`（不直接合并）并以 **Pre-release** 发布。
+
+### 新增与优化
+- **编辑页「贴纸预设」—— 全国真实官方交通联合卡版式 + 自定义预设导入/导出**（`assets/transit_logos/*.png`、`BuiltinTransitPresets.kt`、`StickerPresetModels.kt`、`StickerPresetStore.kt`、`StickerPresetSheet.kt`、`EditorScreen.kt`）：
+  - 采集并逐一核验 **53 枚真实官方透明 PNG 标志**（含官方无边/白边两套「交通联合」标，以及覆盖通用、直辖市、华南、华东、华中、东北、西南、西北与港澳的真实地方「xx通」与市民卡官标，共 **55 套**纯贴纸排版预设，完全不触碰卡面底图）；
+  - 预设浏览器缩略卡片直接异步解码并渲染真实官方 PNG 标志，支持按地区筛选、城市/省份/拼音关键词搜索、一键切换「替换贴纸 / 追加贴纸」、自由覆写交联角位（版面默认 / 交联右上 / 交联右下）与交联样式（默认 / 无边标 / 白边标）；
+  - 新增「我的预设」标签与一键「保存当前贴纸为预设」，支持重命名、删除、导出便携 `.zip` 预设包至 `Download/honor_cards_personality/`，以及带 Zip-Slip 与体积守卫的 `.zip` 导入（兼容贴纸预设 `preset.json` 与完整卡面压缩包 `config.json` 提取纯贴纸）。
+- **主题设置界面风格切换过渡动画**（`AppTheme.kt`）：在 `CardPersonalityTheme` 根节点对 `resolvedUiStyle`（Miuix ↔ COUI）加入平滑 `AnimatedContent` 淡入淡出、微缩放、底色渐变与瞬时柔焦过渡动效，消除切换风格时的瞬间割裂感，并守护系统栏对比度同步。
+- **Miuix 编辑页导航条拖动实时切换页面**（`LiquidGlassBottomBar.kt`、`AdaptiveEditorUi.kt`）：同步 COUI 同款跟手体验，为 Miuix 液态玻璃四栏（`LiquidGlassEditorTabs`）、原生玻璃分段条（`GlassSegmentedTabRow`）与标准分段条（`TabRowWithContour`）统一接入拖动跨项即时切页与触觉反馈。
+
+### 修复
+- **修复切换界面风格后返回主页大标题未折叠及 Miuix 顶部模糊消失**（`AppRoot.kt`、`HomeScreen.kt`、`CouiHomeScreen.kt`）：
+  - 将 Miuix 与 COUI 的首页/关于页 `LazyListState` 拆分为独立实例并在切换风格时单次同步滚动位置，避免切换过渡动画期间同一状态被双侧同时挂载；
+  - 在 Miuix `HomeScreen` 与 COUI `CouiHomeScreen` 补充滚动恢复同步逻辑，确保从已下滑的主页前往关于页切换主题风格再返回后，大标题稳定保持收起状态且 Miuix 顶部渐进模糊完整保留。
+
+---
+
+## [0.2.32] - 2026-12-14
+
+> 版本号更新至 `0.2.32`（`versionCode = 1`），通过 Pull Request（`feat/v0.2.32-arch-perf-and-about`）提交至 `main`（不直接合并）并以 **Pre-release** 发布；完整整合自 `v0.2.31` 以来全部双主题 UI 升级、小米智能卡深度适配（r2–r4）、软件架构与后端性能优化及关于页更新。
+
+### 软件架构与后端性能优化
+- **公共原子文件与进程心跳单一事实源**（`AtomicFiles.kt`、`EngineProcessStore.kt`、`FaceProvider.kt`、`PanelBridgeServer.kt`）：
+  - 统一原本分散在 6 处的 `.tmp + renameTo` 写入逻辑，使用独立临时文件名防止并发覆盖，异常自动回滚；
+  - 统一 `FaceProvider` 与 `PanelBridgeServer` 对 `oppo_engine_processes.json` / `oppo_engine.json` 的缓存、锁与分侧来源归类（`xiaomi` / `oppo` / `hook`）。
+- **`OpLog` 线程安全与内存环形缓冲**（`OpLog.kt`）：
+  - 以不可变 `DateTimeFormatter` 替换非线程安全的 `SimpleDateFormat`；
+  - 引入 300 条内存 `ArrayDeque` 环形缓冲与 150ms 合并防抖守护线程异步落盘，消除高频写盘阻塞；`maskUrl` 改为纯 JVM 解析以稳定处理含中文路径 URL。
+- **`PanelBridgeServer` 多进程并发与快照修复**（`PanelBridgeServer.kt`）：
+  - 将单线程 `rxExecutor` 升级为 `newCachedThreadPool` 守护线程池，修复多钱包进程并发连接时后续连接饥饿阻塞的问题；
+  - 修复 `HELLO` 响应与 `REQ_CARDS` 精准发往对应发送方连接，拆分每连接独立写锁；
+  - 为 `bridge_snapshot.json` 增加内存缓存并在 `pushFaceDelete` 时同步移除已删卡面，防止钱包重连后旧卡面复活。
+- **`FaceRepository` 模块拆分、细粒度锁与 `report.json` 缓存**（`FaceRepository.kt`、`CardAssetStore.kt`、`CardArchiveManager.kt`）：
+  - 按领域拆分媒体/字体/原图快照管理（`CardAssetStore`）与 ZIP/PNG 归档导入导出（`CardArchiveManager`），保持原有 `FaceRepository` 公开 Facade 100% 兼容；
+  - 为 `report.json` 增加 `(lastModified, length)` 校验的 `ReportSnapshot` 内存缓存，并分离 `storeLock` / `reportLock`，将耗时的渲染与桥接推送移出配置锁，同时在导出/清除后精准失效对应缩略图缓存。
+- **渲染与图像处理并发安全与提速**（`FaceRenderer.kt`、`ImageProcessing.kt`）：
+  - 拆分 `Lanczos3` / `BackgroundBlur` / `ScaledFaceCache` 至独立 `ImageProcessing.kt`；修复 `FaceTypefaces.cache`（`ConcurrentHashMap`）与 `bgPaint` 并发竞态、回收贴纸临时缩放 Bitmap；
+  - `adaptiveExportSize` 改为 `inJustDecodeBounds` 仅读尺寸头；优化 `Lanczos3` 零分配窗口清理与 `BackgroundBlur` 除法 LUT 加速；`FaceImageLoader` 升级为 `fileStamp` 校验缓存与原子 WebP 缩略图写入。
+- **双主题共享控制器与主线程零磁盘 IO**（`HomeDataController.kt`、`AboutShared.kt`、`HomeScreen.kt`、`CouiHomeScreen.kt`）：
+  - 合并 Miuix/COUI 首页重复的 260+ 行数据加载与状态管理逻辑，在单次后台 IO 中预计算所有卡片与卡类型配置（消除主线程读盘并修复按类型默认卡面作用域）；
+  - 移除缩略图组件每次刷新强清缓存的逻辑，修复 `runCatching` 捕获 `CancellationException` 误弹「刷新失败」提示的问题；
+  - 完成 `OppoBridge.kt` 与 `FaceProvider.kt` 残留敏感日志的统一脱敏，并新增 8 项纯 JVM 后端单元测试（全套 34/34 通过）。
+
+### 关于页与功能更新
+- **关于页新增作者卡片**（`AboutScreen.kt`、`CouiAboutScreen.kt`、`AboutShared.kt`、`author_sofa_avatar.jpg`）：在 Miuix 与 COUI 双主题「关于」页的「主题设置」上方新增作者卡片，展示用户头像、名称 **SOFA沙发**、简介 **Ciallo～(∠・ω< )⌒☆**，点击跳转至 `https://github.com/sofa7320`。
+- **更新荣耀钱包支持版本号**（`WalletCatalog.kt`）：荣耀钱包支持版本由 `11.0.3.305` 更新为 **`11.0.4.300`**。
+
+### 小米智能卡适配与三侧诊断报告重构（整合 DSH-Lead r2–r4）
+- **混淆鲁棒卡面替换引擎（`com.miui.tsmclient` `26.10.09.4.f`）**：新增零依赖 `DexClassIndex` 按 DEX 源文件名自动发现 `CustomGlideUrl`（`util.o0`）、`RequestManager` 与适配器/详情页绑定器（`CleanCardListAdapter` / `ChildCardListAdapter` / `SlideView`）；以类型安全的 `java.io.File` 替换 Glide 模型；引入 `XiaomiFacePolicy` 严格正面证据门禁、`XiaomiCardClassifier` 精准区分门禁/银行/交通/车钥匙、`XiaomiArtworkIndex` 多卡共享 URL 隔离、`XiaomiCardNaming` 按钱包官方 `resolveCardName` 逻辑优先显示真实银行名（`mBankName`），以及 `XiaomiReportReconciler` 自动迁移 r2 误标配置；移除双主题首页状态卡多余的小米检测提示块（保留空态引导）。
+- **分侧诊断报告与桥接脱敏**：`DiagnosticExporter` 重构为「荣耀侧 / OPPO 侧 / 小米侧」三侧独立结论与现场证据，并修复外部命令超时阻塞；`PanelBridgeServer` 按钱包类型打标心跳并对非 OPPO 钱包跳过无效端口回推；全链路 26 项小米单测通过。
+
+### 双主题 UI/UX 升级（Miuix `0.9.5-rc06` & COUI-Kit `17.0.1`）
+- **修复 Miuix 浅色模式编辑页预览下方明显分界线**（`CardFacePreview.kt` / `EditorScreen.kt`）：收窄预览卡片阴影范围并柔化投影透明度，同时为上方预览区增加 `zIndex` 与底部留白，彻底消除预览下方工作台 `layerBackdrop` 边缘截断线。
+- **接入 COUI-Kit `17.0.1` 作为第二套界面风格**（`app/build.gradle.kts`、`AndroidManifest.xml`、`AppTheme.kt`、`EditorPrefs.kt`、`ui/coui/*`、`AdaptiveEditorUi.kt`、`PanelDialog.kt`、`EditorScreen.kt`、`OpenSourceScreen.kt`、`ThemeSettingsScreen.kt`、`AppRoot.kt`、`SubpageActivities.kt`）：
+  - 基于已安装钱包自动识别默认界面风格（OPPO/欧加系默认 COUI，荣耀/小米默认 Miuix，Android 12 以下自动回退 Miuix），并在「主题设置 → 界面风格」提供手动切换（固定灰字提示「可切换Miuix或COUI风格」）与 COUI「流光轮廓」开关；
+  - 完整实现 COUI 主页（下拉刷新圆环防裁切、标题折叠跨标签保持、方向滑动 + 动效模糊）、关于页（同步高度顶部渐进模糊遮罩）、主题设置页（弹出列表固定右侧锚定、界面缩放 4 关键点震动反馈）、开源支持页（致谢 `COUI-Kit` MPL-2.0）与卡面编辑页（工作台裁剪、顶部渐进模糊遮罩及 API 34+ 浮动流光导航栏）。
+- **Miuix `0.9.5-rc06` 全面升级与动效模糊性能调优**（`app/build.gradle.kts`、`ui/components/effect/*`、`MiuixChrome.kt`、`MainShellScreen.kt`、`HomeScreen.kt`、`AboutScreen.kt`、`ThemeSettingsScreen.kt`、`OpenSourceScreen.kt`、`EditorScreen.kt`）：
+  - 全量升级 `top.yukonga.miuix.kmp:*` 至 `0.9.5-rc06` 并接入 `miuix-material`、`miuix-glass`（`GlassTopAppBar`、`GlassNavigationBar`、`GlassSegmentedTabRow`、`GlassDialog`、`GlassBottomSheet`、`GlassDropdownPreference`、`GlassCard`、`GlassIconButton`）；
+  - 移植 Miuix `0.9.5-rc06` 官方 `BgEffect` 着色器，新增「动态背景变体（OS2 / OS3）」与「动态背景全屏」常驻开关；
+  - 首页标签切换升级为与编辑页同款方向滑动 + 绘制期零重组/2px 量化缓存 `miuixTransitionBlur` 动效模糊，同步普通底栏与关于页顶栏渐进模糊。
 
 ## [0.2.31] - 2026-12-11
 
