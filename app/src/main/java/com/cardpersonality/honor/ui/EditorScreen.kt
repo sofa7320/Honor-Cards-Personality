@@ -93,12 +93,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cardpersonality.honor.FaceGeometry
 import com.cardpersonality.honor.FaceImageLoader
 import com.cardpersonality.honor.FaceTypefaces
+import com.cardpersonality.honor.data.BuiltinTransitPreset
+import com.cardpersonality.honor.data.BuiltinTransitPresets
 import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.data.CardTypes
 import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.data.StickerKind
+import com.cardpersonality.honor.data.StickerPresetStore
 import com.cardpersonality.honor.data.StickerSpec
+import com.cardpersonality.honor.data.TUnionBadgeOverride
+import com.cardpersonality.honor.data.TUnionCornerOverride
+import com.cardpersonality.honor.data.UserStickerPreset
 import com.cardpersonality.honor.ui.components.CardFacePreview
 import com.cardpersonality.honor.ui.components.EditorArrowRow
 import com.cardpersonality.honor.ui.components.EditorButton
@@ -122,6 +128,9 @@ import com.cardpersonality.honor.ui.components.LiquidGlassEditorTabs
 import com.cardpersonality.honor.ui.components.PanelAction
 import com.cardpersonality.honor.ui.components.PanelBottomSheet
 import com.cardpersonality.honor.ui.components.PanelDialog
+import com.cardpersonality.honor.ui.components.RenameStickerPresetDialog
+import com.cardpersonality.honor.ui.components.SaveStickerPresetDialog
+import com.cardpersonality.honor.ui.components.StickerPresetBottomSheet
 import com.cardpersonality.honor.ui.components.adaptiveShapeBackground
 import com.cardpersonality.honor.ui.components.adaptiveShapeClip
 import com.cardpersonality.honor.ui.components.captureLiquidGlassBackdrop
@@ -165,6 +174,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Hide
 import top.yukonga.miuix.kmp.icon.symbol.Image as ImageIcon
 import top.yukonga.miuix.kmp.icon.symbol.Import
 import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Reset
@@ -335,7 +345,24 @@ fun EditorScreen(
     var exportPngRunning by remember { mutableStateOf(false) }
     var importZipRunning by remember { mutableStateOf(false) }
     var showLayersSheet by remember { mutableStateOf(false) }
+    var showStickerPresets by remember { mutableStateOf(false) }
+    var stickerPresetInitialTab by remember { mutableIntStateOf(0) }
+    var userStickerPresets by remember { mutableStateOf<List<UserStickerPreset>>(emptyList()) }
+    var presetBusy by remember { mutableStateOf(false) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var renamePresetTarget by remember { mutableStateOf<UserStickerPreset?>(null) }
+    var retainedRenamePreset by remember { mutableStateOf<UserStickerPreset?>(null) }
+    var deletePresetTarget by remember { mutableStateOf<UserStickerPreset?>(null) }
+    var retainedDeletePreset by remember { mutableStateOf<UserStickerPreset?>(null) }
     var renameStickerId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(showStickerPresets) {
+        if (showStickerPresets) {
+            userStickerPresets = withContext(Dispatchers.IO) {
+                StickerPresetStore.listUserPresets(ctx)
+            }
+        }
+    }
     var retainedRenameSticker by remember { mutableStateOf<StickerSpec?>(null) }
     var colorPickerRequest by remember { mutableStateOf<ColorPickerRequest?>(null) }
     var retainedColorRequest by remember { mutableStateOf<ColorPickerRequest?>(null) }
@@ -737,6 +764,144 @@ fun EditorScreen(
         }
     }
 
+    val presetZipImportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !presetBusy) {
+            presetBusy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    StickerPresetStore.importPresetZip(ctx, uri)
+                }
+                val refreshed = withContext(Dispatchers.IO) {
+                    StickerPresetStore.listUserPresets(ctx)
+                }
+                userStickerPresets = refreshed
+                presetBusy = false
+                if (result.ok && result.preset != null) {
+                    stickerPresetInitialTab = 1
+                    Toast.makeText(
+                        ctx,
+                        "已导入预设「${result.preset.name}」（${result.preset.stickers.size} 个贴纸）",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        ctx,
+                        "导入预设失败：" + (result.error ?: "未知错误"),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+        }
+    }
+
+    fun pickPresetZip() {
+        runCatching {
+            presetZipImportPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+        }.onFailure {
+            Toast.makeText(ctx, "无法打开文件选择器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun applyStickersToCard(
+        label: String,
+        newStickers: List<StickerSpec>,
+        replaceExisting: Boolean,
+    ) {
+        ensureBaseImageThen { baseError ->
+            if (baseError == null) {
+                val combined = if (replaceExisting) {
+                    newStickers
+                } else {
+                    newStickers + cfg.stickers
+                }
+                cfg = cfg.copy(stickers = combined)
+                selectedSticker.value = null
+                showStickerPresets = false
+                Toast.makeText(ctx, "已应用「$label」贴纸排版", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun applyBuiltinTransitPreset(
+        preset: BuiltinTransitPreset,
+        cornerOverride: TUnionCornerOverride,
+        badgeOverride: TUnionBadgeOverride,
+        replaceExisting: Boolean,
+    ) {
+        if (presetBusy) return
+        presetBusy = true
+        scope.launch {
+            val stickers = withContext(Dispatchers.IO) {
+                runCatching {
+                    StickerPresetStore.materializeBuiltinStickers(ctx, preset, cornerOverride, badgeOverride)
+                }.getOrNull()
+            }
+            presetBusy = false
+            if (!stickers.isNullOrEmpty()) {
+                applyStickersToCard(preset.title, stickers, replaceExisting)
+            } else {
+                Toast.makeText(ctx, "生成预设贴纸失败，请重试", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun applyUserStickerPreset(
+        preset: UserStickerPreset,
+        replaceExisting: Boolean,
+    ) {
+        if (presetBusy) return
+        presetBusy = true
+        scope.launch {
+            val stickers = withContext(Dispatchers.IO) {
+                runCatching {
+                    StickerPresetStore.materializeUserStickers(ctx, preset)
+                }.getOrNull()
+            }
+            presetBusy = false
+            if (!stickers.isNullOrEmpty()) {
+                applyStickersToCard(preset.name, stickers, replaceExisting)
+            } else {
+                Toast.makeText(ctx, "应用自定义预设失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun exportUserStickerPreset(preset: UserStickerPreset) {
+        if (presetBusy) return
+        presetBusy = true
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                StickerPresetStore.exportPresetZip(ctx, preset)
+            }
+            presetBusy = false
+            if (res.ok) {
+                Toast.makeText(ctx, "已导出贴纸预设：" + res.path, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(ctx, "导出失败：" + (res.error ?: "未知错误"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    fun exportCurrentStickersPreset() {
+        if (presetBusy) return
+        presetBusy = true
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                StickerPresetStore.exportStickersAsPresetZip(
+                    ctx = ctx,
+                    name = "${target.title}_贴纸",
+                    stickers = cfg.stickers,
+                )
+            }
+            presetBusy = false
+            if (res.ok) {
+                Toast.makeText(ctx, "已导出当前贴纸预设：" + res.path, Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(ctx, "导出失败：" + (res.error ?: "未知错误"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun useCurrentFaceAsSource() {
         scope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -1003,6 +1168,117 @@ fun EditorScreen(
                 },
                 onCfgChange = { cfg = it },
             )
+
+            StickerPresetBottomSheet(
+                show = showStickerPresets,
+                initialTab = stickerPresetInitialTab,
+                currentStickers = cfg.stickers,
+                userPresets = userStickerPresets,
+                busy = presetBusy,
+                editorColors = editorColors,
+                onDismiss = { showStickerPresets = false },
+                onApplyBuiltin = { preset, cornerOverride, badgeOverride, replaceExisting ->
+                    applyBuiltinTransitPreset(preset, cornerOverride, badgeOverride, replaceExisting)
+                },
+                onApplyUserPreset = { preset, replaceExisting ->
+                    applyUserStickerPreset(preset, replaceExisting)
+                },
+                onRequestSaveCurrent = { showSavePresetDialog = true },
+                onImportPresetZip = { pickPresetZip() },
+                onExportUserPreset = { preset -> exportUserStickerPreset(preset) },
+                onExportCurrentStickers = { exportCurrentStickersPreset() },
+                onRequestRenameUserPreset = { preset ->
+                    retainedRenamePreset = preset
+                    renamePresetTarget = preset
+                },
+                onRequestDeleteUserPreset = { preset ->
+                    retainedDeletePreset = preset
+                    deletePresetTarget = preset
+                },
+            )
+
+            SaveStickerPresetDialog(
+                show = showSavePresetDialog,
+                defaultName = target.title.takeIf { it.isNotBlank() }?.let { "${it}排版" } ?: "自定义贴纸预设",
+                stickerCount = cfg.stickers.size,
+                editorColors = editorColors,
+                onDismiss = { showSavePresetDialog = false },
+                onConfirm = { name, note ->
+                    showSavePresetDialog = false
+                    if (!presetBusy && cfg.stickers.isNotEmpty()) {
+                        presetBusy = true
+                        scope.launch {
+                            val saved = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    StickerPresetStore.saveUserPreset(ctx, name, cfg.stickers, note)
+                                }.getOrNull()
+                            }
+                            userStickerPresets = withContext(Dispatchers.IO) {
+                                StickerPresetStore.listUserPresets(ctx)
+                            }
+                            presetBusy = false
+                            if (saved != null) {
+                                Toast.makeText(ctx, "已保存贴纸预设「${saved.name}」", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(ctx, "保存贴纸预设失败", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                },
+            )
+
+            val activeRenamePreset = renamePresetTarget ?: retainedRenamePreset
+            RenameStickerPresetDialog(
+                show = renamePresetTarget != null && activeRenamePreset != null,
+                preset = activeRenamePreset,
+                onDismiss = { renamePresetTarget = null },
+                onConfirm = { newName ->
+                    val targetPreset = renamePresetTarget
+                    renamePresetTarget = null
+                    if (targetPreset != null) {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                StickerPresetStore.renameUserPreset(ctx, targetPreset.id, newName)
+                            }
+                            userStickerPresets = withContext(Dispatchers.IO) {
+                                StickerPresetStore.listUserPresets(ctx)
+                            }
+                        }
+                    }
+                },
+            )
+
+            val activeDeletePreset = deletePresetTarget ?: retainedDeletePreset
+            PanelDialog(
+                show = deletePresetTarget != null && activeDeletePreset != null,
+                title = "删除贴纸预设？",
+                summary = "将永久删除自定义预设「${activeDeletePreset?.name.orEmpty()}」，不影响已应用的卡片。",
+                onDismissRequest = { deletePresetTarget = null },
+                actions = listOf(
+                    listOf(
+                        PanelAction(text = "取消", onClick = { deletePresetTarget = null }),
+                        PanelAction(
+                            text = "删除",
+                            primary = true,
+                            onClick = {
+                                val targetPreset = deletePresetTarget
+                                deletePresetTarget = null
+                                if (targetPreset != null) {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            StickerPresetStore.deleteUserPreset(ctx, targetPreset.id)
+                                        }
+                                        userStickerPresets = withContext(Dispatchers.IO) {
+                                            StickerPresetStore.listUserPresets(ctx)
+                                        }
+                                        Toast.makeText(ctx, "已删除预设", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                        ),
+                    ),
+                ),
+            )
         },
     ) { innerPadding ->
         val previewImage = com.cardpersonality.honor.ui.util.rememberFaceImageBitmap(cfg.imagePath, 1280)
@@ -1224,6 +1500,11 @@ fun EditorScreen(
                             onSelectSticker = { selectedSticker.value = it },
                             onAddText = { showAddText = true },
                             onAddImage = ::pickSticker,
+                            onOpenStickerPresets = { initialTab ->
+                                stickerPresetInitialTab = initialTab
+                                showStickerPresets = true
+                            },
+                            onSaveStickerPreset = { showSavePresetDialog = true },
                             onOpenFontPicker = { showFontPicker = true },
                             onOpenCustomColor = { spec, colorTarget ->
                                 val req = ColorPickerRequest(spec.id, colorTarget)
@@ -1771,6 +2052,8 @@ private fun EditorConsoleBody(
     onSelectSticker: (String?) -> Unit,
     onAddText: () -> Unit,
     onAddImage: () -> Unit,
+    onOpenStickerPresets: (initialTab: Int) -> Unit,
+    onSaveStickerPreset: () -> Unit,
     onOpenFontPicker: () -> Unit,
     onOpenCustomColor: (StickerSpec, String) -> Unit,
     onRequestRename: (String) -> Unit,
@@ -1900,6 +2183,8 @@ private fun EditorConsoleBody(
                             onSelect = onSelectSticker,
                             onAddText = onAddText,
                             onAddImage = onAddImage,
+                            onOpenStickerPresets = onOpenStickerPresets,
+                            onSaveStickerPreset = onSaveStickerPreset,
                             onRequestRename = onRequestRename,
                         )
                         2 -> AppElementsTab(
@@ -2221,6 +2506,8 @@ private fun StickersTab(
     onSelect: (String?) -> Unit,
     onAddText: () -> Unit,
     onAddImage: () -> Unit,
+    onOpenStickerPresets: (initialTab: Int) -> Unit,
+    onSaveStickerPreset: () -> Unit,
     onRequestRename: (String) -> Unit,
 ) {
     Row(
@@ -2262,6 +2549,46 @@ private fun StickersTab(
                 text = "添加图片",
                 style = editorColors.body1Style,
                 color = editorColors.onSecondaryVariant,
+            )
+        }
+    }
+
+    EditorSectionTitle("预设")
+    EditorGroupCard {
+        val hasStickers = cfg.stickers.isNotEmpty()
+        EditorArrowRow(
+            title = "全国交通联合与贴纸预设",
+            summary = "内置 ${BuiltinTransitPresets.ALL.size} 套全国各地交通联合卡版式，支持自定义保存与导入/导出",
+            isFirst = true,
+            isLast = !hasStickers,
+            isMultiItem = hasStickers,
+            startIcon = {
+                EditorSymbolIcon(
+                    symbol = MiuixIcons.Symbol.Layers,
+                    contentDescription = null,
+                    tint = editorColors.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            onClick = { onOpenStickerPresets(0) },
+        )
+        if (hasStickers) {
+            EditorDivider(16.dp)
+            EditorArrowRow(
+                title = "保存当前贴纸为预设",
+                summary = "保存当前 ${cfg.stickers.size} 个贴纸的排版与样式（不包含底图）",
+                isFirst = false,
+                isLast = true,
+                isMultiItem = true,
+                startIcon = {
+                    EditorSymbolIcon(
+                        symbol = MiuixIcons.Symbol.Download,
+                        contentDescription = null,
+                        tint = editorColors.onSurfaceActions,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                onClick = onSaveStickerPreset,
             )
         }
     }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -151,6 +153,30 @@ fun HomeScreen(
     val backdrop = rememberLayerBackdrop(backgroundColor = surfaceColor)
     val contentUnderTopBar by remember(listState) {
         derivedStateOf { listState.canScrollBackward }
+    }
+
+    // Reconcile fresh ScrollBehavior against an already-scrolled LazyListState (e.g. returning
+    // to Home after switching UI style from Theme Settings) so the large title stays collapsed
+    // and top-bar progressive blur remains active.
+    LaunchedEffect(listState, scrollBehavior) {
+        snapshotFlow {
+            Triple(
+                scrollBehavior.state.heightOffsetLimit,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+            )
+        }.collect { (limit, firstIdx, firstOff) ->
+            if (limit < -1f && !listState.isScrollInProgress) {
+                val isScrolled = firstIdx > 0 || firstOff > 0
+                if (isScrolled && scrollBehavior.state.heightOffset > limit + 1f) {
+                    scrollBehavior.state.heightOffset = limit
+                    val contentEst = (kotlin.math.abs(limit) + firstOff).coerceAtLeast(1f)
+                    if (scrollBehavior.state.contentOffset > -1f) {
+                        scrollBehavior.state.contentOffset = -contentEst
+                    }
+                }
+            }
+        }
     }
 
     val baseTextStyles = MiuixTheme.textStyles

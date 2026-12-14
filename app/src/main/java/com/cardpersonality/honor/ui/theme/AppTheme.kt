@@ -7,12 +7,23 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -22,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +43,7 @@ import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.cardpersonality.honor.data.WalletScope
 import com.cardpersonality.honor.ui.WalletProbe
+import com.cardpersonality.honor.ui.components.miuixTransitionBlur
 import com.cardpersonality.honor.ui.util.EditorPrefs
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.layout.CouiPageDefaults
@@ -309,40 +322,98 @@ fun CardPersonalityTheme(content: @Composable () -> Unit) {
         Density(baseDensity.density * appearanceState.uiScale, baseDensity.fontScale)
     }
 
+    val targetRootBg = when (resolvedStyle) {
+        ResolvedUiStyle.COUI -> CouiPageDefaults.themeColors(dark = isDark).background
+        ResolvedUiStyle.MIUIX -> if (isDark) Color(0xFF000000) else Color(0xFFF7F7F7)
+    }
+    val animatedRootBg by animateColorAsState(
+        targetValue = targetRootBg,
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+        label = "uiStyleRootBg",
+    )
+
+    val styleTransitionBlur = remember { Animatable(0f) }
+    var lastResolvedStyle by remember { mutableStateOf(resolvedStyle) }
+    LaunchedEffect(resolvedStyle) {
+        if (lastResolvedStyle != resolvedStyle) {
+            lastResolvedStyle = resolvedStyle
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                styleTransitionBlur.snapTo(5f)
+                styleTransitionBlur.animateTo(
+                    0f,
+                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                )
+            } else {
+                styleTransitionBlur.snapTo(0f)
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalAppAppearanceState provides appearanceState,
-        LocalResolvedUiStyle provides resolvedStyle,
         LocalDensity provides scaledDensity,
     ) {
-        if (resolvedStyle == ResolvedUiStyle.COUI) {
-            CouiTheme(darkTheme = isDark) {
-                CompositionLocalProvider(
-                    LocalCouiDarkTheme provides isDark,
-                    LocalCouiContourGlowEnabled provides appearanceState.couiContourGlowEnabled,
-                ) {
-                    val pageBg = CouiPageDefaults.themeColors(dark = isDark).background
-                    SyncSystemBarContrast(isLight = !isDark, surfaceArgb = pageBg.toArgb())
-                    ProvideCouiMenuBackdrop { windowSource ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(pageBg)
-                                .then(windowSource),
-                        ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(animatedRootBg)
+                .miuixTransitionBlur { styleTransitionBlur.value },
+        ) {
+            AnimatedContent(
+                targetState = resolvedStyle,
+                transitionSpec = {
+                    (fadeIn(tween(durationMillis = 300, easing = FastOutSlowInEasing)) +
+                        scaleIn(
+                            initialScale = 0.982f,
+                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                        )) togetherWith
+                        (fadeOut(tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
+                            scaleOut(
+                                targetScale = 1.016f,
+                                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                            ))
+                },
+                modifier = Modifier.fillMaxSize(),
+                label = "uiStyleCrossfade",
+            ) { style ->
+                val isCurrentTarget = style == resolvedStyle
+                CompositionLocalProvider(LocalResolvedUiStyle provides style) {
+                    if (style == ResolvedUiStyle.COUI) {
+                        CouiTheme(darkTheme = isDark) {
+                            CompositionLocalProvider(
+                                LocalCouiDarkTheme provides isDark,
+                                LocalCouiContourGlowEnabled provides appearanceState.couiContourGlowEnabled,
+                            ) {
+                                val pageBg = CouiPageDefaults.themeColors(dark = isDark).background
+                                if (isCurrentTarget) {
+                                    SyncSystemBarContrast(isLight = !isDark, surfaceArgb = pageBg.toArgb())
+                                }
+                                ProvideCouiMenuBackdrop { windowSource ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(pageBg)
+                                            .then(windowSource),
+                                    ) {
+                                        content()
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val controller = remember(appearanceState.themeMode) {
+                            ThemeController(colorSchemeMode = appearanceState.themeMode.miuixMode)
+                        }
+                        MiuixTheme(controller = controller) {
+                            val surface = MiuixTheme.colorScheme.surface
+                            val isLight = surface.luminance() > 0.5f
+                            if (isCurrentTarget) {
+                                SyncSystemBarContrast(isLight = isLight, surfaceArgb = surface.toArgb())
+                            }
                             content()
                         }
                     }
                 }
-            }
-        } else {
-            val controller = remember(appearanceState.themeMode) {
-                ThemeController(colorSchemeMode = appearanceState.themeMode.miuixMode)
-            }
-            MiuixTheme(controller = controller) {
-                val surface = MiuixTheme.colorScheme.surface
-                val isLight = surface.luminance() > 0.5f
-                SyncSystemBarContrast(isLight = isLight, surfaceArgb = surface.toArgb())
-                content()
             }
         }
     }

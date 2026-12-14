@@ -29,7 +29,7 @@
   - Kotlin `2.5.0`（Compose Compiler + Serialization）
   - Android `compileSdk 37.2` + `buildToolsVersion 37.0.0`（`minSdk 28`，`targetSdk 36`）
   - 双主题纯 Compose UI（无 Material 3）：Miuix `0.9.5-rc06`（`miuix-ui`、`miuix-preference`、`miuix-icons-symbol`、`miuix-squircle`、`miuix-blur`、`miuix-nav`、`miuix-material`、`miuix-glass`）+ AndroidLiquidGlass（`io.github.kyant0:backdrop:2.0.2`、`io.github.kyant0:shapes:1.2.1`）+ **COUI-Kit `17.0.1`**（`io.github.itoseo:coui:17.0.1`、`io.github.itoseo:coui-icons:17.0.1`）
-- **版本策略**：`versionCode` 永久固定为 `1`，`versionName` 随版本递增（当前 `0.2.32`）。
+- **版本策略**：`versionCode` 永久固定为 `1`，`versionName` 随版本递增（当前 `0.2.33`）。
 
 ## 工作进度索引
 
@@ -50,3 +50,4 @@
 | 2026-12-14 | DSH-Lead | 小米适配 r3：依据真机诊断修复银行卡/交通卡漏识别与门禁卡误判为交通卡；绑定上下文修复 + 卡种分类 + 旧数据迁移；22/22 单测、独立复审通过、clean 构建交付（`0.2.31` 不升版，无 PR/Release，无真机） | 已完成（无真机） | [2026-12-14_dsh_xiaomi-r3-types-and-fields.md](./2026-12-14_dsh_xiaomi-r3-types-and-fields.md) |
 | 2026-12-14 | DSH-Lead | 小米适配 r4：银行卡显示真实银行名（钱包官方 `resolveCardName` 逻辑取 `mBankName`）；按用户授权移除 Miuix/COUI 首页模块状态卡的小米检测提示块；26/26 单测、独立复审通过、clean 构建交付（`0.2.31` 不升版，无 PR/Release，无真机） | 已完成（无真机） | [2026-12-14_dsh_xiaomi-r4-bank-name-and-ui-cleanup.md](./2026-12-14_dsh_xiaomi-r4-bank-name-and-ui-cleanup.md) |
 | 2026-12-14 | Antigravity | `v0.2.32` 软件架构与后端优化（`AtomicFiles` / `EngineProcessStore` / `OpLog` 内存环形缓冲 / `PanelBridgeServer` 多进程并发与删除同步 / `FaceRepository` 模块拆分与 `report.json` 缓存 / `FaceRenderer` 并发安全与 LUT 模糊 / 双主题 `HomeDataController`）、关于页 `SOFA沙发` 作者卡片与荣耀钱包 `11.0.4.300` 更新、34/34 单测与荣耀实机验收、PR 与 Pre-release 发布 | 已完成 | [2026-12-14_antigravity_v0232-arch-perf-and-about.md](./2026-12-14_antigravity_v0232-arch-perf-and-about.md) |
+| 2026-12-15 | Antigravity | `v0.2.33` 全国 55 套真实官方 PNG 交通联合贴纸预设与自定义导入/导出、Miuix↔COUI 界面风格切换动画、跨主题返回主页标题折叠与 Miuix 顶部模糊修复、Miuix 编辑页导航条拖动实时切页、37/37 单测与荣耀实机验收、PR 与 Pre-release 发布 | 已完成 | [2026-12-15_antigravity_v0233-real-transit-presets-and-polish.md](./2026-12-15_antigravity_v0233-real-transit-presets-and-polish.md) |

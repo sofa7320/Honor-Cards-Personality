@@ -21,6 +21,7 @@ import com.cardpersonality.honor.FaceTypefaces
 import com.cardpersonality.honor.OpenSourceActivity
 import com.cardpersonality.honor.ThemeSettingsActivity
 import com.cardpersonality.honor.ui.coui.CouiMainShellScreen
+import com.cardpersonality.honor.ui.theme.AppAppearanceStore
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.theme.LocalResolvedUiStyle
@@ -41,9 +42,44 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun CardPersonalityApp() {
     val ctx = LocalContext.current
     var homeSnapshot by remember { mutableStateOf<HomeSnapshot?>(null) }
-    val homeListState = rememberLazyListState()
-    val aboutListState = rememberLazyListState()
+    val miuixHomeListState = rememberLazyListState()
+    val couiHomeListState = rememberLazyListState()
+    val miuixAboutListState = rememberLazyListState()
+    val couiAboutListState = rememberLazyListState()
     var selectedTab by remember { mutableIntStateOf(0) }
+    val appAppearance = remember(ctx) { AppAppearanceStore.get(ctx) }
+    var lastSyncedStyle by remember { mutableStateOf(appAppearance.resolvedUiStyle) }
+
+    // Mirror scroll offsets ONCE per UI style change while keeping distinct LazyListState
+    // instances so AnimatedContent crossfade never double-attaches one state to two LazyColumns.
+    LaunchedEffect(appAppearance.resolvedUiStyle) {
+        val target = appAppearance.resolvedUiStyle
+        if (lastSyncedStyle != target) {
+            val (srcHome, dstHome) = if (target == ResolvedUiStyle.COUI) {
+                miuixHomeListState to couiHomeListState
+            } else {
+                couiHomeListState to miuixHomeListState
+            }
+            val (srcAbout, dstAbout) = if (target == ResolvedUiStyle.COUI) {
+                miuixAboutListState to couiAboutListState
+            } else {
+                couiAboutListState to miuixAboutListState
+            }
+            runCatching {
+                dstHome.scrollToItem(
+                    srcHome.firstVisibleItemIndex,
+                    srcHome.firstVisibleItemScrollOffset,
+                )
+            }
+            runCatching {
+                dstAbout.scrollToItem(
+                    srcAbout.firstVisibleItemIndex,
+                    srcAbout.firstVisibleItemScrollOffset,
+                )
+            }
+            lastSyncedStyle = target
+        }
+    }
 
     // Pre-warm system font resolution off the main thread so opening the Editor after cold start
     // does not stutter while scanning/resolving CJK & Latin font families.
@@ -105,8 +141,8 @@ fun CardPersonalityApp() {
                     onOpenOpenSource = openOpenSource,
                     homeSnapshot = homeSnapshot,
                     onSnapshot = { snapshot -> homeSnapshot = snapshot },
-                    homeListState = homeListState,
-                    aboutListState = aboutListState,
+                    homeListState = couiHomeListState,
+                    aboutListState = couiAboutListState,
                     allowAutoRefresh = true,
                 )
             } else {
@@ -119,8 +155,8 @@ fun CardPersonalityApp() {
                     onOpenOpenSource = openOpenSource,
                     homeSnapshot = homeSnapshot,
                     onSnapshot = { snapshot -> homeSnapshot = snapshot },
-                    homeListState = homeListState,
-                    aboutListState = aboutListState,
+                    homeListState = miuixHomeListState,
+                    aboutListState = miuixAboutListState,
                     allowAutoRefresh = true,
                 )
             }

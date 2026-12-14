@@ -6,6 +6,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,7 +50,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cardpersonality.honor.ui.coui.CouiSettingsArrowRow
@@ -64,6 +70,7 @@ import com.cardpersonality.honor.ui.coui.CouiSettingsSwitchRow
 import com.cardpersonality.honor.ui.coui.CouiTopBarIconButton
 import com.cardpersonality.honor.ui.theme.LocalResolvedUiStyle
 import com.cardpersonality.honor.ui.theme.ResolvedUiStyle
+import com.cardpersonality.honor.ui.util.Haptics
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonDefaults
@@ -813,15 +820,84 @@ fun EditorTabStrip(
             onSelect = onTabSelected,
             backdrop = backdrop,
             surfaceAlpha = if (miuixBlurEnabled) 1f else 0f,
-            modifier = modifier,
+            modifier = modifier.miuixTabDragSwitch(
+                tabCount = tabs.size,
+                selectedIndex = selectedIndex,
+                consumeDrag = false,
+                onTabSelected = onTabSelected,
+            ),
         )
     } else {
         TabRowWithContour(
             tabs = tabs,
             selectedTabIndex = selectedIndex,
             onTabSelected = onTabSelected,
-            modifier = modifier,
+            modifier = modifier.miuixTabDragSwitch(
+                tabCount = tabs.size,
+                selectedIndex = selectedIndex,
+                consumeDrag = true,
+                onTabSelected = onTabSelected,
+            ),
         )
+    }
+}
+
+/**
+ * Adds COUI-style live horizontal drag-to-switch support to Miuix editor tab bars so sliding
+ * a finger across segments switches pages immediately with haptic feedback.
+ */
+@Composable
+private fun Modifier.miuixTabDragSwitch(
+    tabCount: Int,
+    selectedIndex: Int,
+    consumeDrag: Boolean,
+    onTabSelected: (Int) -> Unit,
+): Modifier {
+    if (tabCount <= 1) return this
+    val ctx = LocalContext.current
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val latestSelected by rememberUpdatedState(selectedIndex.coerceIn(0, tabCount - 1))
+    val latestOnSelect by rememberUpdatedState(onTabSelected)
+
+    return this.pointerInput(tabCount, isLtr, consumeDrag) {
+        val touchSlop = viewConfiguration.touchSlop
+        fun xToIndex(x: Float): Int {
+            val w = size.width.toFloat().coerceAtLeast(1f)
+            val norm = (if (isLtr) x / w else 1f - x / w).coerceIn(0f, 0.9999f)
+            return (norm * tabCount).toInt().coerceIn(0, tabCount - 1)
+        }
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val downPos = down.position
+            var dragging = false
+            var lastCommitted = latestSelected
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val dx = change.position.x - downPos.x
+                val dy = change.position.y - downPos.y
+                if (!dragging) {
+                    if (kotlin.math.abs(dy) > touchSlop * 1.4f && kotlin.math.abs(dy) > kotlin.math.abs(dx) * 1.2f) {
+                        break
+                    }
+                    if (kotlin.math.abs(dx) > touchSlop * 0.55f && kotlin.math.abs(dx) >= kotlin.math.abs(dy) * 0.85f) {
+                        dragging = true
+                    }
+                }
+                if (dragging) {
+                    if (consumeDrag) {
+                        change.consume()
+                    }
+                    val target = xToIndex(change.position.x)
+                    if (target != lastCommitted) {
+                        lastCommitted = target
+                        Haptics.tick(ctx)
+                        latestOnSelect(target)
+                    }
+                }
+            }
+        }
     }
 }
 
