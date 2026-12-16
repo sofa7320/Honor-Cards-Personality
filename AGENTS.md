@@ -1,0 +1,131 @@
+# 药做卡面开发规范
+
+本文件面向在本仓库工作的 AI 编程助手与贡献者，约定构建、架构边界、代码规范、验证与交付流程。
+**若本文件与代码 / 构建脚本 / CI 冲突，以代码和 CI 为准，并请同步修正本文件。**
+
+## 1. 项目概览
+
+- **是什么**：单 APK 的 LSPosed 模块 + 应用内 Compose 编辑面板，用于替换手机钱包里的卡片卡面（「药做卡面」，前身「荣耀卡面工坊」）。
+- **包名 / 命名空间**：`com.cardpersonality.honor`（历史原因保留，**不要改名**，否则已发布版本无法覆盖升级，且 hook / Provider authority / 配置路径全部绑定该包名）。
+- **支持的受支持钱包**（`hook/Wallets.kt`、`data/WalletScope.kt`）：
+  - 荣耀钱包 `com.hihonor.wallet` —— 走只读 ContentProvider（`FaceProvider` + `ProviderClient`）。
+  - 欧加 / OPPO 系 `com.finshell.wallet` 及同族候选包 —— 走本机回环 Socket 桥（`PanelBridgeServer`，`127.0.0.1:47131..47135`）。
+  - 小米智能卡 `com.miui.tsmclient` —— 同样走回环桥。
+- **许可证**：GPL-3.0；第三方组件声明见 `NOTICE.md`，提交贡献即默认以同一许可证发布。
+
+## 2. 构建与测试
+
+工具链以 `build.gradle.kts`、`app/build.gradle.kts`、`.github/workflows/build.yml` 为准：
+Gradle 9.9.3、JDK 21、AGP 9.5.3、Kotlin 2.5.0、compileSdk 37.2 / targetSdk 36 / minSdk 28、Build-Tools 37.0.0。
+
+- 构建统一走脚本（仓库**不带 Gradle Wrapper**，需本机安装对应版本 `gradle`，并配置 `JAVA_HOME` / `ANDROID_HOME`）：
+  - Linux/macOS：`bash scripts/build.sh`（默认 `:app:assembleDebug`；可传任务串，如 `bash scripts/build.sh "clean :app:assembleDebug"`）
+  - Windows：`pwsh -File scripts/build.ps1`（默认同上，`-Tasks ":app:testDebugUnitTest"` 可执行其他任务）
+- 常用 Gradle 任务：
+  - `gradle :app:assembleDebug` → `app/build/outputs/apk/debug/app-debug.apk`
+  - `gradle :app:testDebugUnitTest` → 运行 `app/src/test` 下的纯 JVM 单元测试（改数据层 / 解析 / 策略 / 渲染纯逻辑时必须跑，并为新逻辑补测）
+  - `gradle :app:assembleRelease` → `app/build/outputs/apk/release/app-release.apk`
+- 没有 instrumentation 测试；涉及 hook / 真机行为的改动按第 6 节做设备验证，无设备时**如实说明未做设备验证**，不要声称已验证。
+- Lint 被配置为不阻断构建（`abortOnError = false`），不能以构建通过代替代码审查与单测。
+
+## 3. 目录结构与职责
+
+```
+app/src/main/java/com/cardpersonality/honor/
+├─ hook/                     # 运行在钱包进程内的 hook（仅 api-102）
+│  ├─ api/HookApi.kt         # 基于 libxposed API 102 的内部 hook 封装（HookBridge/HookHelpers 等）
+│  ├─ honor/                 # 荣耀引擎：FaceHookEngine、HonorClassDiscovery、FaceEnforcer
+│  ├─ oppo/                  # 欧加引擎：OppoFaceHookEngine、OppoBridge、OppoFaceServer
+│  ├─ xiaomi/                # 小米引擎：XiaomiFaceHookEngine、XiaomiBridge、DexClassIndex 等
+│  ├─ WalletFaceEngine.kt    # 各钱包引擎统一契约
+│  ├─ Xposed102Entry.kt      # 模块入口；XposedDispatch.kt 按包名分发到引擎
+│  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
+│  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
+├─ data/                     # 配置模型（JSON）、持久化、Provider 契约、桥接服务
+│  ├─ CardModels.kt / WalletScope.kt / FaceRepository.kt（Facade）
+│  ├─ CardAssetStore.kt / CardArchiveManager.kt / EngineProcessStore.kt / AtomicFiles.kt
+│  ├─ OpLog.kt / BuiltinTransitPresets.kt / StickerPresetStore.kt / bridge/
+├─ ui/                       # Compose 编辑面板
+│  ├─ miuix/                 # Miuix 风格页面（Home/About/ThemeSettings/OpenSource/MainShell）
+│  ├─ coui/                  # COUI 风格页面（与 miuix 对称）
+│  ├─ components/            # 共用组件（预览、编辑器 UI、弹窗、预设面板、特效等）
+│  ├─ theme/AppTheme.kt      # 双主题与外观
+│  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载等
+│  └─ EditorScreen.kt / AppRoot.kt / HomeDataController.kt / 共享 UI 文件
+├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
+├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
+├─ FaceProvider.kt           # 只读 ContentProvider（authority: com.cardpersonality.honor.face）
+├─ MainActivity.kt / SubpageActivities.kt
+app/src/main/resources/META-INF/xposed/   # API 102 模块元数据（module.prop / java_init.list / scope.list）
+app/src/main/assets/transit_logos/        # 交通联合贴纸预设官方标志
+app/src/test/                             # JVM 单元测试
+```
+
+- 新增钱包适配：在 `hook/<wallet>/` 新建引擎并实现 `WalletFaceEngine` → 在 `Wallets.kt` 注册候选包与 kind → 在 `XposedDispatch.kt` 注册表登记 → 在 `WalletScope.kt` 处理存储键 / 渲染几何归属 → 同步 `AndroidManifest.xml` 的 `<queries>`、`META-INF/xposed/scope.list`、`ui/WalletCatalog.kt`。
+- 业务逻辑优先放在 `data/`、`ui/`、`FaceRenderer.kt`、`ImageProcessing.kt`；hook 层只做定位、捕获、替换与上报，不要把业务规则堆进 hook。
+
+## 4. 硬性约束（违反即不可接受）
+
+1. **版本策略**：`versionCode` **永久固定为 1**，任何脚本、Gradle、CI、hook 都不得修改或自增；`versionName` 语义化递增，由维护者在发布时更新（应用内与引擎上报读取同一版本）。不要硬编码版本号到新的用户可见文案。
+2. **只做显示层替换**：禁止修改钱包 APK、数据目录中的业务数据、数据库、NFC/SE/支付数据或系统分区；OPPO / 小米路径仅允许在钱包自身私有目录下写入模块自己的缓存文件（见现有 `OppoBridge` / `XiaomiBridge` 约定）。不得改变支付、刷卡、乘车行为。
+3. **Fail-open**：所有 hook、桥接、捕获、上报路径都必须 `try/catch` 兜底；任何异常只允许导致「不换卡面」，绝不能让钱包崩溃、卡死或 ANR。无配置 / 模块停用时必须严格 no-op，保留钱包原生卡面。
+4. **线程与 ANR 安全**：禁止在钱包主线程做跨进程 IPC、Socket、磁盘 / 网络 IO 或图片编解码；`ProviderClient` 的缓存读取可在调用线程，强制刷新和 IPC 必须走内部工作线程；after-hook 中不得反射重入被 hook 的 getter（使用 `param.getResult()`、`CardIdentityExtractor(..., includeFaceUrl = false)`、ThreadLocal 重入保护）。渲染、压缩、桥接推送同样不得阻塞主线程。
+5. **隐私与安全**：坚持本地处理，不上传任何用户数据；不引入带遥测 / 统计 / 广告的依赖；日志与 `OpLog` 中的卡号 identity、URL、token 必须掩码 / 脱敏；禁止提交真实用户数据、卡号、设备序列号、keystore、`local.properties`、`work/`、构建产物或未脱敏日志。
+6. **模块形态**：纯 libxposed API 102 模块（入口 `Xposed102Entry`，元数据在 `META-INF/xposed/`）。`app/libs/libxposed-api-102.jar` 仅 `compileOnly`，**不得打包进 APK**；不要重新引入 legacy Xposed 依赖或 `assets/xposed_init`。
+7. **包可见性**：`AndroidManifest.xml` 中的 `<queries>` 是 targetSdk 36 下检测钱包与 Provider 通信的前提，禁止删除或改为 `QUERY_ALL_PACKAGES`。
+
+## 5. 代码与架构规范
+
+### 通用
+- Kotlin；4 空格缩进；遵循 `kotlin.code.style=official`；避免与改动无关的大面积重排。
+- 用户可见文案使用中文；新增依赖需说明必要性，优先复用现有 Miuix / COUI / Compose / kotlinx-serialization 能力。
+- 不保留死代码、调试日志或临时的 `TODO` 交付物；注释说明「为什么」而非复述代码。
+
+### Hook 层
+- 混淆适配必须稳健：优先「类名别名 + 运行期参数 / 返回类型签名校验」，小米侧用纯 JVM `DexClassIndex` 发现类；类或方法缺失时**只记录一次**并跳过，不得让其余 hook 失败。
+- 每个引擎保持 `install(classLoader, processName, walletPackage)` 签名，内部自行判断进程适用范围；所有 hook 安装失败都不影响钱包启动。
+- 替换卡面优先沿用钱包自己的 Glide 加载链路（本地 `file://` 或本地路径 + 现有映射表），避免破坏圆角 / 缩放 / 缓存；直接 `setImageBitmap` 仅作为兜底且按各钱包几何规范烘焙圆角。
+- 元素隐藏仅限白名单内的信息类 view id，默认 KEEP；功能性按钮 / 支付码 / 乘车码 / 定位等**永不隐藏**；模块隐藏过的 view 必须可恢复。
+
+### 数据层
+- JSON 模型新增字段必须向后兼容（提供默认值）；配置键规则：荣耀沿用 legacy `<type>:<identity>`，其他钱包使用钱包作用域 `<package>|<type>:<identity>`；解析与写回统一走 `WalletScope`。
+- 文件写入统一使用 `AtomicFiles`（临时文件 + rename，异常回滚），不要在各处手写 `.tmp` 重命名。
+- 共享状态注意并发：必要的锁要分离（配置锁 / 报告锁 / 缩略图缓存），高频诊断写入走 `OpLog`（内存环形缓冲 + 合并落盘）；避免主线程磁盘 IO；`runCatching` 不要吞掉 `CancellationException`。
+- 归档（ZIP 导出 / 导入）中的路径保持相对 `filesDir`，并保留路径穿越、条目数、体积上限校验与明确的中文错误提示。
+
+### 渲染与 UI
+- **所见即所得**：预览（`CardFacePreview`）、导出（PNG / ZIP / 钱包渲染）、预设缩略图必须共用 `FaceRenderer` 的同一套管线与参数；改动渲染规则时同步检查所有出口。
+- 图层语义：贴纸列表 `index 0` 为**最上层**（预览与导出按逆序绘制），命中测试取最靠上的贴纸；图片贴纸特效（底发光 / 描边）基于透明轮廓，与文字特效一样需预览 / 导出 / 缩略图一致。
+- 输出几何按钱包区分（`FaceGeometry.specFor(walletPackage)`），不要硬编码单一比例。
+- 双主题对等：任何用户可见的页面 / 功能 / 修复都需同时覆盖 `ui/miuix/` 与 `ui/coui/`，共享逻辑抽到共享层（`CardListShared.kt`、`OpenSourceShared.kt`、`SharedThumbnails.kt`、`HomeDataController.kt` 等），避免双份复制。
+- UI 使用 Miuix（`0.9.5-rc06` 系列）与 COUI-Kit（`17.0.1`）组件与设计语言；交互改动需兼顾亮 / 暗主题与常见分辨率（如 1280×2800），避免首帧闪白、重组抖动与主线程 IO。
+
+### 诊断与日志
+- 日志 tag 使用 `CARD_PERSONALITY`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。
+- 模块版本上报与 `BuildConfig.VERSION_NAME` 保持一致。
+
+## 6. 验证要求
+
+- 提交前至少：`gradle :app:assembleDebug` 构建成功；涉及数据 / 解析 / 策略 / 纯渲染逻辑时 `gradle :app:testDebugUnitTest` 全部通过（为新增纯逻辑补充单测）。
+- 涉及 hook / Provider / 桥接的改动，有设备时至少验证：
+  1. 有配置与无配置两种状态均正常，钱包冷启动 ≥ 2 次无 ANR / FATAL；
+  2. 保存后目标页面生效，停用模块后与钱包原生卡面一致；
+  3. 新装面板后需先打开一次面板（否则 Provider / 桥接未就绪，钱包端只能走本地缓存）。
+- 没有对应钱包真机（如 OPPO / 小米）时只能做静态 / 单测验证，必须在交付说明中写明「未做设备验证」及原因。
+- 涉及新增卡类型或钱包版本适配时，记录钱包版本号、关键日志与验证证据。
+
+## 7. 提交与发布
+
+- 提交信息遵循 Conventional Commits（`feat:` / `fix:` / `refactor:` / `perf:` / `chore:`），一次提交只做一件事，说明「为什么」。
+- 代码通过 **Pull Request** 合并到 `main`，**不要直接推送 `main`**；PR 描述写清改动、动机、测试方式（设备 / 系统 / 钱包版本）与截图或日志证据。
+- 不要提交：`build/`、APK、签名文件（`*.keystore` / `*.jks`）、`local.properties`、`work/`、`.idea/`、个人 Agent 配置目录（`.workbuddy/` 等已在 `.gitignore` 忽略，不要强制加入）。
+- 每次版本发布时：更新 `CHANGELOG.md`（Keep a Changelog 风格，按「新增 / 修复 / 优化」分类，当前处于 0.3.0 预发布系列时遵守文件头部的汇总约定）→ 更新 `app/build.gradle.kts` 的 `versionName`（`versionCode` 保持 1）→ 由维护者打 tag `vX.Y.Z` 触发 CI 生成 **Pre-release**。非维护者不要自行打 tag 或发布。
+
+## 8. 文档地图与已知提示
+
+- `README.md`、`CONTRIBUTING.md` 部分环境 / 版本信息可能滞后，**以构建文件、CI 和本文件为准**；修改它们时顺手保持与现状一致。
+- 已知行为提示（不是 bug，改动前先理解）：
+  - 荣耀路径的 `FaceProvider` 是 `exported` 只读 Provider，工具类 / 配置版本变更依赖 `?v=<version>` 做缓存失效（`?v=` 参数不要随意去掉）。
+  - OPPO / 小米使用 `PanelBridgeServer` 回环桥推送 `CONFIG` / `PUT` / `DEL`，重连时依赖 `bridge_snapshot.json` 重发全量快照；改协议时面板端与钱包端（`OppoBridge` / `XiaomiBridge`）必须同步修改并兼容旧端。
+  - 钱包原生元素只支持「保持原样 / 隐藏」，不支持移动重排；OPPO EID、桌面小组件等明确排除的界面保持钱包原样。
+  - 修改 `versionName` 时注意 OPPO / 小米 hook 中上报的模块版本常量与 `BuildConfig` 同步。

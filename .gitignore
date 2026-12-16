@@ -26,3 +26,12 @@ signing.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# AI Agents
+.claude/
+.codex/
+.zcode/
+.dsh/
+.qoder/
+.antigravity/
+.workbuddy/
