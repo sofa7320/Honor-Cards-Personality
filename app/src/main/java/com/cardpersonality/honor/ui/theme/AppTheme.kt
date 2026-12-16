@@ -68,7 +68,7 @@ enum class AppBottomBarStyle(val label: String) {
 }
 
 enum class AppUiStyle(val label: String) {
-    AUTO("自动（按钱包识别）"),
+    AUTO("自动"),
     MIUIX("Miuix"),
     COUI("COUI"),
 }

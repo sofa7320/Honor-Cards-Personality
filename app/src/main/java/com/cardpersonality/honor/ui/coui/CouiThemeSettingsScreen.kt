@@ -81,8 +81,6 @@ fun CouiThemeSettingsScreen(onBack: () -> Unit) {
     var sliderScale by remember(appearance.uiScale) { mutableFloatStateOf(appearance.uiScale) }
     var showScaleDialog by remember { mutableStateOf(false) }
 
-    val uiStyleSummary = "可切换Miuix或COUI风格"
-
     CouiScaffold(
         modifier = Modifier.nestedScroll(behavior.nestedScrollConnection),
         containerColor = pageColors.background,
@@ -127,7 +125,6 @@ fun CouiThemeSettingsScreen(onBack: () -> Unit) {
                 CouiGroup(title = "界面风格与配色") {
                     CouiSettingsMenuRow(
                         title = "界面风格",
-                        summary = uiStyleSummary,
                         selectedLabel = appearance.uiStyle.label,
                         items = AppUiStyle.entries.map { style ->
                             CouiMenuItem(
@@ -144,7 +141,6 @@ fun CouiThemeSettingsScreen(onBack: () -> Unit) {
                     CouiDivider()
                     CouiSettingsMenuRow(
                         title = "主题模式",
-                        summary = "选择应用的深浅色模式",
                         selectedLabel = appearance.themeMode.label,
                         items = AppThemeMode.entries.map { mode ->
                             CouiMenuItem(
@@ -160,7 +156,7 @@ fun CouiThemeSettingsScreen(onBack: () -> Unit) {
                     CouiSettingsSwitchRow(
                         title = "流光轮廓",
                         summary = if (contourSupported) {
-                            "为胶囊导航栏与浮动控件启用 COUI 轮廓光效"
+                            "为胶囊导航栏与浮动控件启用轮廓光效"
                         } else {
                             "当前系统版本不支持流光轮廓（需 Android 13+）"
                         },
@@ -177,7 +173,6 @@ fun CouiThemeSettingsScreen(onBack: () -> Unit) {
                 CouiGroup(title = "交互与显示") {
                     CouiSettingsSwitchRow(
                         title = "预测性返回手势",
-                        summary = "启用对系统预测性返回手势的支持",
                         checked = appearance.predictiveBackEnabled,
                         onCheckedChange = { appearance.updatePredictiveBackEnabled(it) },
                         isFirst = true,
@@ -262,8 +257,7 @@ fun CouiThemeSettingsScreen(onBack: () -> Unit) {
     }
     SingleChoiceDialog(
         visible = showScaleDialog,
-        title = "选择界面缩放",
-        message = "调整全局 UI 与字体密度比例（当前 ${(appearance.uiScale * 100f).roundToInt()}%）",
+        title = "调整界面缩放比例",
         items = COUI_UI_SCALE_PRESETS.map { preset ->
             CouiSingleChoiceItem(
                 value = preset,

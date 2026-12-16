@@ -304,12 +304,6 @@ fun CouiHomeScreen(
                 }
             }
 
-                    item(key = "bottom_tip") {
-                        CouiFooter(
-                            text = "所有卡面与配置仅离线保存在本机；修改后重新打开钱包即可生效。",
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
                 }
             }
         }
@@ -812,7 +806,7 @@ private fun CouiTypeDefaultRow(
             }
             Spacer(Modifier.height(2.dp))
             CouiText(
-                text = if (cfg.hasCustomFace) "已设置默认卡面" else "未设置 · 使用钱包原始卡面",
+                text = if (cfg.hasCustomFace) "已设置默认卡面" else "未设置",
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
                 maxLines = 1,
