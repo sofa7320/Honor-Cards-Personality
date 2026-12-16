@@ -14,12 +14,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +55,11 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +69,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.FaceImageLoader
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.data.CardFaceConfig
@@ -76,9 +83,12 @@ import com.cardpersonality.honor.ui.util.OppoEngineStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -95,6 +105,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -142,6 +153,8 @@ fun HomeScreen(
     val exportingDiagnostics = controller.exportingDiagnostics
     val walletPackagesText = controller.walletPackagesText
     val activeWalletPackage = controller.activeWalletPackage
+    val activeWalletLabel = controller.activeWalletLabel
+    val activeWalletVersionName = controller.activeWalletVersionName
     val customCardCount = controller.customCardCount
     val oppoDetected = controller.oppoDetected
     val xiaomiDetected = controller.xiaomiDetected
@@ -239,15 +252,8 @@ fun HomeScreen(
                             moduleConnected = moduleConnected,
                             reportUpdatedAt = reportUpdatedAt,
                             cardCount = cards.size,
-                            customCardCount = customCardCount,
-                            facesReadable = facesReadable,
-                            walletPackagesText = walletPackagesText,
-                            versionName = BuildConfig.VERSION_NAME,
-                            oppoStatus = oppoEngineStatus,
-                            oppoDetected = oppoDetected,
-                            exportingDiagnostics = exportingDiagnostics,
-                            onOpenLsposed = { openLsposed() },
-                            onExportDiagnostics = { exportDiagnosticsNow() },
+                            hostName = activeWalletLabel,
+                            hostVersion = activeWalletVersionName,
                         )
                     }
 
@@ -348,325 +354,178 @@ private fun StatusCard(
     moduleConnected: Boolean?,
     reportUpdatedAt: Long,
     cardCount: Int,
-    customCardCount: Int,
-    facesReadable: Boolean,
-    walletPackagesText: String,
-    versionName: String,
-    oppoStatus: OppoEngineStatus?,
-    oppoDetected: Boolean,
-    exportingDiagnostics: Boolean,
-    onOpenLsposed: () -> Unit,
-    onExportDiagnostics: () -> Unit,
+    hostName: String,
+    hostVersion: String?,
 ) {
-    var expandedProcesses by remember { mutableStateOf(setOf<String>()) }
+    val isDynamic = MiuixTheme.isDynamicColor
+    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val hookReported = reportUpdatedAt > 0L
-    // Round 37: red = module unavailable or no cards; yellow = checking / activated but a face is
-    // unreadable; green = activated + cards + every face readable.
-    val accent = when {
-        moduleConnected == false || cardCount == 0 -> Color(0xFFE94634)
-        moduleConnected == null -> Color(0xFFFFB020)
-        facesReadable -> Color(0xFF34C759)
-        else -> Color(0xFFFFB020)
-    }
-    val title = when {
-        moduleConnected == false -> "配置服务不可用"
-        moduleConnected == null -> "正在检查模块状态…"
-        hookReported && cardCount > 0 -> "模块通信正常"
-        hookReported -> "模块已连接，未识别到卡片"
-        else -> "等待卡片上报"
-    }
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        cornerRadius = 16.dp,
-        insideMargin = PaddingValues(0.dp),
-    ) {
-        Column {
+    when {
+        // 无法与 Xposed 模块通信 / 模块未激活。
+        moduleConnected != true -> {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                cornerRadius = 16.dp,
+            ) {
+                BasicComponent(
+                    title = "未激活",
+                    summary = if (moduleConnected == null) {
+                        "正在检查模块状态…"
+                    } else {
+                        "无法与 Xposed 模块通信，请确认模块已启用并勾选作用域"
+                    },
+                    startAction = {
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Error1,
+                            contentDescription = "未激活",
+                            tint = MiuixTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(end = 10.dp).size(24.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        // 配置服务可连通，但尚未收到 Hook 上报。
+        !hookReported -> {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                cornerRadius = 16.dp,
+                colors = if (isDynamic) {
+                    CardDefaults.defaultColors(
+                        color = MiuixTheme.colorScheme.errorContainer,
+                        contentColor = MiuixTheme.colorScheme.onErrorContainer,
+                    )
+                } else {
+                    CardDefaults.defaultColors()
+                },
+            ) {
+                BasicComponent(
+                    title = "模块通信异常",
+                    titleColor = if (isDynamic) BasicComponentDefaults.titleColor(MiuixTheme.colorScheme.onErrorContainer)
+                    else BasicComponentDefaults.titleColor(),
+                    summary = "模块已连接，但尚未收到 Hook 上报，请打开钱包卡包页后下拉刷新",
+                    summaryColor = if (isDynamic) BasicComponentDefaults.summaryColor(MiuixTheme.colorScheme.onErrorContainer)
+                    else BasicComponentDefaults.summaryColor(),
+                    startAction = {
+                        MiuixSymbolIcon(
+                            symbol = MiuixIcons.Symbol.Error1,
+                            contentDescription = "模块通信异常",
+                            tint = if (isDynamic) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(end = 10.dp).size(24.dp),
+                        )
+                    },
+                )
+            }
+        }
+
+        // 模块已激活且 Hook 正常上报。
+        else -> {
+            val colorScheme = MiuixTheme.colorScheme
+            val contentColor = if (isDynamic) {
+                colorScheme.onSecondaryContainerVariant
+            } else {
+                colorScheme.onSurfaceContainer
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.defaultColors(
+                        color = when {
+                            isDynamic -> colorScheme.secondaryContainerVariant
+                            isDark -> Color(0xFF1A3825)
+                            else -> Color(0xFFDFFAE4)
+                        },
+                        contentColor = contentColor,
+                    ),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(accent),
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MiuixTheme.textStyles.headline2.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                    if (walletPackagesText.isNotEmpty()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = walletPackagesText,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (cardCount > 0) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "已识别 $cardCount 张卡片 · $customCardCount 张已自定义",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-                if (moduleConnected == null) {
-                    Box(
-                        modifier = Modifier.size(28.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(size = 24.dp, strokeWidth = 2.5.dp)
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .squircleBackground(
-                                color = MiuixTheme.colorScheme.secondaryContainer,
-                                cornerRadius = 8.dp,
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = "v$versionName",
-                            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-
-            // OPPO self-diagnosis (only shown when OPPO wallet is installed).
-            if (oppoDetected && oppoStatus != null) {
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 18.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "欧加钱包注入状态",
-                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                    )
-                    if (oppoStatus.processes.isNotEmpty()) {
-                        Text(
-                            text = "检测到 ${oppoStatus.processes.size} 个进程（点击展开证据）",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        oppoStatus.processes.forEach { process ->
-                            val expanded = process.name in expandedProcesses
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .squircleClip(8.dp)
-                                    .clickable {
-                                        expandedProcesses = if (expanded) {
-                                            expandedProcesses - process.name
-                                        } else {
-                                            expandedProcesses + process.name
-                                        }
-                                    }
-                                    .padding(vertical = 6.dp, horizontal = 4.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = process.name,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = if (process.isMain) "主进程" else "子进程",
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = "心跳 " + process.heartbeatText,
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    MiuixSymbolIcon(
-                                        symbol = MiuixIcons.Symbol.ChevronForward,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .rotate(if (expanded) 90f else 0f),
-                                    )
-                                }
-                                AnimatedVisibility(
-                                    visible = expanded,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut(),
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "armed=${process.armed} · hooks=${process.installedHooks}/${process.attemptedHooks} · missed=${process.missed.size}",
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                        Text(
-                                            text = process.classesSummary,
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                        if (process.missed.isNotEmpty()) {
-                                            Text(
-                                                text = "missed：" + process.missed.take(3).joinToString(", "),
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    when {
-                        oppoStatus.cardCount > 0 -> {
-                            Text(
-                                text = "欧加钱包已上报 ${oppoStatus.cardCount} 张卡片",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .offset(27.dp, 31.dp),
+                            contentAlignment = Alignment.BottomEnd,
+                        ) {
+                            StatusCheckBadge(
+                                tint = if (isDynamic) colorScheme.primary.copy(alpha = 0.8f)
+                                else Color(0xFF36D167),
+                                modifier = Modifier.size(110.dp),
                             )
                         }
-                        !oppoStatus.bridgeConnected -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp, 10.dp),
+                            contentAlignment = Alignment.BottomStart,
+                        ) {
                             Text(
-                                text = "面板 bridge 未连接",
-                                style = MiuixTheme.textStyles.body1,
-                            )
-                            Text(
-                                text = "请打开欧加钱包，并确认本模块已启用（v44+）：\n" +
-                                    "1. 打开一次欧加钱包的卡包页\n" +
-                                    "2. 打开 LSPosed → 模块 → 药做卡面，确认模块已启用且作用域已勾选「欧加钱包」\n" +
-                                    "3. 勾选作用域后需软重启设备（或强行停止欧加钱包与药做卡面后再打开）",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                TextButton(
-                                    text = "打开 LSPosed",
-                                    onClick = onOpenLsposed,
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                )
-                                TextButton(
-                                    text = if (exportingDiagnostics) "正在生成诊断报告…" else "导出诊断报告",
-                                    onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
-                                )
-                            }
-                        }
-                        oppoStatus.processes.isEmpty() -> {
-                            Text(
-                                text = "bridge 已连接，但尚未收到进程心跳",
-                                style = MiuixTheme.textStyles.body1,
-                            )
-                            Text(
-                                text = "请打开欧加钱包的卡包页或卡片详情页，然后返回本页刷新。",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            TextButton(
-                                text = if (exportingDiagnostics) "正在生成诊断报告…" else "导出诊断报告",
-                                onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
+                                text = if (cardCount > 0) "识别到 $cardCount 张卡片" else "尚未识别到卡片",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
                             )
                         }
-                        !oppoStatus.hasAnyHeartbeat -> {
-                            Text(
-                                text = "bridge 已连接，但进程心跳已过期",
-                                style = MiuixTheme.textStyles.body1,
-                            )
-                            Text(
-                                text = "请重新打开欧加钱包卡包页后再刷新；若持续无心跳，请软重启设备或重新启用本模块作用域。",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            TextButton(
-                                text = if (exportingDiagnostics) "正在生成诊断报告…" else "导出诊断报告",
-                                onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
-                            )
-                        }
-                        !oppoStatus.hasMainHeartbeat -> {
-                            val injectedNames = oppoStatus.freshProcesses
-                                .joinToString(", ") { it.name }
-                                .ifEmpty { "（子进程）" }
-                            Text(
-                                text = "已注入进程 $injectedNames，但主进程未注入",
-                                style = MiuixTheme.textStyles.body1,
-                            )
-                            Text(
-                                text = "主进程尚未加载模块：请软重启设备（或强行停止欧加钱包与药做卡面后重新打开）再试。",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        else -> {
-                            val main = oppoStatus.mainProcess
-                            val hooks = main?.installedHooks ?: oppoStatus.hooks
-                            val connectedProcess = oppoStatus.lastHelloProcess
-                                ?: main?.name
-                                ?: oppoStatus.processName
-                                ?: "欧加钱包"
-                            Text(
-                                text = "已连接进程 $connectedProcess，heartbeat ${main?.heartbeatText ?: oppoStatus.heartbeatText}；" +
-                                    "hooks=$hooks；port=${oppoStatus.bridgePort}",
-                                style = MiuixTheme.textStyles.body1,
-                            )
-                            if (main != null && main.classProbes.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp, 14.dp),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            Column {
                                 Text(
-                                    text = main.classesSummary,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    text = "已激活",
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = if (hostVersion.isNullOrBlank()) hostName else "$hostName $hostVersion",
+                                    fontSize = 15.sp,
                                 )
                             }
-                            val missingClasses = main?.classProbes.orEmpty()
-                                .filterValues { found -> !found }
-                                .keys
-                                .filter { key -> key == "NfcCard" || key == "NfcCardRoomDao_Impl" }
-                            if (missingClasses.isNotEmpty()) {
-                                Text(
-                                    text = "关键类未找到（${missingClasses.joinToString(", ")}），" +
-                                        "模块可能与当前欧加钱包版本不匹配，请导出诊断报告。",
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.error,
-                                )
-                            } else {
-                                Text(
-                                    text = "已注入、尚未识别到卡片：请打开卡包页后刷新。",
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            TextButton(
-                                text = if (exportingDiagnostics) "正在生成诊断报告…" else "导出诊断报告",
-                                onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
-                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatusCheckBadge(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.08f
+        val radius = (size.minDimension - stroke) / 2f
+        drawCircle(
+            color = tint,
+            radius = radius,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        val w = size.width
+        val h = size.height
+        val check = Path().apply {
+            moveTo(w * 0.29f, h * 0.51f)
+            lineTo(w * 0.43f, h * 0.655f)
+            lineTo(w * 0.72f, h * 0.355f)
+        }
+        drawPath(
+            path = check,
+            color = tint,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }
 

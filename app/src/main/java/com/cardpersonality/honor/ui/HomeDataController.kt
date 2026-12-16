@@ -103,6 +103,37 @@ internal class HomeDataController(
         get() = walletSnapshot?.activeWalletPackage
             ?: detectedWallets.singleOrNull()?.packageName
 
+    /** 当前宿主钱包的显示名称（荣耀钱包 / 欧加钱包 / 小米智能卡）。 */
+    val activeWalletLabel: String
+        get() {
+            val pkg = activeWalletPackage
+                ?: cards.firstOrNull()?.walletPackage?.takeIf { it.isNotBlank() }
+                ?: detectedWallets.singleOrNull()?.packageName
+                ?: walletSnapshot?.wallets?.firstOrNull { it.installed }?.packageName
+            val probed = walletSnapshot?.wallets?.firstOrNull { it.packageName == pkg }
+            return probed?.label?.takeIf { it.isNotBlank() }
+                ?: detectedWallets.firstOrNull { it.packageName == pkg }?.displayName
+                ?: pkg?.let(WalletPackages::displayName)
+                ?: "钱包"
+        }
+
+    /** 当前宿主钱包的版本号（versionName）；未安装或查询失败时为 null。 */
+    val activeWalletVersionName: String?
+        get() {
+            val pkg = activeWalletPackage
+                ?: cards.firstOrNull()?.walletPackage?.takeIf { it.isNotBlank() }
+                ?: detectedWallets.singleOrNull()?.packageName
+                ?: walletSnapshot?.wallets?.firstOrNull { it.installed }?.packageName
+            return walletSnapshot?.wallets
+                ?.firstOrNull { it.packageName == pkg && it.installed }
+                ?.versionName?.takeIf { it.isNotBlank() }
+                ?: walletSnapshot?.wallets
+                    ?.firstOrNull { it.packageName == pkg }
+                    ?.versionName?.takeIf { it.isNotBlank() }
+                ?: detectedWallets.firstOrNull { it.packageName == pkg }?.versionName
+                    ?.takeIf { it.isNotBlank() }
+        }
+
     val customCardCount: Int
         get() = cards.count { card -> cardConfigs[card.scopedFileKey()]?.hasCustomFace == true }
 
