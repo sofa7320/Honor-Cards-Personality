@@ -710,11 +710,39 @@ object FaceRenderer {
         for (spec in cfg.stickers.asReversed()) {
             if (!spec.visible) continue
             when (spec.kind) {
-                StickerKind.IMAGE -> drawImageSticker(ctx, canvas, spec, width, height)
+                StickerKind.IMAGE -> drawImageSticker(ctx, canvas, spec, width, height, designScale)
                 else -> drawTextSticker(canvas, spec, width, height, designScale)
             }
         }
         return drewBackground
+    }
+
+    /**
+     * Renders ONLY the given stickers onto a transparent bitmap (no background) at card aspect ratio.
+     * Used by the preset browser ("我的预设") so custom sticker presets display true 1:1 thumbnails.
+     */
+    fun renderStickersThumbnail(
+        ctx: Context?,
+        stickers: List<StickerSpec>,
+        width: Int = 336,
+        height: Int = 208,
+    ): Bitmap? = try {
+        val w = width.coerceIn(64, 672)
+        val h = height.coerceIn(40, 416)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val designScale = w.toFloat() / FaceGeometry.DESIGN_WIDTH
+        for (spec in stickers.asReversed()) {
+            if (!spec.visible) continue
+            when (spec.kind) {
+                StickerKind.IMAGE -> drawImageSticker(ctx, canvas, spec, w.toFloat(), h.toFloat(), designScale)
+                else -> drawTextSticker(canvas, spec, w.toFloat(), h.toFloat(), designScale)
+            }
+        }
+        bitmap
+    } catch (t: Throwable) {
+        Log.w("CARD_PERSONALITY_PERF", "renderStickersThumbnail failed", t)
+        null
     }
 
     private fun drawBackgroundLayer(
@@ -869,12 +897,125 @@ object FaceRenderer {
         canvas.restore()
     }
 
+    internal data class RenderedImageEffect(
+        val bitmap: Bitmap,
+        val padX: Float,
+        val padY: Float,
+    )
+
+    /**
+     * Renders an image sticker scaled to [dstW]×[dstH] with true alpha-silhouette outer glow and/or
+     * alpha-silhouette outline stroke onto a padded transparent software bitmap.
+     * Shared by both [FaceRenderer] (export/thumbnail) and `CardFacePreview` (live editor preview).
+     */
+    internal fun renderImageStickerEffects(
+        source: Bitmap,
+        dstW: Int,
+        dstH: Int,
+        spec: StickerSpec,
+        designScale: Float,
+    ): RenderedImageEffect? {
+        if (source.isRecycled || dstW <= 0 || dstH <= 0) return null
+        val hasGlow = spec.glow && spec.glowRadius > 0f
+        val hasStroke = spec.stroke && spec.strokeWidth > 0f
+        if (!hasGlow && !hasStroke) return null
+        val stickerAlpha = spec.alpha.coerceIn(0f, 1f)
+        val strokePx = if (hasStroke) (spec.strokeWidth * designScale).coerceAtLeast(1f) else 0f
+        val glowPx = if (hasGlow) (spec.glowRadius * designScale).coerceAtLeast(2f) else 0f
+        val pad = kotlin.math.ceil(maxOf(glowPx * 2.5f + strokePx, strokePx) + 6f)
+            .toInt()
+            .coerceIn(4, 240)
+        val outW = (dstW + pad * 2).coerceAtLeast(4)
+        val outH = (dstH + pad * 2).coerceAtLeast(4)
+
+        val scaled = if (source.width != dstW || source.height != dstH) {
+            runCatching { Bitmap.createScaledBitmap(source, dstW, dstH, true) }.getOrNull() ?: return null
+        } else {
+            source
+        }
+        var alphaMask: Bitmap? = null
+        return try {
+            alphaMask = scaled.extractAlpha()
+            val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val padF = pad.toFloat()
+
+            // Pass 1: alpha-silhouette outer glow (2-layer halo + core matching text sticker glow)
+            if (hasGlow && alphaMask != null) {
+                val outerRadius = glowPx.coerceAtLeast(2f)
+                val outerAlpha = (0.35f + 0.55f * (spec.glowRadius / 48f)).coerceIn(0.35f, 0.9f)
+                val innerRadius = (outerRadius * 0.4f).coerceAtLeast(2f)
+                val baseGlowColor = withAlpha(spec.glowColor, stickerAlpha)
+                fun glowPaint(radius: Float, alphaFactor: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    val a = (Color.alpha(baseGlowColor) * alphaFactor).toInt().coerceIn(0, 255)
+                    color = (baseGlowColor and 0x00FFFFFF) or (a shl 24)
+                    maskFilter = android.graphics.BlurMaskFilter(
+                        radius,
+                        android.graphics.BlurMaskFilter.Blur.NORMAL,
+                    )
+                }
+                val outerPaint = glowPaint(outerRadius, outerAlpha)
+                val innerPaint = glowPaint(innerRadius, 0.85f)
+                repeat(2) { canvas.drawBitmap(alphaMask, padF, padF, outerPaint) }
+                repeat(2) { canvas.drawBitmap(alphaMask, padF, padF, innerPaint) }
+            }
+
+            // Pass 2: crisp alpha-silhouette outline stroke (concentric rings prevent thin-stroke gaps)
+            if (hasStroke && alphaMask != null) {
+                val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    color = withAlpha(spec.strokeColor, stickerAlpha)
+                }
+                if (strokePx > 4f) {
+                    val innerR = strokePx * 0.55f
+                    val innerSteps = 16
+                    for (i in 0 until innerSteps) {
+                        val angle = (2.0 * Math.PI * i) / innerSteps
+                        canvas.drawBitmap(
+                            alphaMask,
+                            padF + (kotlin.math.cos(angle) * innerR).toFloat(),
+                            padF + (kotlin.math.sin(angle) * innerR).toFloat(),
+                            strokePaint,
+                        )
+                    }
+                }
+                val outerSteps = if (strokePx > 4f) 24 else 16
+                for (i in 0 until outerSteps) {
+                    val angle = (2.0 * Math.PI * i) / outerSteps
+                    canvas.drawBitmap(
+                        alphaMask,
+                        padF + (kotlin.math.cos(angle) * strokePx).toFloat(),
+                        padF + (kotlin.math.sin(angle) * strokePx).toFloat(),
+                        strokePaint,
+                    )
+                }
+            }
+
+            // Pass 3: original crisp image on top
+            val imgAlpha = (stickerAlpha * 255f).toInt().coerceIn(0, 255)
+            val drawPaint = if (imgAlpha >= 255) bitmapPaint else Paint(bitmapPaint).apply { alpha = imgAlpha }
+            canvas.drawBitmap(scaled, padF, padF, drawPaint)
+
+            RenderedImageEffect(out, padF, padF)
+        } catch (t: Throwable) {
+            Log.w("CARD_PERSONALITY_PERF", "renderImageStickerEffects failed", t)
+            null
+        } finally {
+            if (alphaMask != null && !alphaMask.isRecycled) {
+                runCatching { alphaMask.recycle() }
+            }
+            if (scaled !== source && !scaled.isRecycled) {
+                runCatching { scaled.recycle() }
+            }
+        }
+    }
+
     private fun drawImageSticker(
         ctx: Context?,
         canvas: Canvas,
         spec: StickerSpec,
         width: Float,
         height: Float,
+        designScale: Float,
     ) {
         val path = FaceImageLoader.resolvePath(ctx, spec.imagePath) ?: return
         val dstW = (spec.w.coerceIn(0.05f, 2f) * width).coerceAtLeast(8f)
@@ -903,25 +1044,46 @@ object FaceRenderer {
             (cy + dstH / 2f).toInt(),
         )
         if (dst.width() > 0 && dst.height() > 0) {
-            val base = if (image.width > dst.width() + 1 || image.height > dst.height() + 1) {
-                runCatching {
-                    Bitmap.createScaledBitmap(image, dst.width(), dst.height(), true)
-                }.getOrDefault(image)
+            val hasEffects = (spec.glow && spec.glowRadius > 0f) || (spec.stroke && spec.strokeWidth > 0f)
+            val rendered = if (hasEffects) {
+                renderImageStickerEffects(image, dst.width(), dst.height(), spec, designScale)
             } else {
-                image
+                null
             }
-            try {
-                val alpha = (spec.alpha.coerceIn(0f, 1f) * 255f).toInt()
-                val src = Rect(0, 0, base.width, base.height)
-                if (alpha >= 255) {
-                    canvas.drawBitmap(base, src, dst, bitmapPaint)
-                } else {
-                    val paint = Paint(bitmapPaint).apply { this.alpha = alpha }
-                    canvas.drawBitmap(base, src, dst, paint)
+            if (rendered != null) {
+                try {
+                    canvas.drawBitmap(
+                        rendered.bitmap,
+                        dst.left - rendered.padX,
+                        dst.top - rendered.padY,
+                        bitmapPaint,
+                    )
+                } finally {
+                    if (!rendered.bitmap.isRecycled) {
+                        runCatching { rendered.bitmap.recycle() }
+                    }
                 }
-            } finally {
-                if (base !== image && !base.isRecycled) {
-                    runCatching { base.recycle() }
+            } else {
+                val base = if (image.width > dst.width() + 1 || image.height > dst.height() + 1) {
+                    runCatching {
+                        Bitmap.createScaledBitmap(image, dst.width(), dst.height(), true)
+                    }.getOrDefault(image)
+                } else {
+                    image
+                }
+                try {
+                    val alpha = (spec.alpha.coerceIn(0f, 1f) * 255f).toInt()
+                    val src = Rect(0, 0, base.width, base.height)
+                    if (alpha >= 255) {
+                        canvas.drawBitmap(base, src, dst, bitmapPaint)
+                    } else {
+                        val paint = Paint(bitmapPaint).apply { this.alpha = alpha }
+                        canvas.drawBitmap(base, src, dst, paint)
+                    }
+                } finally {
+                    if (base !== image && !base.isRecycled) {
+                        runCatching { base.recycle() }
+                    }
                 }
             }
         }

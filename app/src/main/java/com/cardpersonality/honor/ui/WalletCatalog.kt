@@ -45,7 +45,7 @@ object WalletPackages {
 
     /** Supported wallet versions this release is designed/tested against. */
     const val HONOR_SUPPORTED_VERSION = "11.0.4.300"
-    const val OPPO_SUPPORTED_VERSION = "5.52.0"
+    const val OPPO_SUPPORTED_VERSION = "5.53.0"
     /** 小米智能卡 26.10.09.4.f：CustomGlideUrl → util.o0，Glide 内部类已改名，按 dex 源文件名发现。 */
     const val XIAOMI_SUPPORTED_VERSION = "26.10.09.4.f"
 

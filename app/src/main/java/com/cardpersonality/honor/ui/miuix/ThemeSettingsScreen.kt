@@ -1,4 +1,4 @@
-package com.cardpersonality.honor.ui
+package com.cardpersonality.honor.ui.miuix
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable

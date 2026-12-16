@@ -34,7 +34,8 @@ class StickerPresetModelsTest {
     @Test
     fun builtinCatalog_allReferencedOfficialPngsExistOnDisk() {
         val dir = resolveAssetsDir()
-        // Verify both official T-Union badge variants exist as valid PNGs
+        // Unified white-bordered official T-Union badge must exist
+        assertEquals("t_union_bordered.png", TUnionBadgeStyle.BORDERED.assetFile)
         TUnionBadgeStyle.entries.forEach { style ->
             val f = File(dir, style.assetFile)
             assertTrue("Missing official T-Union PNG: ${f.path}", f.isFile && f.length() > 500L)
@@ -67,10 +68,6 @@ class StickerPresetModelsTest {
         assertEquals(TUnionCorner.BOTTOM_RIGHT, bj.resolveTUnionCorner(TUnionCornerOverride.DEFAULT))
         assertEquals(TUnionCorner.TOP_RIGHT, bj.resolveTUnionCorner(TUnionCornerOverride.TOP_RIGHT))
         assertEquals(TUnionCorner.BOTTOM_RIGHT, bj.resolveTUnionCorner(TUnionCornerOverride.BOTTOM_RIGHT))
-
-        assertEquals(TUnionBadgeStyle.BORDERED, bj.resolveTUnionStyle(TUnionBadgeOverride.DEFAULT))
-        assertEquals(TUnionBadgeStyle.FRAMELESS, bj.resolveTUnionStyle(TUnionBadgeOverride.FRAMELESS))
-        assertEquals(TUnionBadgeStyle.BORDERED, bj.resolveTUnionStyle(TUnionBadgeOverride.BORDERED))
 
         val hk = BuiltinTransitPresets.ALL.first { it.id == "hk_octopus" }
         assertTrue(hk.matchesQuery("八达通"))

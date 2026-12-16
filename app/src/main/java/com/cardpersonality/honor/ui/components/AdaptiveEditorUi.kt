@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.cardpersonality.honor.ui.coui.CouiSettingsArrowRow
 import com.cardpersonality.honor.ui.coui.CouiSettingsSwitchRow
 import com.cardpersonality.honor.ui.coui.CouiTopBarIconButton
+import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.theme.LocalResolvedUiStyle
 import com.cardpersonality.honor.ui.theme.ResolvedUiStyle
 import com.cardpersonality.honor.ui.util.Haptics
@@ -917,11 +918,37 @@ fun EditorInlineSegmented(
             small = true,
         )
     } else {
+        val appearance = LocalAppAppearanceState.current
+        val overlayBackdrop = LocalMiuixOverlayBackdrop.current
+        val shaderSupported = remember { isRuntimeShaderSupported() }
+        val useGlass = appearance.miuixGlassEnabled && shaderSupported && overlayBackdrop != null
+        if (useGlass) {
+            GlassSegmentedTabRow(
+                tabs = options,
+                selectedIndex = selectedIndex.coerceIn(0, options.lastIndex),
+                onSelect = onSelect,
+                backdrop = overlayBackdrop!!,
+                surfaceAlpha = if (appearance.miuixBlurEnabled) 1f else 0f,
+                modifier = modifier.miuixTabDragSwitch(
+                    tabCount = options.size,
+                    selectedIndex = selectedIndex,
+                    consumeDrag = false,
+                    onTabSelected = onSelect,
+                ),
+            )
+            return
+        }
         val c = MiuixTheme.colorScheme
         Row(
             modifier = modifier
                 .squircleBackground(c.secondaryContainer, 10.dp)
-                .padding(3.dp),
+                .padding(3.dp)
+                .miuixTabDragSwitch(
+                    tabCount = options.size,
+                    selectedIndex = selectedIndex,
+                    consumeDrag = true,
+                    onTabSelected = onSelect,
+                ),
         ) {
             options.forEachIndexed { index, label ->
                 val selected = index == selectedIndex

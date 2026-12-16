@@ -1,4 +1,13 @@
-package com.cardpersonality.honor.hook
+package com.cardpersonality.honor.hook.honor
+import com.cardpersonality.honor.hook.CardIdentity
+import com.cardpersonality.honor.hook.CardIdentityExtractor
+import com.cardpersonality.honor.hook.FaceCapture
+import com.cardpersonality.honor.hook.FaceImageLoader
+import com.cardpersonality.honor.hook.HLog
+import com.cardpersonality.honor.hook.ProviderClient
+import com.cardpersonality.honor.hook.Wallets
+import com.cardpersonality.honor.hook.hookLogged
+import com.cardpersonality.honor.hook.safeAfter
 import com.cardpersonality.honor.hook.api.HookBridge
 import com.cardpersonality.honor.hook.api.HookHelpers
 import com.cardpersonality.honor.hook.api.MethodHook

@@ -1,5 +1,8 @@
-package com.cardpersonality.honor.hook
+package com.cardpersonality.honor.hook.honor
 
+import com.cardpersonality.honor.hook.FaceImageLoader
+import com.cardpersonality.honor.hook.HLog
+import com.cardpersonality.honor.hook.ProviderClient
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable

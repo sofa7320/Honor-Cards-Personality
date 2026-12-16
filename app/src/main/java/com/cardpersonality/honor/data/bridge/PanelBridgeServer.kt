@@ -248,12 +248,15 @@ object PanelBridgeServer {
             "ORIGINAL_INVALID" -> {
                 if (parts.size >= 3) {
                     try {
-                        val file = File(
-                            File(ctx.filesDir, ORIGINALS_DIR),
-                            Hashing.sha256Hex("${parts[1]}:${parts[2]}") + ".jpg",
-                        )
+                        val name = Hashing.sha256Hex("${parts[1]}:${parts[2]}") + ".jpg"
+                        val file = File(File(ctx.filesDir, ORIGINALS_DIR), name)
                         file.delete()
                         FaceImageLoader.evict(file.absolutePath)
+                        // The URL-download cache is equally stale: the wallet's native face
+                        // changed, so a cached default download must not outrank the new snapshot.
+                        val cached = File(File(ctx.filesDir, FaceRepository.CACHE_ORIGINAL_DIR), name)
+                        cached.delete()
+                        FaceImageLoader.evict(cached.absolutePath)
                         OpLog.record(ctx, "oppo", "original-invalid", OpLog.maskKey("${parts[1]}:${parts[2]}"))
                     } catch (_: Throwable) {
                     }
@@ -364,9 +367,13 @@ object PanelBridgeServer {
     /** Reset/native face change — delete the cached original and ask the wallet to drop it. */
     fun refreshOriginal(ctx: Context, type: String, id: String) {
         try {
-            val file = File(File(ctx.filesDir, ORIGINALS_DIR), Hashing.sha256Hex("$type:$id") + ".jpg")
+            val name = Hashing.sha256Hex("$type:$id") + ".jpg"
+            val file = File(File(ctx.filesDir, ORIGINALS_DIR), name)
             file.delete()
             FaceImageLoader.evict(file.absolutePath)
+            val cached = File(File(ctx.filesDir, FaceRepository.CACHE_ORIGINAL_DIR), name)
+            cached.delete()
+            FaceImageLoader.evict(cached.absolutePath)
         } catch (_: Throwable) {
         }
         broadcast("DEL_ORIGINAL\t$type\t$id")

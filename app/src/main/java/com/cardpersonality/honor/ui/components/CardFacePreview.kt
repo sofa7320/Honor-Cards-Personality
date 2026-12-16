@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -215,6 +217,40 @@ fun CardFacePreview(
         viewCfg.stickers
             .filter { it.kind != StickerKind.IMAGE && it.text.isNotBlank() }
             .associate { it.id to buildTextStickerPlan(it, previewDesignScale) }
+    }
+    val imageEffectPlans: Map<String, ImageStickerEffectPlan> = remember(
+        measureKey, sizePx, stickerBitmaps, previewDesignScale,
+    ) {
+        if (sizePx.width <= 0) {
+            emptyMap()
+        } else {
+            viewCfg.stickers
+                .filter {
+                    it.kind == StickerKind.IMAGE &&
+                        ((it.glow && it.glowRadius > 0f) || (it.stroke && it.strokeWidth > 0f))
+                }
+                .mapNotNull { spec ->
+                    val bmp = stickerBitmaps[spec.id] ?: return@mapNotNull null
+                    if (bmp.width <= 0) return@mapNotNull null
+                    val dstW = (spec.w.coerceIn(0.05f, 2f) * sizePx.width).coerceAtLeast(8f).roundToInt()
+                    val dstH = (dstW.toFloat() * bmp.height / bmp.width).coerceAtLeast(8f).roundToInt()
+                    val rendered = com.cardpersonality.honor.FaceRenderer.renderImageStickerEffects(
+                        source = bmp.asAndroidBitmap(),
+                        dstW = dstW,
+                        dstH = dstH,
+                        spec = spec,
+                        designScale = previewDesignScale,
+                    ) ?: return@mapNotNull null
+                    spec.id to ImageStickerEffectPlan(
+                        bitmap = rendered.bitmap.asImageBitmap(),
+                        baseWidthPx = dstW.toFloat(),
+                        baseHeightPx = dstH.toFloat(),
+                        padXPx = rendered.padX,
+                        padYPx = rendered.padY,
+                    )
+                }
+                .toMap()
+        }
     }
 
     /** Fires the snap haptic once per newly activated anchor (not continuously). */
@@ -583,6 +619,7 @@ fun CardFacePreview(
                             skipStickerId = dragId,
                             stickerBitmaps = stickerBitmaps,
                             textPlans = textPlans,
+                            imageEffectPlans = imageEffectPlans,
                         )
                     }
                     staticScene.value = bmp
@@ -592,7 +629,7 @@ fun CardFacePreview(
                 val active = drawCfg.stickers.firstOrNull { it.id == dragId && it.visible }
                 if (active != null) {
                     when (active.kind) {
-                        StickerKind.IMAGE -> drawImageSticker(active, stickerBitmaps)
+                        StickerKind.IMAGE -> drawImageSticker(active, stickerBitmaps, imageEffectPlans)
                         else -> drawTextSticker(active, textPlans[active.id])
                     }
                 }
@@ -602,6 +639,7 @@ fun CardFacePreview(
                     skipStickerId = null,
                     stickerBitmaps = stickerBitmaps,
                     textPlans = textPlans,
+                    imageEffectPlans = imageEffectPlans,
                 )
             }
         }        // Selection chrome + snap guides live in their own Canvas that reads the selection State,
@@ -683,12 +721,13 @@ private fun DrawScope.drawPreviewStickers(
     skipStickerId: String?,
     stickerBitmaps: Map<String, ImageBitmap>,
     textPlans: Map<String, TextStickerPlan>,
+    imageEffectPlans: Map<String, ImageStickerEffectPlan>,
 ) {
     for (spec in drawCfg.stickers.asReversed()) {
         if (!spec.visible) continue
         if (skipStickerId != null && spec.id == skipStickerId) continue
         when (spec.kind) {
-            StickerKind.IMAGE -> drawImageSticker(spec, stickerBitmaps)
+            StickerKind.IMAGE -> drawImageSticker(spec, stickerBitmaps, imageEffectPlans)
             else -> drawTextSticker(spec, textPlans[spec.id])
         }
     }
@@ -987,13 +1026,50 @@ private fun withStickerAlpha(color: Int, alpha: Float): Int {
     return (color and 0x00FFFFFF) or (newAlpha shl 24)
 }
 
-private fun DrawScope.drawImageSticker(spec: StickerSpec, bitmaps: Map<String, ImageBitmap>) {
+private class ImageStickerEffectPlan(
+    val bitmap: ImageBitmap,
+    val baseWidthPx: Float,
+    val baseHeightPx: Float,
+    val padXPx: Float,
+    val padYPx: Float,
+)
+
+private fun DrawScope.drawImageSticker(
+    spec: StickerSpec,
+    bitmaps: Map<String, ImageBitmap>,
+    imageEffectPlans: Map<String, ImageStickerEffectPlan>,
+) {
     val bitmap = bitmaps[spec.id] ?: return
     if (bitmap.width <= 0) return
     val dstW = (spec.w.coerceIn(0.05f, 2f) * size.width).coerceAtLeast(8f)
     val dstH = dstW * bitmap.height / bitmap.width
     val centerX = spec.cx * size.width
     val centerY = spec.cy * size.height
+    val effectPlan = imageEffectPlans[spec.id]
+    if (effectPlan != null && effectPlan.baseWidthPx > 0f && effectPlan.baseHeightPx > 0f) {
+        val sx = dstW / effectPlan.baseWidthPx
+        val sy = dstH / effectPlan.baseHeightPx
+        val padX = effectPlan.padXPx * sx
+        val padY = effectPlan.padYPx * sy
+        withTransform({
+            translate(centerX - dstW / 2f - padX, centerY - dstH / 2f - padY)
+            rotate(
+                FaceGeometry.clampRotation(spec.rot),
+                Offset(dstW / 2f + padX, dstH / 2f + padY),
+            )
+            if (spec.flipX || spec.flipY) {
+                scale(
+                    if (spec.flipX) -1f else 1f,
+                    if (spec.flipY) -1f else 1f,
+                    Offset(dstW / 2f + padX, dstH / 2f + padY),
+                )
+            }
+            scale(sx, sy, Offset.Zero)
+        }) {
+            drawImage(effectPlan.bitmap)
+        }
+        return
+    }
     withTransform({
         translate(centerX - dstW / 2f, centerY - dstH / 2f)
         rotate(FaceGeometry.clampRotation(spec.rot), Offset(dstW / 2f, dstH / 2f))

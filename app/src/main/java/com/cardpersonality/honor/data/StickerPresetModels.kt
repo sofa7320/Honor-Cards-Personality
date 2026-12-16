@@ -31,17 +31,9 @@ enum class TUnionCornerOverride(val label: String) {
     BOTTOM_RIGHT("交联右下"),
 }
 
-/** Authentic bundled China T-Union ("交通联合") official logo PNG variants in `assets/transit_logos/`. */
+/** Official China T-Union ("交通联合") logo PNG bundled in `assets/transit_logos/` (white-bordered). */
 enum class TUnionBadgeStyle(val assetFile: String, val label: String) {
-    FRAMELESS("t_union_official.png", "无边彩标"),
-    BORDERED("t_union_bordered.png", "白边彩标"),
-}
-
-/** Optional user override for the China T-Union badge variant in the preset picker. */
-enum class TUnionBadgeOverride(val label: String) {
-    DEFAULT("默认"),
-    FRAMELESS("无边标"),
-    BORDERED("白边标"),
+    BORDERED("t_union_bordered.png", "交通联合"),
 }
 
 /**
@@ -66,7 +58,6 @@ data class BuiltinTransitPreset(
     /** Optional editable text sticker placed beside an emblem-only logo (or standalone for custom city). */
     val companionText: String? = null,
     val defaultTUnionCorner: TUnionCorner = TUnionCorner.TOP_RIGHT,
-    val defaultTUnionStyle: TUnionBadgeStyle = TUnionBadgeStyle.FRAMELESS,
     val tUnionMaxW: Float = 0.23f,
     val tUnionMaxH: Float = 0.22f,
 ) {
@@ -74,12 +65,6 @@ data class BuiltinTransitPreset(
         TUnionCornerOverride.DEFAULT -> defaultTUnionCorner
         TUnionCornerOverride.TOP_RIGHT -> TUnionCorner.TOP_RIGHT
         TUnionCornerOverride.BOTTOM_RIGHT -> TUnionCorner.BOTTOM_RIGHT
-    }
-
-    fun resolveTUnionStyle(override: TUnionBadgeOverride): TUnionBadgeStyle = when (override) {
-        TUnionBadgeOverride.DEFAULT -> defaultTUnionStyle
-        TUnionBadgeOverride.FRAMELESS -> TUnionBadgeStyle.FRAMELESS
-        TUnionBadgeOverride.BORDERED -> TUnionBadgeStyle.BORDERED
     }
 
     fun matchesQuery(query: String): Boolean {

@@ -78,7 +78,7 @@ import java.util.concurrent.atomic.AtomicLong
 object XiaomiFaceHookEngine {
     const val WALLET_PACKAGE = "com.miui.tsmclient"
 
-    private const val MODULE_VERSION = "0.2.31"
+    private const val MODULE_VERSION = "0.2.34"
     private const val MAX_LOG_LINES = 24
     private const val MAX_HOOK_LABELS = 30
     private const val MAX_URL_SAMPLES = 20
