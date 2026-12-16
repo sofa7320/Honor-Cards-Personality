@@ -24,6 +24,11 @@ object EditorPrefs {
     private const val KEY_MIUIX_GLASS = "miuix_glass_enabled"
     private const val KEY_MIUIX_BG_EFFECT_VARIANT = "miuix_bg_effect_variant"
     private const val KEY_MIUIX_BG_EFFECT_FULLSCREEN = "miuix_bg_effect_fullscreen"
+    private const val KEY_MIUIX_MONET = "miuix_monet_enabled"
+    private const val KEY_MIUIX_KEY_COLOR = "miuix_key_color"
+    private const val KEY_MIUIX_PALETTE_STYLE = "miuix_palette_style"
+    private const val KEY_MIUIX_COLOR_SPEC = "miuix_color_spec"
+    private const val KEY_MIUIX_PURE_BLACK = "miuix_pure_black"
 
     const val SAVED_PALETTE_SLOTS = 14
 
@@ -141,6 +146,46 @@ object EditorPrefs {
 
     fun setMiuixBgEffectFullScreen(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_MIUIX_BG_EFFECT_FULLSCREEN, enabled).apply()
+    }
+
+    /** Whether Miuix uses Material dynamic color (Monet) palettes. */
+    fun isMiuixMonetEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_MIUIX_MONET, false)
+
+    fun setMiuixMonetEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_MIUIX_MONET, enabled).apply()
+    }
+
+    /** Miuix Monet seed color ARGB; 0 = default (follow system dynamic palette). */
+    fun getMiuixKeyColor(ctx: Context): Int =
+        prefs(ctx).getInt(KEY_MIUIX_KEY_COLOR, 0)
+
+    fun setMiuixKeyColor(ctx: Context, colorArgb: Int) {
+        prefs(ctx).edit().putInt(KEY_MIUIX_KEY_COLOR, colorArgb).apply()
+    }
+
+    /** Miuix Monet palette style enum name (e.g. TonalSpot, Vibrant, Cmf). */
+    fun getMiuixPaletteStyle(ctx: Context): String =
+        prefs(ctx).getString(KEY_MIUIX_PALETTE_STYLE, "TonalSpot") ?: "TonalSpot"
+
+    fun setMiuixPaletteStyle(ctx: Context, style: String) {
+        prefs(ctx).edit().putString(KEY_MIUIX_PALETTE_STYLE, style).apply()
+    }
+
+    /** Miuix Monet color spec enum name (Spec2021 / Spec2025). */
+    fun getMiuixColorSpec(ctx: Context): String =
+        prefs(ctx).getString(KEY_MIUIX_COLOR_SPEC, "Spec2025") ?: "Spec2025"
+
+    fun setMiuixColorSpec(ctx: Context, spec: String) {
+        prefs(ctx).edit().putString(KEY_MIUIX_COLOR_SPEC, spec).apply()
+    }
+
+    /** Whether Miuix uses pure black background in dark Monet mode. */
+    fun isMiuixPureBlack(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_MIUIX_PURE_BLACK, false)
+
+    fun setMiuixPureBlack(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_MIUIX_PURE_BLACK, enabled).apply()
     }
 
     /** Persistent 14-slot (2 rows x 7 columns) user color palette for the editor color sheet. */
