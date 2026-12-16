@@ -64,7 +64,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
@@ -389,16 +388,13 @@ fun AboutTabContent(
                                 },
                                 onClick = { exportDiagnostics() },
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             ArrowPreference(
                                 title = "发送错误报告",
                                 summary = "通过 GitHub Issues 提交日志与问题描述",
                                 onClick = { AboutShared.openExternalUrl(ctx, AboutShared.GITHUB_ISSUES_URL) },
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             ArrowPreference(
                                 title = "GitHub 仓库",
-                                summary = "查看源码与更新日志",
                                 onClick = { AboutShared.openExternalUrl(ctx, AboutShared.GITHUB_REPO_URL) },
                             )
                         }
@@ -411,13 +407,11 @@ fun AboutTabContent(
                                 value = WalletPackages.HONOR_SUPPORTED_VERSION,
                                 summary = WalletPackages.HONOR,
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             WalletSupportRow(
                                 label = "欧加钱包",
                                 value = WalletPackages.OPPO_SUPPORTED_VERSION,
                                 summary = WalletPackages.OPPO,
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             WalletSupportRow(
                                 label = "小米智能卡",
                                 value = WalletPackages.XIAOMI_SUPPORTED_VERSION.ifEmpty { "待适配" },

@@ -45,7 +45,6 @@ import com.cardpersonality.honor.ui.util.Haptics
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
@@ -196,7 +195,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                         }
                                     },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 ThemeDropdown(
                                     title = "主题模式",
                                     items = AppThemeMode.entries.map { it.label },
@@ -205,7 +203,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                         appearance.updateThemeMode(AppThemeMode.entries[idx])
                                     },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 SwitchPreference(
                                     title = "模糊",
                                     summary = if (shaderSupported) {
@@ -217,7 +214,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                     enabled = shaderSupported,
                                     onCheckedChange = { appearance.updateMiuixBlurEnabled(it) },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 SwitchPreference(
                                     title = "玻璃效果",
                                     summary = if (shaderSupported) {
@@ -229,7 +225,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                     enabled = shaderSupported,
                                     onCheckedChange = { appearance.updateMiuixGlassEnabled(it) },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 ThemeDropdown(
                                     title = "动态背景变体",
                                     summary = if (!shaderSupported) {
@@ -246,7 +241,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                         appearance.updateMiuixBgEffectVariant(MiuixBgEffectVariant.entries[idx])
                                     },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 SwitchPreference(
                                     title = "动态背景全屏",
                                     summary = if (!shaderSupported) {
@@ -260,7 +254,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                     enabled = shaderSupported && appearance.miuixBlurEnabled,
                                     onCheckedChange = { appearance.updateMiuixBgEffectFullScreen(it) },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 ThemeDropdown(
                                     title = "底栏设置",
                                     summary = if (appearance.bottomBarStyle == AppBottomBarStyle.LIQUID_GLASS && !shaderSupported) {
@@ -274,20 +267,17 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                         appearance.updateBottomBarStyle(AppBottomBarStyle.entries[idx])
                                     },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 SwitchPreference(
                                     title = "预测性返回手势",
                                     checked = appearance.predictiveBackEnabled,
                                     onCheckedChange = { appearance.updatePredictiveBackEnabled(it) },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 SwitchPreference(
                                     title = "横移返回手势",
                                     summary = "从屏幕边缘横移返回上一页",
                                     checked = appearance.swipeBackEnabled,
                                     onCheckedChange = { appearance.updateSwipeBackEnabled(it) },
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
