@@ -26,7 +26,6 @@ import com.cardpersonality.honor.ui.components.MiuixAdaptiveTopAppBar
 import com.cardpersonality.honor.ui.components.MiuixTopBarActionButton
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
@@ -122,10 +121,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                         cornerRadius = 16.dp,
                         insideMargin = PaddingValues(0.dp),
                     ) {
-                        OPEN_SOURCE_ENTRIES.forEachIndexed { index, entry ->
-                            if (index > 0) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            }
+                        OPEN_SOURCE_ENTRIES.forEach { entry ->
                             ArrowPreference(
                                 title = entry.name,
                                 summary = entry.summary,

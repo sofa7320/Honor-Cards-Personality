@@ -290,12 +290,7 @@ fun HomeScreen(
                                         cornerRadius = 16.dp,
                                         insideMargin = PaddingValues(0.dp),
                                     ) {
-                                        list.forEachIndexed { index, card ->
-                                            if (index > 0) {
-                                                HorizontalDivider(
-                                                    modifier = Modifier.padding(start = 134.dp, end = 16.dp),
-                                                )
-                                            }
+                                        list.forEach { card ->
                                             DetectedCardRow(
                                                 ctx = ctx,
                                                 card = card,
@@ -322,12 +317,7 @@ fun HomeScreen(
                             cornerRadius = 16.dp,
                             insideMargin = PaddingValues(0.dp),
                         ) {
-                            CardTypes.ALL.forEachIndexed { index, type ->
-                                if (index > 0) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 134.dp, end = 16.dp),
-                                    )
-                                }
+                            CardTypes.ALL.forEach { type ->
                                 TypeDefaultRow(
                                     ctx = ctx,
                                     type = type,
@@ -338,15 +328,6 @@ fun HomeScreen(
                                 )
                             }
                         }
-                    }
-
-                    item(key = "bottom_tip") {
-                        Text(
-                            text = "所有卡面与配置仅离线保存在本机；修改后重新打开钱包即可生效。",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-                        )
                     }
                 }
             }
@@ -804,7 +785,7 @@ private fun TypeDefaultRow(
             }
             Spacer(Modifier.height(2.dp))
             Text(
-                text = if (cfg.hasCustomFace) "已设置默认卡面" else "未设置 · 使用钱包原始卡面",
+                text = if (cfg.hasCustomFace) "已设置默认卡面" else "未设置",
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
