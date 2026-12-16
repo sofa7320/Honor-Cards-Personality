@@ -52,8 +52,11 @@ import com.itos.coui.theme.CouiPresets
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiDarkTheme
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 enum class AppThemeMode(val label: String, val miuixMode: ColorSchemeMode) {
     SYSTEM("跟随系统", ColorSchemeMode.System),
@@ -146,6 +149,27 @@ class AppAppearanceState(private val ctx: Context) {
     var miuixGlassEnabled by mutableStateOf(EditorPrefs.isMiuixGlassEnabled(ctx))
         private set
 
+    var miuixMonetEnabled by mutableStateOf(EditorPrefs.isMiuixMonetEnabled(ctx))
+        private set
+
+    var miuixKeyColor by mutableStateOf(EditorPrefs.getMiuixKeyColor(ctx))
+        private set
+
+    var miuixPaletteStyle by mutableStateOf(
+        runCatching { ThemePaletteStyle.valueOf(EditorPrefs.getMiuixPaletteStyle(ctx)) }
+            .getOrDefault(ThemePaletteStyle.TonalSpot),
+    )
+        private set
+
+    var miuixColorSpec by mutableStateOf(
+        runCatching { ThemeColorSpec.valueOf(EditorPrefs.getMiuixColorSpec(ctx)) }
+            .getOrDefault(ThemeColorSpec.Spec2025),
+    )
+        private set
+
+    var miuixPureBlack by mutableStateOf(EditorPrefs.isMiuixPureBlack(ctx))
+        private set
+
     var miuixBgEffectVariant by mutableStateOf(
         MiuixBgEffectVariant.entries[EditorPrefs.getMiuixBgEffectVariantIndex(ctx)],
     )
@@ -201,6 +225,41 @@ class AppAppearanceState(private val ctx: Context) {
         if (miuixGlassEnabled != value) {
             miuixGlassEnabled = value
             EditorPrefs.setMiuixGlassEnabled(ctx, value)
+        }
+    }
+
+    fun updateMiuixMonetEnabled(value: Boolean) {
+        if (miuixMonetEnabled != value) {
+            miuixMonetEnabled = value
+            EditorPrefs.setMiuixMonetEnabled(ctx, value)
+        }
+    }
+
+    fun updateMiuixKeyColor(value: Int) {
+        if (miuixKeyColor != value) {
+            miuixKeyColor = value
+            EditorPrefs.setMiuixKeyColor(ctx, value)
+        }
+    }
+
+    fun updateMiuixPaletteStyle(value: ThemePaletteStyle) {
+        if (miuixPaletteStyle != value) {
+            miuixPaletteStyle = value
+            EditorPrefs.setMiuixPaletteStyle(ctx, value.name)
+        }
+    }
+
+    fun updateMiuixColorSpec(value: ThemeColorSpec) {
+        if (miuixColorSpec != value) {
+            miuixColorSpec = value
+            EditorPrefs.setMiuixColorSpec(ctx, value.name)
+        }
+    }
+
+    fun updateMiuixPureBlack(value: Boolean) {
+        if (miuixPureBlack != value) {
+            miuixPureBlack = value
+            EditorPrefs.setMiuixPureBlack(ctx, value)
         }
     }
 
@@ -300,9 +359,33 @@ fun applyInitialWindowBackground(activity: Activity) {
     activity.window?.setBackgroundDrawable(ColorDrawable(argb))
 }
 
+@Composable
+fun rememberAppMiuixController(appearance: AppAppearanceState, dark: Boolean): ThemeController {
+    val monet = appearance.miuixMonetEnabled
+    val keyColor = appearance.miuixKeyColor
+    val paletteStyle = appearance.miuixPaletteStyle
+    val colorSpec = appearance.miuixColorSpec
+    return remember(monet, keyColor, paletteStyle, colorSpec, dark) {
+        ThemeController(
+            colorSchemeMode = when {
+                monet && dark -> ColorSchemeMode.MonetDark
+                monet -> ColorSchemeMode.MonetLight
+                dark -> ColorSchemeMode.Dark
+                else -> ColorSchemeMode.Light
+            },
+            keyColor = keyColor.takeIf { it != 0 }?.let(::Color),
+            paletteStyle = paletteStyle,
+            colorSpec = colorSpec,
+            isDark = dark,
+        )
+    }
+}
+
+fun Colors.withPureBlackBackground(): Colors = copy(background = Color.Black, surface = Color.Black)
+
 /**
  * Dual-theme root wrapper for 药做卡面:
- * - [ResolvedUiStyle.MIUIX]: Pure Miuix theme (no Monet)
+ * - [ResolvedUiStyle.MIUIX]: Miuix theme with optional Material You (Monet) palette
  * - [ResolvedUiStyle.COUI]: Native COUI-Kit 17.0.1 theme (API 31+, root window backdrop + contour glow)
  */
 @Composable
@@ -322,9 +405,16 @@ fun CardPersonalityTheme(content: @Composable () -> Unit) {
         Density(baseDensity.density * appearanceState.uiScale, baseDensity.fontScale)
     }
 
+    val miuixController = rememberAppMiuixController(appearanceState, isDark)
     val targetRootBg = when (resolvedStyle) {
         ResolvedUiStyle.COUI -> CouiPageDefaults.themeColors(dark = isDark).background
-        ResolvedUiStyle.MIUIX -> if (isDark) Color(0xFF000000) else Color(0xFFF7F7F7)
+        ResolvedUiStyle.MIUIX -> {
+            if (appearanceState.miuixPureBlack && appearanceState.miuixMonetEnabled && isDark) {
+                Color.Black
+            } else {
+                miuixController.currentColors().surface
+            }
+        }
     }
     val animatedRootBg by animateColorAsState(
         targetValue = targetRootBg,
@@ -401,16 +491,21 @@ fun CardPersonalityTheme(content: @Composable () -> Unit) {
                             }
                         }
                     } else {
-                        val controller = remember(appearanceState.themeMode) {
-                            ThemeController(colorSchemeMode = appearanceState.themeMode.miuixMode)
-                        }
-                        MiuixTheme(controller = controller) {
-                            val surface = MiuixTheme.colorScheme.surface
-                            val isLight = surface.luminance() > 0.5f
-                            if (isCurrentTarget) {
-                                SyncSystemBarContrast(isLight = isLight, surfaceArgb = surface.toArgb())
+                        MiuixTheme(controller = miuixController) {
+                            val baseColors = MiuixTheme.colorScheme
+                            val colors = if (appearanceState.miuixPureBlack && appearanceState.miuixMonetEnabled && isDark) {
+                                baseColors.withPureBlackBackground()
+                            } else {
+                                baseColors
                             }
-                            content()
+                            MiuixTheme(colors = colors) {
+                                val surface = MiuixTheme.colorScheme.surface
+                                val isLight = surface.luminance() > 0.5f
+                                if (isCurrentTarget) {
+                                    SyncSystemBarContrast(isLight = isLight, surfaceArgb = surface.toArgb())
+                                }
+                                content()
+                            }
                         }
                     }
                 }
