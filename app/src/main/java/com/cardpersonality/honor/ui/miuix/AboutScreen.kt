@@ -1,4 +1,7 @@
-package com.cardpersonality.honor.ui
+package com.cardpersonality.honor.ui.miuix
+import com.cardpersonality.honor.ui.rememberLauncherIconBitmap
+import com.cardpersonality.honor.ui.AboutShared
+import com.cardpersonality.honor.ui.WalletPackages
 
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
@@ -536,59 +539,3 @@ private fun WalletSupportRow(
     )
 }
 
-/**
- * Reads the real launcher icon (the same AdaptiveIconDrawable the desktop uses); avoids drawing a
- * look-alike vector and works with adaptive icons that Compose painterResource cannot decode.
- */
-@Composable
-internal fun rememberLauncherIconBitmap(ctx: Context): ImageBitmap? {
-    return remember(ctx) {
-        runCatching {
-            val drawable = ctx.packageManager.getApplicationIcon(ctx.packageName)
-            val size = 256
-            val bitmap = android.graphics.Bitmap.createBitmap(
-                size,
-                size,
-                android.graphics.Bitmap.Config.ARGB_8888,
-            )
-            val canvas = android.graphics.Canvas(bitmap)
-            if (drawable is android.graphics.drawable.AdaptiveIconDrawable) {
-                drawable.setBounds(0, 0, size, size)
-                val maskPath: android.graphics.Path? = if (
-                    android.os.Build.VERSION.SDK_INT >= 33
-                ) {
-                    runCatching { drawable.iconMask }.getOrNull()
-                } else {
-                    null
-                }
-                canvas.save()
-                if (maskPath != null && !maskPath.isEmpty) {
-                    val bounds = android.graphics.RectF()
-                    maskPath.computeBounds(bounds, true)
-                    if (bounds.width() > 0f && bounds.height() > 0f) {
-                        val scaleX = size / bounds.width()
-                        val scaleY = size / bounds.height()
-                        val matrix = android.graphics.Matrix()
-                        matrix.setScale(scaleX, scaleY)
-                        matrix.postTranslate(-bounds.left * scaleX, -bounds.top * scaleY)
-                        maskPath.transform(matrix)
-                    }
-                    canvas.clipPath(maskPath)
-                }
-                drawable.background?.let { layer ->
-                    layer.setBounds(0, 0, size, size)
-                    layer.draw(canvas)
-                }
-                drawable.foreground?.let { layer ->
-                    layer.setBounds(0, 0, size, size)
-                    layer.draw(canvas)
-                }
-                canvas.restore()
-            } else {
-                drawable.setBounds(0, 0, size, size)
-                drawable.draw(canvas)
-            }
-            bitmap.asImageBitmap()
-        }.getOrNull()
-    }
-}

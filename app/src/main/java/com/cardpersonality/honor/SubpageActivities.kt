@@ -1,4 +1,6 @@
 package com.cardpersonality.honor
+import com.cardpersonality.honor.ui.miuix.OpenSourceScreen
+import com.cardpersonality.honor.ui.miuix.ThemeSettingsScreen
 
 import android.content.Context
 import android.content.Intent
@@ -18,8 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.ui.EditorScreen
 import com.cardpersonality.honor.ui.EditorTarget
-import com.cardpersonality.honor.ui.OpenSourceScreen
-import com.cardpersonality.honor.ui.ThemeSettingsScreen
 import com.cardpersonality.honor.ui.coui.CouiOpenSourceScreen
 import com.cardpersonality.honor.ui.coui.CouiThemeSettingsScreen
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme

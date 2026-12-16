@@ -3,14 +3,14 @@
 本文件记录「荣耀卡面工坊」的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`versionCode` 固定为 1，不随版本递增）。
 
-## 0.3.0 预发布系列汇总（0.2.6 – 0.2.33，自 0.2.5 以来的变更）
+## 0.3.0 预发布系列汇总（0.2.6 – 0.2.34，自 0.2.5 以来的变更）
 
-> **0.3.0 正式发布说明草稿**：以下为 `0.2.6`～`0.2.33` 全部预发布版本相对 `0.2.5` 的统一汇总，正式发布 `0.3.0` 时可直接作为「自 0.2.5 以来的变更」发布；下方逐版本条目保留为历史记录。
+> **0.3.0 正式发布说明草稿**：以下为 `0.2.6`～`0.2.34` 全部预发布版本相对 `0.2.5` 的统一汇总，正式发布 `0.3.0` 时可直接作为「自 0.2.5 以来的变更」发布；下方逐版本条目保留为历史记录。
 
 ### 新增与多钱包适配
-- **多钱包支持**：从仅支持荣耀钱包扩展为支持 **荣耀钱包**（`com.hihonor.wallet`，最新支持版本 `11.0.4.300`，含混淆类名别名映射）、**OPPO/欧加钱包**（`com.finshell.wallet` `5.52.0`，独立进程内 loopback ServerSocket + URL/identity 双表匹配 + 静态移植）、**小米智能卡**（`com.miui.tsmclient` `26.10.09.4.f`，内置纯 JVM 零依赖 `DexClassIndex` 混淆鲁棒类发现、`File` 模型卡面替换、适配器/详情页绑定上下文追踪、`XiaomiFacePolicy` 严格卡面门禁、`XiaomiCardClassifier` 门禁/银行/交通/车钥匙精确分类、`XiaomiCardNaming` 银行卡真实银行名解析与旧数据自动迁移）；按钱包维度隔离配置键与卡面圆角/比例几何。
+- **多钱包支持**：从仅支持荣耀钱包扩展为支持 **荣耀钱包**（`com.hihonor.wallet`，最新支持版本 `11.0.4.300`，含混淆类名别名映射）、**OPPO/欧加钱包**（`com.finshell.wallet` `5.52.0` / `5.53.0`，独立进程内 loopback ServerSocket + URL/identity 双表匹配 + 静态移植）、**小米智能卡**（`com.miui.tsmclient` `26.10.09.4.f`，内置纯 JVM 零依赖 `DexClassIndex` 混淆鲁棒类发现、`File` 模型卡面替换、适配器/详情页绑定上下文追踪、`XiaomiFacePolicy` 严格卡面门禁、`XiaomiCardClassifier` 门禁/银行/交通/车钥匙精确分类、`XiaomiCardNaming` 银行卡真实银行名解析与旧数据自动迁移）；按钱包维度隔离配置键与卡面圆角/比例几何。
 - **全新纯 Miuix / Liquid Glass 导航体系与「关于 / 主题设置」页**：主页新增底部导航栏，并在「主题设置」整合 **底栏设置** 三选一下拉项（**普通底栏** / **悬浮底栏** / 基于 `Kyant0/AndroidLiquidGlass` 的实时光学折射与可拖动 **液态玻璃底栏**）；启用「液态玻璃底栏」时，底部导航栏与编辑页四栏标签均采用三层架构清透无灰雾 **Glass Slider** 晶莹液滴滑块（点击/拖动中心 1:1 紧跟手指、左右对称拉伸形变、溢框折射、边缘霓虹色散与快速消散点击涟漪）；开启模糊且未启用液态玻璃时「关于」页底栏与「卡面」页底栏半透模糊一致；分离「卡面」编辑与「关于 / 主题设置」页，将「开源支持」迁至独立二级页面，并在关于页「主题设置」上方新增 **作者卡片（SOFA沙发 / GitHub 主页跳转）**；首页放大「药做卡面」大标题并精简顶栏、移除状态卡多余提示块与中文化下拉刷新。
-- **编辑页上下文工作台、全国真实官标交通联合贴纸预设、液态玻璃四栏与背景高斯模糊**：预览下方新增画布快捷条（常驻一键「吸附」开关与选中重命名/完成）及顶栏全局「图层管理」抽屉；四栏切换条与 Miuix 编辑页全部导航分段条支持拖动时实时跟随切换页面（同步 COUI 体验，并在液态玻璃模式使用 `SizeTransform(clip = false)` 防止溢框裁切）；未选中态重排为「底图 / 贴纸 / 组件 / 输出」四栏，新增 **全国交通联合与贴纸预设**（内置 55 套基于真实官方透明 PNG 标志的全国及港澳各地交通联合卡纯贴纸版面，不含底图、支持地区筛选/搜索/交联角位与无边·白边官标切换，并支持自定义保存、重命名、删除与 `.zip` 预设包导入/导出）、**底图高斯模糊** 开关与模糊半径滑杆（`1–30`）、同时提供 **导出可编辑卡面（ZIP）** 与 **导出纯图片卡面（PNG）**（均保存至 `/sdcard/Download/honor_cards_personality`）；选中任意贴纸自动进入无长滚动的专属属性台（文字分「内容 / 排版 / 特效 / 变换」、图片分「尺寸 / 变换」，修复旋转按钮换行与小按键直角波纹）；颜色选择器改用正圆点，保留 1 排 7 色彩虹预设（红橙黄绿青蓝紫）+ 2 排 14 格持久化「存色盘」。
+- **编辑页上下文工作台、全国真实官标交通联合贴纸预设、图片轮廓特效、液态玻璃四栏与背景高斯模糊**：预览下方新增画布快捷条（常驻一键「吸附」开关与选中重命名/完成）及顶栏全局「图层管理」抽屉；四栏切换条与 Miuix 编辑页全部导航分段条支持拖动时实时跟随切换页面（同步 COUI 体验，并在液态玻璃模式使用 `SizeTransform(clip = false)` 防止溢框裁切）；未选中态重排为「底图 / 贴纸 / 组件 / 输出」四栏，新增 **全国交通联合与贴纸预设**（内置 55 套基于真实官方透明 PNG 标志的全国及港澳各地交通联合卡纯贴纸版面，统一采用官方白边「交通联合」标、不含底图、支持地区筛选/搜索/交联角位切换，以及自定义预设实时渲染缩略图、保存、重命名、删除与 `.zip` 预设包导入/导出）、**底图高斯模糊** 开关与模糊半径滑杆（`1–30`）、同时提供 **导出可编辑卡面（ZIP）** 与 **导出纯图片卡面（PNG）**（均保存至 `/sdcard/Download/honor_cards_personality`）；选中任意贴纸自动进入无长滚动的专属属性台（文字分「内容 / 排版 / 特效 / 变换」、图片分「尺寸 / 特效 / 变换」，图片同样支持沿透明轮廓渲染的 **底发光** 与 **图片描边** 并在预览/导出/缩略图 1:1 保持一致，修复旋转按钮换行与小按键直角波纹）；颜色选择器改用正圆点，保留 1 排 7 色彩虹预设（红橙黄绿青蓝紫）+ 2 排 14 格持久化「存色盘」。
 - **三侧分栏诊断报告 & 脱敏 OpLog**：关于页一键导出按「公共信息 / Root 与 LSPosed / 荣耀侧 / OPPO 侧 / 小米侧 / 共享通道与面板 / 卡片与开关 / 异常摘要」分段的完整诊断报告，并对卡号 identity 与签名 URL 全面掩码脱敏。
 
 ### 界面与交互
@@ -22,6 +22,7 @@
 
 ### 性能与架构
 - **libxposed API 102 全量迁移**：移除旧版 Xposed stub 与 legacy 元数据，全面切换现代模块元数据。
+- **多钱包 hook 与双主题 UI 分层重组**：荣耀 / 欧加 / 小米 hook 三系分离为 `hook/honor/`、`hook/oppo/`、`hook/xiaomi/`，通过统一 `WalletFaceEngine` 接口与分发注册表注册；Miuix 五屏迁入 `ui/miuix/` 与 `ui/coui/` 对称，共享数据与缩略图逻辑抽回共享层。
 - **模块化数据层、细粒度并发与缓存提速**：拆分解耦 `AtomicFiles`、`EngineProcessStore`、`CardAssetStore`、`CardArchiveManager`、`ImageProcessing`、`HomeDataController` 与 `AboutShared`；重构 `OpLog` 为线程安全 `DateTimeFormatter` + 内存环形缓冲 + 异步合并落盘；修复 `PanelBridgeServer` 多进程连接饥饿、`HELLO` 目标错发与删除卡面重连复活问题；为 `report.json` / `config.json` 引入 `(mtime, size)` 内存缓存并将耗时渲染/桥接推送移出配置锁；消除双主题首页主线程磁盘 IO 与缩略图缓存强清闪烁。
 - **Lanczos3 流式低内存重写与分级渲染**：预览/缩略图采用采样解码 + bilinear + `fileStamp` 校验 WebP 缓存，导出启用头解码尺寸探测、流式 Lanczos3（零分配窗口清理）+ LUT + 3 趟除法 LUT 可分离边缘钳位背景模糊，修复并发 Paint/Typeface 竞态与贴纸临时 Bitmap 泄露，3x/10x 保存速度大幅提升且内存峰值显著下降；拖动/旋转/缩放仅在 Draw 阶段读取实时状态，不再每帧触发整页重组。
 
@@ -31,15 +32,43 @@
 
 ---
 
+## [0.2.34] - 2026-12-16
+
+> 版本号更新至 `0.2.34`（`versionCode = 1`），通过 Pull Request（`feat/v0.2.34-release-sync`）提交至 `main`（不直接合并），以 **release 签名**构建并发布 **Pre-release**。本版本将 `0.2.33` 之后保留在工作区的全部改动同步至仓库。
+
+### 新增与优化
+- **多钱包 hook 三系分离与统一引擎契约**（`hook/honor/`、`hook/oppo/`、`hook/xiaomi/`、`hook/WalletFaceEngine.kt`、`hook/XposedDispatch.kt`）：荣耀引擎与混淆别名发现迁入 `hook.honor`，三系通过 `WalletFaceEngine` 接口与分发注册表注册；共享的卡种识别、日志、Provider 客户端等保留在 `hook/` 根。
+- **双主题 UI 对称与共享层抽取**（`ui/miuix/`、`ui/coui/`、`ui/CardListShared.kt`、`ui/OpenSourceShared.kt`、`ui/SharedThumbnails.kt`）：Miuix 五屏迁入 `ui.miuix` 与 COUI 对称；开源支持条目、卡片列表辅助函数与缩略图 composable 抽回共享层，消除双主题间的隐式耦合。
+- **欧加钱包 5.53.0 卡面适配（引擎 r17h3）**（`hook/oppo/OppoFaceHookEngine.kt` 等）：适配模型类 / DAO 迁移、混淆形状与 `loadBitmapSync` 签名变化；优先读取 `localImgPath` 原生自定义卡面，并以字段读取避免 after-hook 重入递归导致整页黑屏。
+- **贴纸排版预设与图片贴纸轮廓特效精修**（`data/BuiltinTransitPresets.kt`、`data/StickerPresetModels.kt`、`data/StickerPresetStore.kt`、`ui/components/StickerPresetSheet.kt`、`ui/components/PanelDialog.kt`、`ui/components/AdaptiveEditorUi.kt`、`ui/EditorScreen.kt`、`FaceRenderer.kt`、`ui/components/CardFacePreview.kt`）：
+  - 55 套内置交通联合预设统一采用白边官方交联标，移除冗余的无边 / 白边切换；
+  - 精简预设入口、搜索框与保存弹窗文案；Miuix 开启玻璃效果时弹窗顶部分段栏同步为 `GlassSegmentedTabRow`，双标签切换加入方向滑动、动效模糊与弹簧高度过渡；修复 COUI 浅 / 深色预设卡片与空态底色；
+  - 「我的预设」改用 `FaceRenderer.renderStickersThumbnail` 异步渲染真实 1:1 缩略图（内存 `LruCache`）；
+  - 图片贴纸新增「特效」栏：基于透明通道轮廓的 2 层柔光**底发光**（`1–30`）与双环无断缝**图片描边**（`0.5–12`），实时预览、PNG / ZIP 导出、钱包渲染与缩略图共享同一管线。
+- **版本号与诊断信息同步**：`app/build.gradle.kts` 的 `versionName` 更新为 `0.2.34`、`versionCode` 保持 `1`；软件内首页、关于页及诊断导出继续读取 `BuildConfig.VERSION_NAME`，OPPO / 小米 hook 上报的模块版本常量同步为 `0.2.34`。
+
+### 验证与交付
+- `:app:assembleRelease` 构建成功；`apksigner verify` 确认 V2 签名有效，证书为发布证书 `CN=Card Personality, O=Open Source, C=CN`（SHA-256 `6d98251bf02f2c175f6b78adfc4f3b98e29b0aef119e64addf9964d9d3c84a5e`），并非 Android Debug 证书。
+- `:app:testDebugUnitTest` 全部 41/41 通过。
+
+---
+
 ## [0.2.33] - 2026-12-15
 
 > 版本号更新至 `0.2.33`（`versionCode = 1`），通过 Pull Request（`feat/v0.2.33-transit-presets-and-polish`）提交至 `main`（不直接合并）并以 **Pre-release** 发布。
 
 ### 新增与优化
-- **编辑页「贴纸预设」—— 全国真实官方交通联合卡版式 + 自定义预设导入/导出**（`assets/transit_logos/*.png`、`BuiltinTransitPresets.kt`、`StickerPresetModels.kt`、`StickerPresetStore.kt`、`StickerPresetSheet.kt`、`EditorScreen.kt`）：
-  - 采集并逐一核验 **53 枚真实官方透明 PNG 标志**（含官方无边/白边两套「交通联合」标，以及覆盖通用、直辖市、华南、华东、华中、东北、西南、西北与港澳的真实地方「xx通」与市民卡官标，共 **55 套**纯贴纸排版预设，完全不触碰卡面底图）；
-  - 预设浏览器缩略卡片直接异步解码并渲染真实官方 PNG 标志，支持按地区筛选、城市/省份/拼音关键词搜索、一键切换「替换贴纸 / 追加贴纸」、自由覆写交联角位（版面默认 / 交联右上 / 交联右下）与交联样式（默认 / 无边标 / 白边标）；
-  - 新增「我的预设」标签与一键「保存当前贴纸为预设」，支持重命名、删除、导出便携 `.zip` 预设包至 `Download/honor_cards_personality/`，以及带 Zip-Slip 与体积守卫的 `.zip` 导入（兼容贴纸预设 `preset.json` 与完整卡面压缩包 `config.json` 提取纯贴纸）。
+- **编辑页图片贴纸新增「特效」（底发光与图片描边）**（`EditorScreen.kt`、`FaceRenderer.kt`、`CardFacePreview.kt`）：
+  - 图片贴纸属性台由「尺寸 / 变换」扩展为「尺寸 / 特效 / 变换」，在「特效」栏提供 **底发光**（开关、颜色调色盘与 `1–30` 发光半径）和 **图片描边**（开关、颜色调色盘与 `0.5–12` 描边宽度）；
+  - `FaceRenderer.renderImageStickerEffects` 实现基于透明通道轮廓的 2 层柔光底发光与双环无断缝描边，并在实时预览（缓存离屏位图，拖动零卡顿）、高清导出（PNG/ZIP/钱包渲染）与自定义预设缩略图中共享同一套渲染管线。
+- **编辑页「贴纸预设」—— 全国真实官方交通联合卡版式 + 自定义预设导入/导出与弹窗打磨**（`assets/transit_logos/*.png`、`BuiltinTransitPresets.kt`、`StickerPresetModels.kt`、`StickerPresetStore.kt`、`StickerPresetSheet.kt`、`PanelDialog.kt`、`AdaptiveEditorUi.kt`、`EditorScreen.kt`）：
+  - 采集并逐一核验 **52 枚真实官方透明 PNG 标志**（统一采用带白边的官方「交通联合」标 `t_union_bordered.png`，并覆盖通用、直辖市、华南、华东、华中、东北、西南、西北与港澳的真实地方「xx通」与市民卡官标，共 **55 套**纯贴纸排版预设，完全不触碰卡面底图）；
+  - 精简编辑页预设入口与保存弹窗文案（「交联卡预设与自定义贴纸预设」、「保存当前贴纸的排版与样式」、搜索框仅保留「搜索省份、城市或卡名」、保存备注仅保留「备注（可选）」、移除弹窗内多余提示行）；
+  - Miuix 玻璃效果开启时，通过 `PanelDialog` 透传 `LocalMiuixOverlayBackdrop` 使弹窗顶部「全国交通联合 / 我的预设」分段导航栏同步呈现 Miuix `GlassSegmentedTabRow` 玻璃样式；
+  - 为「全国交通联合 ↔ 我的预设」切换补齐方向滑动 + 动效模糊与平滑弹簧高度过渡动画，消除弹窗陡降/陡升；
+  - 修复 COUI 浅色/深色模式下预设列表与空态卡片因 `secondaryContainer.copy(alpha = ...)` 覆写透明度导致的黑/白错色问题；
+  - 「我的预设」缩略图改由 `FaceRenderer.renderStickersThumbnail` 异步渲染真实贴纸排版（带内存 `LruCache`），彻底替换原有的示意矩形块；
+  - 支持保存当前贴纸、重命名、删除、导出便携 `.zip` 至 `Download/honor_cards_personality/` 与带路径/体积守卫的 `.zip` 导入。
 - **主题设置界面风格切换过渡动画**（`AppTheme.kt`）：在 `CardPersonalityTheme` 根节点对 `resolvedUiStyle`（Miuix ↔ COUI）加入平滑 `AnimatedContent` 淡入淡出、微缩放、底色渐变与瞬时柔焦过渡动效，消除切换风格时的瞬间割裂感，并守护系统栏对比度同步。
 - **Miuix 编辑页导航条拖动实时切换页面**（`LiquidGlassBottomBar.kt`、`AdaptiveEditorUi.kt`）：同步 COUI 同款跟手体验，为 Miuix 液态玻璃四栏（`LiquidGlassEditorTabs`）、原生玻璃分段条（`GlassSegmentedTabRow`）与标准分段条（`TabRowWithContour`）统一接入拖动跨项即时切页与触觉反馈。
 

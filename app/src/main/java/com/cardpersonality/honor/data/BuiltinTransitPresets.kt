@@ -3,7 +3,7 @@ package com.cardpersonality.honor.data
 /**
  * Curated catalog of real China T-Union ("交通联合") transit card sticker-only layout presets.
  * Every logo referenced here is a genuine official transparent PNG bundled under
- * `app/src/main/assets/transit_logos/` — no synthetic or hand-drawn icons.
+ * `app/src/main/assets/transit_logos/` (with unified white-bordered China T-Union official badge).
  */
 object BuiltinTransitPresets {
     const val ASSET_DIR = "transit_logos"
@@ -11,45 +11,42 @@ object BuiltinTransitPresets {
     val ALL: List<BuiltinTransitPreset> = listOf(
         // ============================================================ 通用 (3)
         BuiltinTransitPreset(
-            id = "tunion_frameless_tr",
-            title = "仅交通联合（右上无边标）",
-            subtitle = "全国通用 · 官方交通联合无边彩标，保留完整底图",
-            keywords = "通用 交通联合 全国 交联 无边 右上 t-union",
+            id = "tunion_tr",
+            title = "仅交通联合（右上角）",
+            subtitle = "全国通用 · 右上角白边交通联合官标，保留完整底图",
+            keywords = "通用 交通联合 全国 交联 白边 右上 t-union",
             region = TransitRegion.GENERIC,
             brandAsset = null,
             brandLabel = "交通联合",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
-            id = "tunion_bordered_br",
-            title = "仅交通联合（右下白边标）",
-            subtitle = "全国通用 · 官方白边交通联合标，深浅底图均清晰",
+            id = "tunion_br",
+            title = "仅交通联合（右下角）",
+            subtitle = "全国通用 · 右下角白边交通联合官标，深浅底图均清晰",
             keywords = "通用 交通联合 全国 交联 白边 右下 t-union",
             region = TransitRegion.GENERIC,
             brandAsset = null,
             brandLabel = "交通联合",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "tunion_custom_city",
             title = "自定义城市名 + 交通联合",
-            subtitle = "全国通用 · 左上角可编辑城市名 + 右上角官方交通联合标",
+            subtitle = "全国通用 · 左上角可编辑城市名 + 右上角交通联合官标",
             keywords = "通用 自定义 城市 文字 交通联合",
             region = TransitRegion.GENERIC,
             brandAsset = null,
             brandLabel = "自定义城市卡",
             companionText = "城市一卡通",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
 
         // ============================================================ 直辖市 (7)
         BuiltinTransitPreset(
             id = "bj_bmac_white",
             title = "北京市政交通一卡通（反白）",
-            subtitle = "北京 / 京津冀 · 左上反白官标 + 右下白边交通联合",
+            subtitle = "北京 / 京津冀 · 左上反白官标 + 右下交通联合",
             keywords = "北京 市政交通 一卡通 京津冀 bmac beijing 白色",
             region = TransitRegion.MUNICIPALITY,
             brandAsset = "beijing_bmac_white.png",
@@ -57,7 +54,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.44f,
             brandMaxH = 0.17f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "bj_bmac_blue",
@@ -70,12 +66,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.44f,
             brandMaxH = 0.17f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "sh_sptcc_icon",
             title = "上海公共交通卡（经典标）",
-            subtitle = "上海 · 左上绿标 + 可编辑卡名 + 右下白边交通联合",
+            subtitle = "上海 · 左上绿标 + 可编辑卡名 + 右下交通联合",
             keywords = "上海 公共交通卡 申城 sptcc shanghai",
             region = TransitRegion.MUNICIPALITY,
             brandAsset = "shanghai_sptcc_icon.png",
@@ -84,7 +79,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.17f,
             companionText = "上海公共交通卡",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "sh_sptcc_full",
@@ -97,7 +91,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.52f,
             brandMaxH = 0.15f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "tj_citycard_white",
@@ -110,7 +103,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.46f,
             brandMaxH = 0.14f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "tj_citycard_color",
@@ -123,7 +115,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.46f,
             brandMaxH = 0.14f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "cq_payeasy",
@@ -136,14 +127,13 @@ object BuiltinTransitPresets {
             brandMaxW = 0.48f,
             brandMaxH = 0.15f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
 
         // ============================================================ 华南 (13)
         BuiltinTransitPreset(
             id = "gd_lingnan",
             title = "岭南通（广东标准）",
-            subtitle = "广东全省 · 左上岭南通官方彩标 + 右上无边交通联合",
+            subtitle = "广东全省 · 左上岭南通官方彩标 + 右上交通联合",
             keywords = "广东 岭南通 lingnan pass 广州 佛山 东莞 惠州 珠海",
             region = TransitRegion.SOUTH,
             brandAsset = "lingnan_pass.png",
@@ -151,7 +141,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.38f,
             brandMaxH = 0.22f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_lingnan_yct",
@@ -165,12 +154,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.34f,
             brandMaxH = 0.20f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_yangchengtong",
             title = "羊城通（广州）",
-            subtitle = "广州 · 左上羊城通官标 + 右上无边交通联合",
+            subtitle = "广州 · 左上羊城通官标 + 右上交通联合",
             keywords = "广东 广州 羊城通 yangchengtong yct",
             region = TransitRegion.SOUTH,
             brandAsset = "yangchengtong.png",
@@ -178,7 +166,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.38f,
             brandMaxH = 0.21f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_lingnan_szt_white",
@@ -191,12 +178,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.44f,
             brandMaxH = 0.20f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_shenzhentong",
             title = "深圳通（标准彩标）",
-            subtitle = "深圳 · 左上深圳通官方彩标 + 右上无边交通联合",
+            subtitle = "深圳 · 左上深圳通官方彩标 + 右上交通联合",
             keywords = "广东 深圳 深圳通 shenzhentong szt",
             region = TransitRegion.SOUTH,
             brandAsset = "shenzhentong.png",
@@ -204,7 +190,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.40f,
             brandMaxH = 0.23f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_guangfotong",
@@ -217,7 +202,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.28f,
             brandMaxH = 0.22f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_dongguantong",
@@ -231,7 +215,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "东莞通",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_wuyitong",
@@ -244,7 +227,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.30f,
             brandMaxH = 0.21f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_zhuhaitong",
@@ -257,7 +239,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.16f,
             brandMaxH = 0.22f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gd_zhongshantong",
@@ -271,12 +252,11 @@ object BuiltinTransitPresets {
             brandMaxH = 0.18f,
             companionText = "中山通",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gx_guiminka",
             title = "桂民卡（广西交通一卡通）",
-            subtitle = "广西全省 · 左上桂民卡官标 + 右下白边交通联合",
+            subtitle = "广西全省 · 左上桂民卡官标 + 右下交通联合",
             keywords = "广西 南宁 桂林 柳州 桂民卡 guiminka guangxi",
             region = TransitRegion.SOUTH,
             brandAsset = "guiminka.png",
@@ -284,12 +264,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.34f,
             brandMaxH = 0.19f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "gx_nanning",
             title = "南宁市民卡（广西）",
-            subtitle = "广西 南宁 · 左上南宁市民卡官标 + 右下白边交通联合",
+            subtitle = "广西 南宁 · 左上南宁市民卡官标 + 右下交通联合",
             keywords = "广西 南宁 市民卡 邕城通 nanning",
             region = TransitRegion.SOUTH,
             brandAsset = "nanning_smk.png",
@@ -297,12 +276,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.42f,
             brandMaxH = 0.17f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "hi_hainan",
             title = "海南一卡通（海口 · 三亚）",
-            subtitle = "海南全省 · 左上海南一卡通官标 + 右下白边交通联合",
+            subtitle = "海南全省 · 左上海南一卡通官标 + 右下交通联合",
             keywords = "海南 海口 三亚 宝岛通 一卡通 hainan",
             region = TransitRegion.SOUTH,
             brandAsset = "hainan_card.png",
@@ -310,7 +288,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.17f,
             brandMaxH = 0.24f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
 
         // ============================================================ 华东 (18)
@@ -325,7 +302,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.45f,
             brandMaxH = 0.17f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "js_tunion_emblem",
@@ -339,12 +315,11 @@ object BuiltinTransitPresets {
             brandMaxH = 0.18f,
             companionText = "江苏交通一卡通",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "js_suzhou",
             title = "苏州市民卡（江苏）",
-            subtitle = "江苏 苏州 · 左上苏州市民卡官标 + 右下白边交通联合",
+            subtitle = "江苏 苏州 · 左上苏州市民卡官标 + 右下交通联合",
             keywords = "江苏 苏州 市民卡 suzhou",
             region = TransitRegion.EAST,
             brandAsset = "suzhou_smk.png",
@@ -352,12 +327,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.30f,
             brandMaxH = 0.24f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "js_wuxi",
             title = "无锡市民卡（江苏）",
-            subtitle = "江苏 无锡 · 左上无锡市民卡官标 + 右下白边交通联合",
+            subtitle = "江苏 无锡 · 左上无锡市民卡官标 + 右下交通联合",
             keywords = "江苏 无锡 市民卡 太湖 wuxi",
             region = TransitRegion.EAST,
             brandAsset = "wuxi_smk.png",
@@ -365,12 +339,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.17f,
             brandMaxH = 0.24f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "js_nantong",
             title = "南通市民卡（江苏）",
-            subtitle = "江苏 南通 · 左上南通市民卡官标 + 右下白边交通联合",
+            subtitle = "江苏 南通 · 左上南通市民卡官标 + 右下交通联合",
             keywords = "江苏 南通 市民卡 citypass nantong",
             region = TransitRegion.EAST,
             brandAsset = "nantong_smk.png",
@@ -378,12 +351,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.44f,
             brandMaxH = 0.17f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "js_changzhou",
             title = "常州市民卡 · 龙城通（江苏）",
-            subtitle = "江苏 常州 · 左上龙城通官标 + 右下白边交通联合",
+            subtitle = "江苏 常州 · 左上龙城通官标 + 右下交通联合",
             keywords = "江苏 常州 龙城通 市民卡 changzhou",
             region = TransitRegion.EAST,
             brandAsset = "changzhou_smk.png",
@@ -391,7 +363,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.36f,
             brandMaxH = 0.23f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "zj_hangzhoutong",
@@ -405,7 +376,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "杭州通",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "zj_hangzhou_smk",
@@ -419,7 +389,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "杭州市民卡",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "zj_yongchengtong",
@@ -432,7 +401,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.36f,
             brandMaxH = 0.20f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "zj_ningbo_smk",
@@ -445,7 +413,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.44f,
             brandMaxH = 0.16f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "zj_shaoxing",
@@ -459,12 +426,11 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "绍兴市民卡",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "ah_hefeitong",
             title = "合肥通（安徽）",
-            subtitle = "安徽 合肥 · 左上合肥通官标 + 卡名 + 右下白边交联",
+            subtitle = "安徽 合肥 · 左上合肥通官标 + 卡名 + 右下交联",
             keywords = "安徽 合肥 合肥通 hefei",
             region = TransitRegion.EAST,
             brandAsset = "hefeitong.png",
@@ -473,12 +439,11 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "合肥通",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "fj_fulutong",
             title = "福路通（福建交通一卡通）",
-            subtitle = "福建全省 · 左上福路通官标 + 卡名 + 右下白边交联",
+            subtitle = "福建全省 · 左上福路通官标 + 卡名 + 右下交联",
             keywords = "福建 福路通 福州 泉州 漳州 莆田 fulutong fujian",
             region = TransitRegion.EAST,
             brandAsset = "fulutong.png",
@@ -487,7 +452,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.22f,
             companionText = "福路通",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "fj_rongcheng",
@@ -501,7 +465,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "榕城通",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "fj_xiamen",
@@ -515,7 +478,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.20f,
             companionText = "厦门e通卡",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "jx_hongcheng",
@@ -529,12 +491,11 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "洪城一卡通",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "sd_qindaotong",
             title = "琴岛通（青岛）",
-            subtitle = "山东 青岛 · 左上琴岛通官标 + 右上无边交通联合",
+            subtitle = "山东 青岛 · 左上琴岛通官标 + 右上交通联合",
             keywords = "山东 青岛 琴岛通 qindaotong qingdao",
             region = TransitRegion.EAST,
             brandAsset = "qindaotong.png",
@@ -542,12 +503,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.18f,
             brandMaxH = 0.23f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "sd_quanchengtong",
             title = "泉城通（济南）",
-            subtitle = "山东 济南 · 左上泉城通官标 + 右下白边交通联合",
+            subtitle = "山东 济南 · 左上泉城通官标 + 右下交通联合",
             keywords = "山东 济南 泉城通 quanchengtong jinan",
             region = TransitRegion.EAST,
             brandAsset = "quanchengtong.png",
@@ -555,14 +515,13 @@ object BuiltinTransitPresets {
             brandMaxW = 0.44f,
             brandMaxH = 0.15f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
 
         // ============================================================ 华中 (4)
         BuiltinTransitPreset(
             id = "hb_wuhantong",
             title = "武汉通（湖北）",
-            subtitle = "湖北 武汉 · 左上武汉通官标 + 右上无边交通联合",
+            subtitle = "湖北 武汉 · 左上武汉通官标 + 右上交通联合",
             keywords = "湖北 武汉 武汉通 wuhantong wuhan",
             region = TransitRegion.CENTRAL,
             brandAsset = "wuhantong.png",
@@ -570,12 +529,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.42f,
             brandMaxH = 0.19f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "hn_xiaoxiang",
             title = "潇湘卡（长沙 · 湖南）",
-            subtitle = "湖南 长沙 · 左上潇湘官标 + 右上无边交通联合",
+            subtitle = "湖南 长沙 · 左上潇湘官标 + 右上交通联合",
             keywords = "湖南 长沙 潇湘卡 潇湘一卡通 xiaoxiang changsha",
             region = TransitRegion.CENTRAL,
             brandAsset = "xiaoxiang.png",
@@ -583,12 +541,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.44f,
             brandMaxH = 0.18f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "ha_luchengtong",
             title = "绿城通（郑州 · 河南）",
-            subtitle = "河南 郑州 · 左上绿城通官标 + 卡名 + 右下白边交联",
+            subtitle = "河南 郑州 · 左上绿城通官标 + 卡名 + 右下交联",
             keywords = "河南 郑州 绿城通 luchengtong zhengzhou",
             region = TransitRegion.CENTRAL,
             brandAsset = "luchengtong.png",
@@ -597,12 +554,11 @@ object BuiltinTransitPresets {
             brandMaxH = 0.20f,
             companionText = "绿城通",
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "ha_xuanyuantong",
             title = "轩辕通（河南交通一卡通）",
-            subtitle = "河南全省 · 左上轩辕通官标 + 右下白边交通联合",
+            subtitle = "河南全省 · 左上轩辕通官标 + 右下交通联合",
             keywords = "河南 轩辕通 郑州 洛阳 交通一卡通 xuanyuantong henan",
             region = TransitRegion.CENTRAL,
             brandAsset = "xuanyuantong.png",
@@ -610,7 +566,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.34f,
             brandMaxH = 0.21f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
 
         // ============================================================ 东北 (2)
@@ -626,7 +581,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "盛京通",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "hlj_harbin",
@@ -640,7 +594,6 @@ object BuiltinTransitPresets {
             brandMaxH = 0.19f,
             companionText = "哈尔滨城市通",
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
 
         // ============================================================ 西南 (4)
@@ -655,7 +608,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.30f,
             brandMaxH = 0.17f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "sc_tianfutong_color",
@@ -668,12 +620,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.30f,
             brandMaxH = 0.19f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "gz_qiantong",
             title = "黔通智联（贵州交通一卡通）",
-            subtitle = "贵州 贵阳 · 左上黔通智联官标 + 右下白边交通联合",
+            subtitle = "贵州 贵阳 · 左上黔通智联官标 + 右下交通联合",
             keywords = "贵州 贵阳 黔通 黔通智联 贵州通 guizhou qiantong",
             region = TransitRegion.SOUTHWEST,
             brandAsset = "guizhou_qiantong.png",
@@ -681,12 +632,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.45f,
             brandMaxH = 0.17f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "yn_kunming",
             title = "昆明轨道交通 · 智慧通",
-            subtitle = "云南 昆明 · 左上昆明轨交官标 + 右下白边交通联合",
+            subtitle = "云南 昆明 · 左上昆明轨交官标 + 右下交通联合",
             keywords = "云南 昆明 智慧通 轨道交通 春城 kunming yunnan",
             region = TransitRegion.SOUTHWEST,
             brandAsset = "kunming_transit.png",
@@ -694,14 +644,13 @@ object BuiltinTransitPresets {
             brandMaxW = 0.17f,
             brandMaxH = 0.24f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
 
         // ============================================================ 西北 (2)
         BuiltinTransitPreset(
             id = "sn_changantong",
             title = "长安通（西安 · 陕西）",
-            subtitle = "陕西 西安 · 左上长安通官标 + 右上无边交通联合",
+            subtitle = "陕西 西安 · 左上长安通官标 + 右上交通联合",
             keywords = "陕西 西安 长安通 changantong xian",
             region = TransitRegion.NORTHWEST,
             brandAsset = "changantong.png",
@@ -709,12 +658,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.42f,
             brandMaxH = 0.20f,
             defaultTUnionCorner = TUnionCorner.TOP_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.FRAMELESS,
         ),
         BuiltinTransitPreset(
             id = "xj_hongshantong",
             title = "红山通（乌鲁木齐 · 新疆）",
-            subtitle = "新疆 乌鲁木齐 · 左上红山通官标 + 右下白边交通联合",
+            subtitle = "新疆 乌鲁木齐 · 左上红山通官标 + 右下交通联合",
             keywords = "新疆 乌鲁木齐 红山通 hongshantong xinjiang",
             region = TransitRegion.NORTHWEST,
             brandAsset = "hongshantong.png",
@@ -722,14 +670,13 @@ object BuiltinTransitPresets {
             brandMaxW = 0.16f,
             brandMaxH = 0.23f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
 
         // ============================================================ 港澳 (2)
         BuiltinTransitPreset(
             id = "hk_octopus",
             title = "八达通 · 全国通（香港）",
-            subtitle = "香港 · 左上八达通官标 + 右下白边交通联合",
+            subtitle = "香港 · 左上八达通官标 + 右下交通联合",
             keywords = "香港 八达通 全国通 octopus hongkong",
             region = TransitRegion.HONGKONG_MACAU,
             brandAsset = "octopus_hk.png",
@@ -737,12 +684,11 @@ object BuiltinTransitPresets {
             brandMaxW = 0.46f,
             brandMaxH = 0.14f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
         BuiltinTransitPreset(
             id = "mo_macaupass",
             title = "澳门通 · 全国通（澳门）",
-            subtitle = "澳门 · 左上澳门通官标 + 右下白边交通联合",
+            subtitle = "澳门 · 左上澳门通官标 + 右下交通联合",
             keywords = "澳门 澳门通 全国通 macaupass macau",
             region = TransitRegion.HONGKONG_MACAU,
             brandAsset = "macaupass.png",
@@ -750,7 +696,6 @@ object BuiltinTransitPresets {
             brandMaxW = 0.42f,
             brandMaxH = 0.19f,
             defaultTUnionCorner = TUnionCorner.BOTTOM_RIGHT,
-            defaultTUnionStyle = TUnionBadgeStyle.BORDERED,
         ),
     )
 

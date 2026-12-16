@@ -166,7 +166,6 @@ object StickerPresetStore {
         ctx: Context,
         preset: BuiltinTransitPreset,
         cornerOverride: TUnionCornerOverride = TUnionCornerOverride.DEFAULT,
-        badgeOverride: TUnionBadgeOverride = TUnionBadgeOverride.DEFAULT,
     ): List<StickerSpec> {
         val imagesDir = File(ctx.filesDir, FaceRepository.IMAGE_DIR).apply { mkdirs() }
         val result = ArrayList<StickerSpec>(4)
@@ -243,9 +242,9 @@ object StickerPresetStore {
             )
         }
 
-        // 4. Real official China T-Union ("交通联合") logo PNG anchored at target corner
+        // 4. Real official China T-Union ("交通联合") white-bordered logo PNG anchored at target corner
         val corner = preset.resolveTUnionCorner(cornerOverride)
-        val badgeStyle = preset.resolveTUnionStyle(badgeOverride)
+        val badgeStyle = TUnionBadgeStyle.BORDERED
         val tUnionFile = ensureBundledTransitAsset(ctx, imagesDir, badgeStyle.assetFile)
         val (twFrac, thFrac) = fitBoxPreservingAspect(tUnionFile, preset.tUnionMaxW, preset.tUnionMaxH)
         val tCx = when (corner) {
@@ -261,7 +260,7 @@ object StickerPresetStore {
                 id = freshStickerId(),
                 kind = StickerKind.IMAGE,
                 imagePath = tUnionFile.absolutePath,
-                name = "交通联合（${badgeStyle.label}）",
+                name = badgeStyle.label,
                 cx = tCx,
                 cy = tCy,
                 w = twFrac,

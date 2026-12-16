@@ -102,7 +102,6 @@ import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.data.StickerKind
 import com.cardpersonality.honor.data.StickerPresetStore
 import com.cardpersonality.honor.data.StickerSpec
-import com.cardpersonality.honor.data.TUnionBadgeOverride
 import com.cardpersonality.honor.data.TUnionCornerOverride
 import com.cardpersonality.honor.data.UserStickerPreset
 import com.cardpersonality.honor.ui.components.CardFacePreview
@@ -825,7 +824,6 @@ fun EditorScreen(
     fun applyBuiltinTransitPreset(
         preset: BuiltinTransitPreset,
         cornerOverride: TUnionCornerOverride,
-        badgeOverride: TUnionBadgeOverride,
         replaceExisting: Boolean,
     ) {
         if (presetBusy) return
@@ -833,7 +831,7 @@ fun EditorScreen(
         scope.launch {
             val stickers = withContext(Dispatchers.IO) {
                 runCatching {
-                    StickerPresetStore.materializeBuiltinStickers(ctx, preset, cornerOverride, badgeOverride)
+                    StickerPresetStore.materializeBuiltinStickers(ctx, preset, cornerOverride)
                 }.getOrNull()
             }
             presetBusy = false
@@ -1177,8 +1175,8 @@ fun EditorScreen(
                 busy = presetBusy,
                 editorColors = editorColors,
                 onDismiss = { showStickerPresets = false },
-                onApplyBuiltin = { preset, cornerOverride, badgeOverride, replaceExisting ->
-                    applyBuiltinTransitPreset(preset, cornerOverride, badgeOverride, replaceExisting)
+                onApplyBuiltin = { preset, cornerOverride, replaceExisting ->
+                    applyBuiltinTransitPreset(preset, cornerOverride, replaceExisting)
                 },
                 onApplyUserPreset = { preset, replaceExisting ->
                     applyUserStickerPreset(preset, replaceExisting)
@@ -2003,8 +2001,8 @@ private fun EditorModeTabStrip(
                     )
                 } else {
                     EditorTabStrip(
-                        tabs = listOf("尺寸", "变换"),
-                        selectedIndex = imageSubTab.coerceIn(0, 1),
+                        tabs = listOf("尺寸", "特效", "变换"),
+                        selectedIndex = imageSubTab.coerceIn(0, 2),
                         onTabSelected = onImageSubTabSelected,
                         miuixGlassEnabled = miuixGlassEnabled,
                         miuixBlurEnabled = miuixBlurEnabled,
@@ -2062,7 +2060,7 @@ private fun EditorConsoleBody(
     val consolePage: EditorConsolePage = when {
         active == null -> EditorConsolePage.Workspace(tab)
         active.kind == StickerKind.TEXT -> EditorConsolePage.TextStudio(active.id, textSubTab.coerceIn(0, 3))
-        else -> EditorConsolePage.ImageStudio(active.id, imageSubTab.coerceIn(0, 1))
+        else -> EditorConsolePage.ImageStudio(active.id, imageSubTab.coerceIn(0, 2))
     }
 
     val pageTransitionBlur = remember { Animatable(0f) }
@@ -2558,7 +2556,7 @@ private fun StickersTab(
         val hasStickers = cfg.stickers.isNotEmpty()
         EditorArrowRow(
             title = "全国交通联合与贴纸预设",
-            summary = "内置 ${BuiltinTransitPresets.ALL.size} 套全国各地交通联合卡版式，支持自定义保存与导入/导出",
+            summary = "交联卡预设与自定义贴纸预设",
             isFirst = true,
             isLast = !hasStickers,
             isMultiItem = hasStickers,
@@ -2576,7 +2574,7 @@ private fun StickersTab(
             EditorDivider(16.dp)
             EditorArrowRow(
                 title = "保存当前贴纸为预设",
-                summary = "保存当前 ${cfg.stickers.size} 个贴纸的排版与样式（不包含底图）",
+                summary = "保存当前贴纸的排版与样式",
                 isFirst = false,
                 isLast = true,
                 isMultiItem = true,
@@ -3098,7 +3096,7 @@ private fun StickerStudioPanel(
             }
         }
     } else {
-        when (imageSubTab.coerceIn(0, 1)) {
+        when (imageSubTab.coerceIn(0, 2)) {
             0 -> {
                 EditorGroupCard {
                     LabeledSlider(
@@ -3159,6 +3157,78 @@ private fun StickerStudioPanel(
                                 color = if (spec.flipY) editorColors.onPrimary else editorColors.onSurface,
                                 maxLines = 1,
                                 softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+            1 -> {
+                EditorGroupCard {
+                    EditorSwitchRow(
+                        checked = spec.glow,
+                        onCheckedChange = { onCfgChange(spec.copy(glow = it)) },
+                        title = "底发光",
+                        summary = "在图片轮廓后方加柔和光晕",
+                        isFirst = true,
+                        isMultiItem = true,
+                    )
+                    AnimatedVisibility(
+                        visible = spec.glow,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Column {
+                            ColorSwatchRow(
+                                selectedColor = spec.glowColor,
+                                editorColors = editorColors,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                onSelect = { onCfgChange(spec.copy(glowColor = it)) },
+                                onCustomClick = { onOpenCustomColor("glow") },
+                            )
+                            LabeledSlider(
+                                title = "发光半径",
+                                valueText = "${spec.glowRadius.roundToInt()}",
+                                value = spec.glowRadius,
+                                defaultValue = 8f,
+                                valueRange = 1f..30f,
+                                unit = "",
+                                editorColors = editorColors,
+                                onValueChange = { onCfgChange(spec.copy(glowRadius = it)) },
+                            )
+                        }
+                    }
+                    EditorDivider(16.dp)
+                    EditorSwitchRow(
+                        checked = spec.stroke,
+                        onCheckedChange = { onCfgChange(spec.copy(stroke = it)) },
+                        title = "图片描边",
+                        summary = "在图片轮廓外圈加一层描边",
+                        isLast = !spec.stroke,
+                        isMultiItem = true,
+                    )
+                    AnimatedVisibility(
+                        visible = spec.stroke,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Column {
+                            ColorSwatchRow(
+                                selectedColor = spec.strokeColor,
+                                editorColors = editorColors,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                onSelect = { onCfgChange(spec.copy(strokeColor = it)) },
+                                onCustomClick = { onOpenCustomColor("stroke") },
+                            )
+                            LabeledSlider(
+                                title = "描边宽度",
+                                valueText = String.format("%.1f", spec.strokeWidth),
+                                value = spec.strokeWidth,
+                                defaultValue = 2f,
+                                valueRange = 0.5f..12f,
+                                unit = "",
+                                inputDecimals = 1,
+                                editorColors = editorColors,
+                                onValueChange = { onCfgChange(spec.copy(strokeWidth = it)) },
                             )
                         }
                     }

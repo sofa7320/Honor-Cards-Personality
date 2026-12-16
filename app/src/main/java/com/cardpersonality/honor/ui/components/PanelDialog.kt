@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
@@ -102,7 +103,11 @@ fun PanelDialog(
             onDismissRequest = onDismissRequest,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                content()
+                CompositionLocalProvider(
+                    LocalMiuixOverlayBackdrop provides overlayBackdrop,
+                ) {
+                    content()
+                }
                 if (actions.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -239,7 +244,11 @@ fun PanelBottomSheet(
             onDismissRequest = onDismissRequest,
         ) { innerPadding: PaddingValues ->
             Box(modifier = Modifier.padding(innerPadding)) {
-                content()
+                CompositionLocalProvider(
+                    LocalMiuixOverlayBackdrop provides overlayBackdrop,
+                ) {
+                    content()
+                }
             }
         }
         return

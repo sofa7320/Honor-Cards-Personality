@@ -1,4 +1,12 @@
-package com.cardpersonality.honor.ui
+package com.cardpersonality.honor.ui.miuix
+import com.cardpersonality.honor.ui.CardFaceRowThumbnail
+import com.cardpersonality.honor.ui.TypeDefaultThumbnail
+import com.cardpersonality.honor.ui.CardTypeUi
+import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.HomeSnapshot
+import com.cardpersonality.honor.ui.rememberHomeDataController
+import com.cardpersonality.honor.ui.formatTime
+import com.cardpersonality.honor.ui.isPlaceholderCard
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
@@ -813,140 +821,6 @@ private fun TypeDefaultRow(
     }
 }
 
-@Composable
-internal fun CardFaceRowThumbnail(
-    ctx: Context,
-    card: CardInfo,
-    cfg: CardFaceConfig,
-    refreshToken: Int,
-    borderColor: Color? = null,
-) {
-    val density = LocalDensity.current
-    val thumbTargetPx = with(density) { 120.dp.toPx().toInt() }.coerceIn(96, 640)
-    val bitmap by produceState<ImageBitmap?>(
-        initialValue = null,
-        card.key.fileKey,
-        cfg.version,
-        cfg.hasCustomFace,
-        card.lastSeen,
-        card.faceUrl,
-        thumbTargetPx,
-        refreshToken,
-    ) {
-        value = withContext(Dispatchers.IO) {
-            val wallet = card.walletPackage.takeIf { it.isNotBlank() }
-            var file = if (cfg.hasCustomFace) {
-                FaceRepository.exportFileFor(ctx, card.type, card.key.id, wallet)
-            } else {
-                FaceRepository.ensureOriginalFace(ctx, card)
-            }
-            if (file == null && !card.faceUrl.isNullOrBlank()) {
-                file = com.cardpersonality.honor.ui.util.FaceUrlFallback.ensureDownloaded(
-                    ctx, card.type, card.key.id, card.faceUrl,
-                )
-            }
-            file?.let { f ->
-                FaceImageLoader.load(f.absolutePath, thumbTargetPx)?.asImageBitmap()
-            }
-        }
-    }
-    val image = bitmap
-    Box(
-        modifier = Modifier
-            .width(104.dp)
-            .height(64.dp)
-            .squircleClip(11.dp)
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF343A46), Color(0xFF1C1F26)),
-                ),
-            )
-            .squircleBorder(
-                width = 0.5.dp,
-                color = borderColor ?: MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                cornerRadius = 11.dp,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            MiuixSymbolIcon(
-                symbol = CardTypeUi.icon(card.type),
-                contentDescription = null,
-                tint = Color(0x88FFFFFF),
-                modifier = Modifier.size(26.dp),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun TypeDefaultThumbnail(
-    ctx: Context,
-    type: String,
-    cfg: CardFaceConfig,
-    refreshToken: Int,
-    walletPackage: String? = null,
-    placeholderBg: Color? = null,
-    borderColor: Color? = null,
-    iconTint: Color? = null,
-) {
-    val bitmap by produceState<ImageBitmap?>(
-        initialValue = null,
-        type,
-        cfg.version,
-        cfg.hasCustomFace,
-        walletPackage,
-        refreshToken,
-    ) {
-        value = withContext(Dispatchers.IO) {
-            if (!cfg.hasCustomFace) {
-                null
-            } else {
-                FaceRepository.exportFileFor(ctx, type, CardKey.TYPE_DEFAULT_ID, walletPackage)
-                    ?.let { file ->
-                        FaceImageLoader.load(file.absolutePath, 320)?.asImageBitmap()
-                    }
-            }
-        }
-    }
-    val image = bitmap
-    Box(
-        modifier = Modifier
-            .width(104.dp)
-            .height(64.dp)
-            .squircleClip(11.dp)
-            .background(placeholderBg ?: MiuixTheme.colorScheme.secondaryVariant)
-            .squircleBorder(
-                width = 0.5.dp,
-                color = borderColor ?: MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                cornerRadius = 11.dp,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            MiuixSymbolIcon(
-                symbol = CardTypeUi.icon(type),
-                contentDescription = null,
-                tint = iconTint ?: MiuixTheme.colorScheme.onSecondaryVariant,
-                modifier = Modifier.size(24.dp),
-            )
-        }
-    }
-}
 
 @Composable
 private fun CustomBadge() {
@@ -1064,29 +938,3 @@ private fun EmptyState(
     }
 }
 
-/**
- * Round 22: wallet "add card" placeholders are reported like real cards on some OPPO builds
- * (name「添加卡」/ identity -1). Hide them defensively at the list layer too.
- */
-internal fun isPlaceholderCard(card: CardInfo): Boolean {
-    val identity = card.key.id.trim()
-    if (identity.isEmpty() || identity == "-1") return true
-    val name = card.name.trim()
-    if (name.isEmpty()) return false
-    return name == "添加" ||
-        name == "添加卡" ||
-        name == "添加交通卡" ||
-        name == "添加门禁卡" ||
-        name.contains("添加卡") ||
-        name.contains("添加交通卡") ||
-        name.contains("添加门禁卡")
-}
-
-internal fun formatTime(millis: Long): String {
-    if (millis <= 0L) return ""
-    return try {
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
-    } catch (_: Throwable) {
-        ""
-    }
-}

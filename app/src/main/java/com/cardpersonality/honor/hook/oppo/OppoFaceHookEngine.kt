@@ -40,24 +40,27 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * OPPO / 欧加钱包 ("com.finshell.wallet") card-face engine — ROUND-14 (0.2.10).
+ * OPPO / 欧加钱包 ("com.finshell.wallet") card-face engine — r17h3 (5.53.0 adaptation + crash/black-screen hotfix).
  *
  * Ports the friend module's (com.crrashh.opcardcustomizer) OPPO capability onto our legacy
  * XposedBridge + provider architecture:
- *  - widget hooks: 14 CircleNetworkImageView methods + 4 Fin* container setters; every String
- *    argument is replaced with a **file:// path inside the wallet private filesDir**
- *    (`files/oppo_faces/card_<md5>.jpg`) so the wallet's own Glide loads it (rounded corners kept,
- *    no content:// compatibility risk);
- *  - model getters (11 classes, after, read-only): record url -> (aid/appCode/cardType/cardNo,
- *    name, balance) and report cards with name/type/balance;
- *  - wallet-side replacement map `files/cardpersonality_oppo_map.json` so replacement keeps working
- *    while the panel provider is unavailable; invalidated on config version change;
- *  - `isCardFace`: target class is one of the 4 containers or an ancestor within 8 parents is;
+ *  - widget hooks: CircleNetworkImageView String-loading methods by explicit name ([CNIV_NAMES],
+ *    the r16-proven set, covers the 5.53.0 consume-page loader i1) + 4 Fin* container setters;
+ *    every String argument that resolves to a configured card is replaced with a **file:// path
+ *    inside the wallet private filesDir** so the wallet's own Glide loads it (rounded corners kept);
+ *  - model getters (after, read-only): record url -> (aid/appCode/cardType/cardNo, name, balance)
+ *    and report cards; 5.52+ moved PayCardInfo/EntranceCard/VerifyIssuerCardRsp/BackupCard to new
+ *    packages — both locations are tried ([MODEL_CLASS_ALIASES]);
+ *  - brightness: CardCoverSettingUtil#loadBitmapSync grew from (Context,String) to
+ *    (Context,String,int,int) in 5.53.0 — matched by name+String arg+Bitmap return, not arity;
+ *  - native custom face: EntranceCard.localImgPath precedence + setLocalImgPath observation;
+ *  - DAO fallback ([DAO_FALLBACK_ENABLED]): DISABLED in r17h — hooking Room query methods during
+ *    DB-init crashed the wallet main process natively; model getters already cover card reporting;
  *  - diagnostics: engine_state widgetHits/fileReplacements/recordedModels/bridgeMode + OpLog;
- *  - CONFIG_CHANGED: clear caches and reload registered (WeakReference) views.
+ *  - CONFIG_CHANGED: clear caches and reload registered (WeakReference) views on the main thread.
  *
- * Fail-open, main wallet process only, Honor engine untouched; no OPPO device for validation
- * (static only).
+ * Fail-open, all wallet processes install, Honor engine untouched; no OPPO device for validation
+ * (static only, verified against 欧加钱包_5.53.0.apk dex facts).
  */
 object OppoFaceHookEngine {
     const val WALLET_PACKAGE = "com.finshell.wallet"
@@ -119,16 +122,7 @@ object OppoFaceHookEngine {
 
     private const val CONFIG_CHANGED_ACTION = "com.cardpersonality.honor.CONFIG_CHANGED"
 
-    /** Key wallet classes whose presence proves the engine is injected into the right dex. */
-    private val CLASS_PROBES = linkedMapOf(
-        "CircleNetworkImageView" to "com.finshell.finui.widget.imageview.CircleNetworkImageView",
-        "NfcCard" to "com.nearme.wallet.db.NfcCard",
-        "NfcCardRoomDao_Impl" to "com.nearme.wallet.db.NfcCardRoomDao_Impl",
-        "FinBigCardFaceView" to "com.finshell.finui.widget.atomic.FinBigCardFaceView",
-        "CardCoverSettingUtil" to "com.finshell.finui.utils.CardCoverSettingUtil",
-    )
-
-    private const val MODULE_VERSION = "0.2.10"
+    private const val MODULE_VERSION = "0.2.34"
     private const val MAX_URL_LOGS = 20
     private const val MAX_LOCAL_BYTES = 3 * 1024 * 1024
     private const val MAX_LOCAL_LONG_SIDE = 2560
@@ -144,12 +138,42 @@ object OppoFaceHookEngine {
         "com.finshell.finui.widget.atomic.card.FinUINfcCardFaceView",
     )
 
+    /**
+     * CNIV String-loading methods hooked by explicit name. Shape-based discovery (hook every
+     * String-first void/Glide method) was reverted in the 5.53.0 hotfix: it is re-enableable, but
+     * the explicit set below is the one proven stable on-device (r16) and already covers the 5.53.0
+     * consume-page loader `i1` (5.52 used `f1`). Names absent in a given wallet simply miss.
+     */
     private val CNIV_NAMES = setOf(
-        "setImageUrl", "setImageBitmap", "e1", "g1", "j1", "k1", "d1", "a1", "b1",
-        "f1", "h1", "i1", "setImageUrlByTemp", "A0",
-        // extras from earlier rounds (low-level funnels)
-        "r1", "setSvgUrl", "y0", "x0", "F0",
+        "setImageUrl", "setImageBitmap", "setImageUrlByTemp", "setSvgUrl",
+        "A0", "x0", "y0", "d1", "e1", "g1", "h1", "i1", "j1", "k1",
     )
+
+    /**
+     * DAO enumeration fallback. DISABLED in the 5.53.0 hotfix: hooking Room `*_Impl` query methods
+     * fired during the wallet's database-init critical path and the main process died silently
+     * (native crash, no Java exception) right after `flushed queued cards=1`. Card reporting is
+     * fully covered by the model getters, so this fallback is not needed for core functionality.
+     * Re-enable only with on-device verification.
+     */
+    private const val DAO_FALLBACK_ENABLED = false
+
+    /**
+     * Active view reload on CONFIG/PUT. DISABLED in r17h2: the loopback bridge reconnects every ~2s
+     * (multi-process contention), so reloading every registered card view on each CONFIG made Glide
+     * cancel/restart endlessly and the card faces rendered black. The CNIV before-hook already swaps
+     * the URL on every natural bind, so faces still apply (rebind/navigate to refresh). Re-enable
+     * only with a churn-safe (version-diff) reload + on-device verification.
+     */
+    private const val ACTIVE_REFRESH_ENABLED = false
+
+    /**
+     * H-E brightness `loadBitmapSync` return-override. DISABLED in r17h2: newly matched on 5.53.0
+     * (4-arg signature) and overrides a rendering-adjacent return value; suspected in the black-screen
+     * regression. The he2 fetchBrightness* URL-arg replacement (r16-proven) stays enabled. Re-enable
+     * with on-device verification.
+     */
+    private const val BRIGHTNESS_SYNC_HOOK_ENABLED = false
 
     private val CONTAINER_METHODS = mapOf(
         "com.finshell.finui.widget.atomic.FinBigCardFaceView" to setOf("setCardFaceUrl"),
@@ -158,19 +182,33 @@ object OppoFaceHookEngine {
         "com.finshell.finui.widget.atomic.card.FinUINfcCardFaceView" to setOf("showCardImg"),
     )
 
-    /** Friend module CARD_MODEL_GETTERS (11 classes, after observe only, values never modified). */
+    /**
+     * Card model getters (after, observe only — values never modified). Keys are the 5.52+/5.53.0
+     * class locations verified against the shipped dex; [MODEL_CLASS_ALIASES] keeps the older
+     * package names so pre-5.52 wallets stay covered. PayCardInfoExtra overrides getCardImg, so it
+     * needs its own entry (hooking the base class alone misses the override).
+     */
     private val CARD_MODEL_GETTERS = linkedMapOf(
         "com.nearme.wallet.db.NfcCard" to setOf("getCardImg", "getNewCardImg", "getLocalImgPath"),
         "com.nearme.wallet.db.NfcCardDetail" to setOf("getCardImg", "getCardImgUrl", "getLocalImgPath"),
         "com.nearme.nfc.domain.transit.rsp.CardDetailRsp" to setOf("getCardImg", "getNewCardImg"),
         "com.nearme.pay.domain.rsp.CardDetailRspVo" to setOf("getCardImg"),
-        "com.nearme.pay.domain.rsp.PayCardInfo" to setOf("getCardImg"),
+        "com.nearme.common.domain.rsp.PayCardInfo" to setOf("getCardImg"),
+        "com.nearme.pay.domain.rsp.PayCardInfoExtra" to setOf("getCardImg"),
         "com.finshell.wallet.supercard.net.rsp.CardInfo" to setOf("getCardImg"),
         "com.nearme.wallet.db.CarInfo" to setOf("getCardImg"),
         "com.nearme.nfc.domain.door.rsp.CardTheme" to setOf("getCardImg"),
-        "com.nearme.wallet.entrance.bean.EntranceCard" to setOf("getCardImg"),
-        "com.nearme.iccoa.net.VerifyIssuerCardRsp" to setOf("getCardImg"),
-        "com.nearme.wallet.nfc.bus.net.BackupCard" to setOf("getCardImg"),
+        "com.nearme.wallet.db.EntranceCard" to setOf("getCardImg", "getCardImgUrl", "getLocalImgPath"),
+        "com.finshell.wallet.iccoa.net.VerifyIssuerCardRsp" to setOf("getCardImg"),
+        "com.finshell.wallet.nfc.bus.net.BackupCard" to setOf("getCardImg"),
+    )
+
+    /** Pre-5.52 locations of the moved model classes (tried only when the key class is absent). */
+    private val MODEL_CLASS_ALIASES = mapOf(
+        "com.nearme.common.domain.rsp.PayCardInfo" to listOf("com.nearme.pay.domain.rsp.PayCardInfo"),
+        "com.nearme.wallet.db.EntranceCard" to listOf("com.nearme.wallet.entrance.bean.EntranceCard"),
+        "com.finshell.wallet.iccoa.net.VerifyIssuerCardRsp" to listOf("com.nearme.iccoa.net.VerifyIssuerCardRsp"),
+        "com.finshell.wallet.nfc.bus.net.BackupCard" to listOf("com.nearme.wallet.nfc.bus.net.BackupCard"),
     )
 
     private val NAME_GETTERS = listOf(
@@ -179,11 +217,47 @@ object OppoFaceHookEngine {
 
     private val BALANCE_GETTERS = listOf("getAcctAmount", "getBalance")
 
-    /** DAO elements are plain Room entities; try every known face-url getter. */
+    /** DAO elements are plain Room entities; try every known face-url getter (or its field).
+     *  localImgPath precedes the remote URLs, mirroring the wallet's own display precedence. */
     private val FACE_URL_GETTERS_FOR_DAO = listOf(
-        "getCardImg", "getNewCardImg", "getLocalImgPath", "getLocalImgSelPath",
+        "getCardImg", "getNewCardImg", "getLocalImgPath",
         "getCardImgUrl", "getImgUrl", "getImageUrl", "getCardFaceUrl",
     )
+
+    /**
+     * Room DAO fallback groups: 5.52+ moved the generated `*_Impl` classes to
+     * `com.nearme.wallet.room.dao.*` (stable names); the returned entities are obfuscated
+     * public-field beans (`d60.x` in 5.53.0, `f60.x` in 5.52.0 — package shifts per build), so
+     * entities are read by field name, never by class name. First present class of each group wins.
+     */
+    private val DAO_CANDIDATE_GROUPS = listOf(
+        listOf(
+            "com.nearme.wallet.room.dao.NfcCardRoomDao_Impl",
+            "com.nearme.wallet.db.NfcCardRoomDao_Impl",
+            "com.nearme.wallet.db.NfcCardDao_Impl",
+        ),
+        listOf(
+            "com.nearme.wallet.room.dao.NfcCardDetailRoomDao_Impl",
+            "com.nearme.wallet.db.NfcCardDetailRoomDao_Impl",
+            "com.nearme.wallet.db.NfcCardDetailDao_Impl",
+        ),
+        listOf(
+            "com.nearme.wallet.room.dao.EntranceCardRoomDao_Impl",
+        ),
+        // BankCardRoomDao is deliberately NOT hooked: its entity (d60.c) carries no face URL and
+        // keys on virtualCardNo instead of aid, so it would report faceless duplicate bank cards.
+        // Bank cards arrive via PayCardInfo/CardDetailRspVo/NfcCard (cardType "1") with real URLs.
+    )
+
+    /** Entities without a cardType member need a type hint derived from the DAO that produced them. */
+    private fun daoTypeHint(daoClassName: String): String? {
+        val simple = daoClassName.substringAfterLast('.')
+        return when {
+            simple.startsWith("EntranceCard") -> "access"
+            simple.startsWith("NfcCardDetail") -> "transit"
+            else -> null // NfcCard entities carry their own cardType
+        }
+    }
 
     private data class FaceMeta(val name: String, val type: String?, val balance: String)
 
@@ -192,6 +266,23 @@ object OppoFaceHookEngine {
     /** url -> wallet-side replacement map (memory cache of the JSON on disk). */
     private val urlToFile = ConcurrentHashMap<String, MapEntry>()
     @Volatile private var mapLoaded = false
+
+    /**
+     * Active wallet-native custom faces: identity.fileKey -> existing local file path.
+     * The wallet (AutoSwitchListAdapter etc.) prefers EntranceCard.localImgPath over the remote
+     * default cardImg while the file exists. While such a custom face is active the local path is
+     * reported as faceUrl (the panel cannot download it, so the captured original wins) and the
+     * default http URL must not invalidate the local original — otherwise the panel re-downloads
+     * and prefers the default face.
+     */
+    private val localCustomFace = ConcurrentHashMap<String, String>()
+
+    /**
+     * Per-thread reentrancy guard for model/setter observation. Hooked getters can be re-invoked
+     * reflectively from inside an after-hook; without this guard a getter that observes itself
+     * recurses to StackOverflowError and breaks the wallet's UI binding (whole-wallet black screen).
+     */
+    private val recording = ThreadLocal.withInitial { false }
 
     // ================================================================ install
 
@@ -239,14 +330,15 @@ object OppoFaceHookEngine {
         }
         try {
             hookModelGetters(classLoader)          // model observation (all processes)
-            hookNetworkImageViews(classLoader)     // CNIV 14 methods
+            hookLocalImgSetters(classLoader)       // native theme set/reset observation
+            hookNetworkImageViews(classLoader)     // CNIV String loaders (shape-discovered)
             hookContainers(classLoader)            // Fin* containers
             hookBrightnessLoader(classLoader)      // H-E brightness
             hookBrightnessFetch(classLoader)       // H-E2 brightness fetch
             hookDaoQueries(classLoader, "install") // DAO enumeration fallback (all processes)
             ensureRefreshReceiver()
             armed = handles.isNotEmpty()
-            HLog.i("OPPO engine r16: armed=$armed hooks=${handles.size} proc=$processName default=$isMainProcess")
+            HLog.i("OPPO engine r17h3: armed=$armed hooks=${handles.size} proc=$processName default=$isMainProcess")
             OppoBridge.oplog(
                 "oppo",
                 "armed",
@@ -275,36 +367,58 @@ object OppoFaceHookEngine {
 
     private fun hookModelGetters(cl: ClassLoader) {
         for ((className, getterNames) in CARD_MODEL_GETTERS) {
-            try {
-                val cls = Class.forName(className, false, cl)
-                for (getterName in getterNames) {
-                    for (method in cls.declaredMethods) {
-                        if (method.name != getterName || method.parameterCount != 0) continue
-                        if (method.returnType != String::class.java) continue
-                        val unhook = attemptHook("model:$className#$getterName") {
-                            method.isAccessible = true
-                            HookBridge.hookMethod(method, safeAfter("OPPO-model-$className-$getterName") { param ->
-                                val url = param.getResult() as? String
-                                if (url.isNullOrBlank()) return@safeAfter
-                                try {
-                                    recordModel(param.thisObject, url, className, getterName)
-                                } catch (t: Throwable) {
-                                    OppoBridge.oplog("oppo", "model-record-fail", t.javaClass.simpleName)
-                                }
-                            })
-                        }
-                        if (unhook != null) handles.add(unhook)
-                    }
+            var cls: Class<*>? = null
+            var resolvedName = className
+            var lastError: Throwable? = null
+            for (candidate in listOf(className) + MODEL_CLASS_ALIASES[className].orEmpty()) {
+                try {
+                    cls = Class.forName(candidate, false, cl)
+                    resolvedName = candidate
+                    break
+                } catch (t: Throwable) {
+                    lastError = t
                 }
-            } catch (t: Throwable) {
-                recordMiss("modelclass:$className", t)
+            }
+            if (cls == null) {
+                recordMiss("modelclass:$className", lastError)
+                continue
+            }
+            for (getterName in getterNames) {
+                for (method in cls.declaredMethods) {
+                    if (method.name != getterName || method.parameterCount != 0) continue
+                    if (method.returnType != String::class.java) continue
+                    val unhook = attemptHook("model:$resolvedName#$getterName") {
+                        method.isAccessible = true
+                        HookBridge.hookMethod(method, safeAfter("OPPO-model-$resolvedName-$getterName") { param ->
+                            val url = param.getResult() as? String
+                            if (url.isNullOrBlank()) return@safeAfter
+                            try {
+                                recordModel(param.thisObject, url, resolvedName, getterName)
+                            } catch (t: Throwable) {
+                                OppoBridge.oplog("oppo", "model-record-fail", t.javaClass.simpleName)
+                            }
+                        })
+                    }
+                    if (unhook != null) handles.add(unhook)
+                }
             }
         }
         OppoBridge.oplog("oppo", "model-hooks", "classes=${CARD_MODEL_GETTERS.size}")
     }
 
-    /** After-hook body: identity + metadata + report; never modifies the getter value. */
+    /** After-hook entry: guarded against reentrancy (hooked getters re-invoked from within). */
     private fun recordModel(card: Any?, url: String, className: String, getterName: String) {
+        if (recording.get()) return
+        recording.set(true)
+        try {
+            recordModelInner(card, url, className, getterName)
+        } finally {
+            recording.set(false)
+        }
+    }
+
+    /** After-hook body: identity + metadata + report; never modifies the getter value. */
+    private fun recordModelInner(card: Any?, url: String, className: String, getterName: String) {
         val meta = metaOf(card, className)
         urlMeta[url] = meta
         observedModels.incrementAndGet()
@@ -312,6 +426,11 @@ object OppoFaceHookEngine {
         if (direct == null) skippedNoIdentity.incrementAndGet()
         val identity = direct ?: fallbackIdentity(url, className, getterName)
         aliasUrl(url, identity)
+        val effective = syncLocalCustomFace(identity, card, url)
+        if (effective != url) {
+            urlMeta[effective] = meta
+            aliasUrl(effective, identity)
+        }
         recordedModels.incrementAndGet()
         val firstHit = hitLogged.getOrPut("model:$className#$getterName") { AtomicBoolean(false) }
             .compareAndSet(false, true)
@@ -322,8 +441,13 @@ object OppoFaceHookEngine {
                 "first $className#$getterName id=${identity.id} type=${identity.type}",
             )
         }
-        recordCard(identity, sanitizedFaceUrl(url), meta.name, meta.balance)
-        handleFaceSource(identity, url)
+        // While a wallet-native custom face is active, report its local path as faceUrl: the
+        // panel cannot download it (other app's private dir), so the captured original wins.
+        // Reporting null would keep the stale default URL via the panel merge; reporting the
+        // remote default would make the panel download (and possibly prefer) the default face.
+        val reportUrl = localCustomFace[identity.fileKey] ?: sanitizedFaceUrl(effective)
+        recordCard(identity, reportUrl, meta.name, meta.balance)
+        handleFaceSource(identity, effective)
         val n = recordedModels.get()
         if (n <= MAX_URL_LOGS) {
             OppoBridge.oplog(
@@ -332,6 +456,109 @@ object OppoFaceHookEngine {
                 "#$n src=${className.substringAfterLast('.')}::$getterName " +
                     "id=${identity.id} type=${identity.type} name=${meta.name} balance=${meta.balance}",
             )
+        }
+    }
+
+    /**
+     * Mirrors the wallet's own face precedence (AutoSwitchListAdapter: localImgPath wins while
+     * File(path).exists(), else the remote cardImg) and keeps [localCustomFace] in sync. Entities
+     * that expose localImgPath but report it empty/gone clear the state, so a native-theme reset
+     * lets the remote URL become authoritative again. Returns the effective face source.
+     */
+    private fun syncLocalCustomFace(identity: CardIdentity, card: Any?, url: String): String {
+        if (card == null) return localCustomFace[identity.fileKey] ?: url
+        val local = localCustomOf(card)
+        if (local != null) {
+            localCustomFace[identity.fileKey] = local
+            return local
+        }
+        if (supportsLocalCustom(card)) {
+            if (localCustomFace.remove(identity.fileKey) != null) {
+                OppoBridge.invalidateOriginal(identity.type, identity.id)
+                FaceCapture.invalidate(identity.type, identity.id)
+            }
+            return url
+        }
+        // Entities without a localImgPath member (e.g. NfcCard) cannot speak for the custom face:
+        // an active local custom keeps precedence over their remote default URL.
+        return localCustomFace[identity.fileKey] ?: url
+    }
+
+    private fun localCustomOf(card: Any): String? {
+        // Read the FIELD directly, never invoke getLocalImgPath(): that getter is itself hooked,
+        // so calling it here would re-enter recordModel -> syncLocalCustomFace -> localCustomOf
+        // infinitely (StackOverflowError -> wallet page binding fails -> whole-wallet black screen).
+        val local = try {
+            fieldByName(card, "localImgPath")?.get(card) as? String
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        if (local.isBlank() || isHttpUrl(local)) return null
+        return try {
+            if (File(local).isFile) local else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun supportsLocalCustom(card: Any): Boolean {
+        return try {
+            card.javaClass.methods.any { it.name == "getLocalImgPath" && it.parameterCount == 0 } ||
+                fieldByName(card, "localImgPath") != null
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Observe EntranceCard#setLocalImgPath (after, read-only): native theme set/reset takes effect
+     * immediately, without waiting for the next getter observation.
+     */
+    private fun hookLocalImgSetters(cl: ClassLoader) {
+        for (className in listOf(
+            "com.nearme.wallet.db.EntranceCard",
+            "com.nearme.wallet.entrance.bean.EntranceCard",
+        )) {
+            try {
+                val cls = Class.forName(className, false, cl)
+                for (method in cls.declaredMethods) {
+                    if (method.name != "setLocalImgPath") continue
+                    if (method.parameterCount != 1 || method.parameterTypes[0] != String::class.java) continue
+                    val unhook = attemptHook("localimg:${className.substringAfterLast('.')}#setLocalImgPath") {
+                        method.isAccessible = true
+                        HookBridge.hookMethod(method, safeAfter("OPPO-localimg-$className") { param ->
+                            if (recording.get()) return@safeAfter
+                            recording.set(true)
+                            try {
+                                val card = param.thisObject ?: return@safeAfter
+                                val identity = identityOf(card, className) ?: return@safeAfter
+                                val value = param.args.getOrNull(0) as? String
+                                val local = value?.takeIf { it.isNotBlank() && !isHttpUrl(it) }
+                                val meta = metaOf(card, className)
+                                if (local != null && File(local).isFile) {
+                                    localCustomFace[identity.fileKey] = local
+                                    aliasUrl(local, identity)
+                                    recordCard(identity, local, meta.name, meta.balance)
+                                    handleFaceSource(identity, local)
+                                } else {
+                                    if (localCustomFace.remove(identity.fileKey) != null) {
+                                        OppoBridge.invalidateOriginal(identity.type, identity.id)
+                                        FaceCapture.invalidate(identity.type, identity.id)
+                                    }
+                                    val remote = firstGetter(card, "getCardImgUrl")
+                                        ?: firstGetter(card, "getCardImg")
+                                    recordCard(identity, sanitizedFaceUrl(remote), meta.name, meta.balance)
+                                }
+                            } catch (_: Throwable) {
+                            } finally {
+                                recording.set(false)
+                            }
+                        })
+                    }
+                    if (unhook != null) handles.add(unhook)
+                }
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -348,7 +575,7 @@ object OppoFaceHookEngine {
      * fallback: appCode door -> access; aid A000000632/D156 or appCode kw_/tft_/_bus -> transit;
      * else other -> transit (NFC cards) so the panel can still list/configure them.
      */
-    private fun cardTypeOf(card: Any?, className: String): String? {
+    private fun cardTypeOf(card: Any?, className: String, typeHint: String? = null): String? {
         when (firstGetter(card, "getCardType")) {
             "1" -> return "bank"
             "5" -> return "transit"
@@ -362,7 +589,7 @@ object OppoFaceHookEngine {
         if (appCode.startsWith("kw_") || appCode.startsWith("tft_") || appCode.contains("_bus")) {
             return "transit"
         }
-        return typeFallbackForClass(className)
+        return typeFallbackForClass(className) ?: typeHint
     }
 
     private fun balanceOf(card: Any?): String {
@@ -370,8 +597,13 @@ object OppoFaceHookEngine {
             try {
                 val method = card?.javaClass?.methods?.firstOrNull {
                     it.name == getter && it.parameterCount == 0
-                } ?: continue
-                when (val value = method.invoke(card)) {
+                }
+                val value = if (method != null) {
+                    method.invoke(card)
+                } else {
+                    card?.let { fieldByName(it, propertyName(getter))?.get(it) }
+                }
+                when (value) {
                     is Number -> {
                         val cents = value.toLong()
                         if (cents > 0) return formatCents(cents)
@@ -397,10 +629,10 @@ object OppoFaceHookEngine {
         }
     }
 
-    private fun identityOf(card: Any?, className: String): CardIdentity? {
+    private fun identityOf(card: Any?, className: String, typeHint: String? = null): CardIdentity? {
         card ?: return null
         return try {
-            val type = cardTypeOf(card, className) ?: return null
+            val type = cardTypeOf(card, className, typeHint) ?: return null
             // Round-25: some OPPO models expose -1/0 placeholders *before* a real card number/AID
             // getter; walk the documented chain and take the first meaningful value.
             // Round-26: AID/appCode are stable identities; a numeric card number is often a
@@ -439,22 +671,33 @@ object OppoFaceHookEngine {
         else -> null
     }
 
-    private fun fallbackIdentity(url: String, className: String, source: String): CardIdentity {
+    private fun fallbackIdentity(
+        url: String,
+        className: String,
+        source: String,
+        typeHint: String? = null,
+    ): CardIdentity {
         val hash = sha256Hex(url).take(24)
         return CardIdentity(
-            type = typeFallbackForClass(className) ?: "transit",
+            type = typeFallbackForClass(className) ?: typeHint ?: "transit",
             id = "url:$hash",
             name = metaOf(null, className).name.ifEmpty { "未识别卡（$source）" },
         )
     }
 
+    /** Getter first; 5.52+ Room entities are public-field beans without getters (field fallback). */
     private fun firstGetter(target: Any?, getterName: String): String? {
         target ?: return null
         return try {
             val method = target.javaClass.methods.firstOrNull {
                 it.name == getterName && it.parameterCount == 0
-            } ?: return null
-            when (val value = method.invoke(target)) {
+            }
+            val value = if (method != null) {
+                method.invoke(target)
+            } else {
+                fieldByName(target, propertyName(getterName))?.get(target)
+            }
+            when (value) {
                 null -> null
                 is String -> value.trim().ifEmpty { null }
                 is Number -> value.toString()
@@ -463,6 +706,28 @@ object OppoFaceHookEngine {
         } catch (_: Throwable) {
             null
         }
+    }
+
+    /** `getCardImg` -> `cardImg` (the Room column/field name). */
+    private fun propertyName(getterName: String): String =
+        if (getterName.startsWith("get") && getterName.length > 3) {
+            getterName[3].lowercaseChar() + getterName.substring(4)
+        } else {
+            getterName
+        }
+
+    private fun fieldByName(target: Any, name: String): java.lang.reflect.Field? {
+        var cls: Class<*>? = target.javaClass
+        while (cls != null) {
+            try {
+                val field = cls.getDeclaredField(name)
+                field.isAccessible = true
+                return field
+            } catch (_: Throwable) {
+            }
+            cls = cls.superclass
+        }
+        return null
     }
 
     // ================================================================ widget hooks
@@ -546,6 +811,10 @@ object OppoFaceHookEngine {
             if (url.isEmpty()) continue
             if (url.startsWith("file://")) continue
             val identity = lookupIdentity(hostView, url) ?: continue
+            // Register the live view so a CONFIG/PUT arriving while the wallet UI is already
+            // showing can reload it (refreshAll) — otherwise the face only appears after the
+            // user navigates away and back.
+            if (hostView != null) viewToLastUrl[hostView] = url
             val replacement = resolveReplacement(identity, url)
             if (replacement != null) {
                 args[i] = replacement
@@ -554,7 +823,8 @@ object OppoFaceHookEngine {
                 fileReplacements.incrementAndGet()
                 noteReplace(identity, "widget#${(host?.javaClass?.simpleName ?: "?")}")
                 if (isFace) widgetHits.incrementAndGet()
-                recordCard(identity, sanitizedFaceUrl(url), urlMeta[url]?.name ?: "", urlMeta[url]?.balance ?: "")
+                val reportUrl = localCustomFace[identity.fileKey] ?: sanitizedFaceUrl(url)
+                recordCard(identity, reportUrl, urlMeta[url]?.name ?: "", urlMeta[url]?.balance ?: "")
             } else if (isFace) {
                 if (OppoBridge.resolveFace(identity) == null) {
                     val captureView = (hostView as? ImageView) ?: innerFaceView(host)
@@ -987,15 +1257,20 @@ object OppoFaceHookEngine {
     // ================================================================ H-E brightness
 
     private fun hookBrightnessLoader(cl: ClassLoader) {
+        if (!BRIGHTNESS_SYNC_HOOK_ENABLED) return
         for (className in listOf(
             "com.finshell.finui.utils.CardCoverSettingUtil\$Companion",
             "com.finshell.finui.utils.CardCoverSettingUtil",
         )) {
             try {
                 val cls = Class.forName(className, false, cl)
+                // 5.52: (Context,String); 5.53: (Context,String,int,int). Match by name + String
+                // url arg at index 1 + Bitmap return, never by arity. The synthetic $default
+                // wrapper delegates here, so hooking the real method covers both call paths.
                 val methods = cls.declaredMethods.filter {
-                    it.name == "loadBitmapSync" && it.parameterCount == 2 &&
-                        it.parameterTypes[1] == String::class.java
+                    it.name == "loadBitmapSync" && it.parameterCount >= 2 &&
+                        it.parameterTypes[1] == String::class.java &&
+                        it.returnType == Bitmap::class.java
                 }
                 for (method in methods) {
                     val unhook = attemptHook("he:$className#loadBitmapSync") {
@@ -1069,17 +1344,16 @@ object OppoFaceHookEngine {
     // ================================================================ identity lookup / refresh
 
     private fun lookupIdentity(view: View?, url: String): CardIdentity? {
-        if (view == null) {
-            val norm = normalizeUrl(url)
-            return (if (norm != null) urlToIdentity[norm] else null) ?: urlToIdentity[url]
-        }
-        viewToIdentity[view]?.let { return it }
+        // URL first: RecyclerView reuses views, so a cached view->identity binding may belong to
+        // the previous card. The fresh URL is authoritative whenever it resolves; the view cache
+        // is only a fallback for URL variants we have not observed (e.g. brightness fetch).
         val norm = normalizeUrl(url)
-        val identity = (if (norm != null) urlToIdentity[norm] else null)
-            ?: urlToIdentity[url]
-            ?: return null
-        viewToIdentity[view] = identity
-        return identity
+        val byUrl = (if (norm != null) urlToIdentity[norm] else null) ?: urlToIdentity[url]
+        if (byUrl != null) {
+            if (view != null) viewToIdentity[view] = byUrl
+            return byUrl
+        }
+        return if (view != null) viewToIdentity[view] else null
     }
 
     private fun ensureRefreshReceiver() {
@@ -1117,30 +1391,48 @@ object OppoFaceHookEngine {
         } catch (_: Throwable) {
             emptyList()
         }
-        for ((view, url) in entries) {
-            try {
-                val identity = lookupIdentity(view, url) ?: continue
-                val replacement = resolveReplacement(identity, url) ?: continue
-                viewToLastUrl[view] = url
-                callWalletLoad(view, replacement)
-            } catch (_: Throwable) {
-            }
+        if (!ACTIVE_REFRESH_ENABLED) {
+            OppoBridge.oplog("oppo", "refresh", "views=${entries.size} reloaded=0 (active refresh disabled)")
+            return
         }
-        OppoBridge.oplog("oppo", "refresh", "views=${entries.size}")
+        // Config/PUT frames arrive on the bridge RX thread; Glide into(ImageView) and view
+        // mutations must run on the main thread.
+        mainHandler.post {
+            var reloaded = 0
+            for ((view, url) in entries) {
+                try {
+                    if (!view.isAttachedToWindow) continue
+                    val identity = lookupIdentity(view, url) ?: continue
+                    val replacement = resolveReplacement(identity, url) ?: continue
+                    if (callWalletLoad(view, replacement)) reloaded++
+                } catch (_: Throwable) {
+                }
+            }
+            OppoBridge.oplog("oppo", "refresh", "views=${entries.size} reloaded=$reloaded")
+        }
     }
 
     private fun callWalletLoad(view: View, path: String): Boolean {
         return try {
-            val method = view.javaClass.methods.firstOrNull {
+            // CNIV loads directly; Fin* containers are self-drawn wrappers — reload their inner
+            // CircleNetworkImageView instead.
+            val target = if (hasStringLoader(view)) view else (innerFaceView(view) ?: return false)
+            val method = target.javaClass.methods.firstOrNull {
                 (it.name == "setImageUrl" || it.name == "setImageBitmap") &&
                     it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
             } ?: return false
-            method.invoke(view, path)
+            method.invoke(target, path)
             true
         } catch (_: Throwable) {
             false
         }
     }
+
+    private fun hasStringLoader(view: View): Boolean =
+        view.javaClass.methods.any {
+            (it.name == "setImageUrl" || it.name == "setImageBitmap") &&
+                it.parameterCount == 1 && it.parameterTypes[0] == String::class.java
+        }
 
     // ================================================================ bookkeeping / diagnostics
 
@@ -1231,7 +1523,7 @@ object OppoFaceHookEngine {
                 .put("daoHooksInstalled", daoHooksInstalled)
                 .put("missedCount", missedTargets.size)
                 .put("classProbes", probeClasses(null))
-                .put("engineVersion", "r16")
+                .put("engineVersion", "r17h3")
                 .put("moduleVersion", MODULE_VERSION)
                 .put("faceSource", sources)
                 .put("missed", JSONArray(missedTargets.toList()))
@@ -1427,45 +1719,51 @@ object OppoFaceHookEngine {
      * reporting independent of the card-face screens being visited.
      */
     private fun hookDaoQueries(cl: ClassLoader, phase: String) {
+        if (!DAO_FALLBACK_ENABLED) return
         if (daoHooksInstalled && phase == "install") return
-        val candidates = listOf(
-            "com.nearme.wallet.db.NfcCardRoomDao_Impl",
-            "com.nearme.wallet.db.NfcCardDao_Impl",
-            "com.nearme.wallet.db.NfcCardDetailDao_Impl",
-            "com.nearme.wallet.db.NfcCardDetailRoomDao_Impl",
-            "com.nearme.wallet.db.CardDao_Impl",
-        )
         var installedAny = false
-        for (className in candidates) {
-            try {
-                val cls = Class.forName(className, false, cl)
-                val methods = cls.declaredMethods.filter { m ->
-                    m.parameterCount == 0 && java.util.List::class.java.isAssignableFrom(m.returnType)
+        for (group in DAO_CANDIDATE_GROUPS) {
+            var cls: Class<*>? = null
+            var className = group.first()
+            var lastError: Throwable? = null
+            for (candidate in group) {
+                try {
+                    cls = Class.forName(candidate, false, cl)
+                    className = candidate
+                    break
+                } catch (t: Throwable) {
+                    lastError = t
                 }
-                for (method in methods) {
-                    val label = "dao:${className.substringAfterLast('.')}#${method.name}"
-                    if (hitLogged[label]?.get() == true) continue
-                    val unhook = attemptHook(label) {
-                        method.isAccessible = true
-                        HookBridge.hookMethod(
-                            method,
-                            safeAfter("OPPO-dao-$className-${method.name}") { param ->
-                                try {
-                                    val list = param.getResult() as? List<*> ?: return@safeAfter
-                                    recordDaoCards(list)
-                                } catch (_: Throwable) {
-                                }
-                            },
-                        )
-                    }
-                    if (unhook != null) {
-                        handles.add(unhook)
-                        installedAny = true
-                        hitLogged[label] = AtomicBoolean(false)
-                    }
+            }
+            if (cls == null) {
+                if (phase == "install") recordMiss("dao:${group.first()}", lastError)
+                continue
+            }
+            val typeHint = daoTypeHint(className)
+            val methods = cls.declaredMethods.filter { m ->
+                m.parameterCount == 0 && java.util.List::class.java.isAssignableFrom(m.returnType)
+            }
+            for (method in methods) {
+                val label = "dao:${className.substringAfterLast('.')}#${method.name}"
+                // The delayed retry must not double-hook methods installed at install time.
+                if (label in installedLabels) continue
+                val unhook = attemptHook(label) {
+                    method.isAccessible = true
+                    HookBridge.hookMethod(
+                        method,
+                        safeAfter("OPPO-dao-$className-${method.name}") { param ->
+                            try {
+                                val list = param.getResult() as? List<*> ?: return@safeAfter
+                                recordDaoCards(list, typeHint)
+                            } catch (_: Throwable) {
+                            }
+                        },
+                    )
                 }
-            } catch (t: Throwable) {
-                if (phase == "install") recordMiss("dao:$className", t)
+                if (unhook != null) {
+                    handles.add(unhook)
+                    installedAny = true
+                }
             }
         }
         daoHooksInstalled = daoHooksInstalled || installedAny
@@ -1477,22 +1775,26 @@ object OppoFaceHookEngine {
     }
 
     /** Records every card from a DAO List result (no UI dependency). */
-    private fun recordDaoCards(list: List<*>) {
+    private fun recordDaoCards(list: List<*>, typeHint: String?) {
         for (item in list) {
             item ?: continue
             try {
                 val className = item.javaClass.name
                 val url = FACE_URL_GETTERS_FOR_DAO.firstNotNullOfOrNull { g -> firstGetter(item, g) }
-                val identity = identityOf(item, className)
+                val identity = identityOf(item, className, typeHint)
                 if (identity == null) {
                     skippedNoIdentity.incrementAndGet()
                     if (url == null) continue
                 }
-                val finalIdentity = identity ?: fallbackIdentity(url ?: "dao:$className", className, "dao")
+                val finalIdentity = identity
+                    ?: fallbackIdentity(url ?: "dao:$className", className, "dao", typeHint)
                 if (url != null) aliasUrl(url, finalIdentity)
+                val effective = if (url != null) syncLocalCustomFace(finalIdentity, item, url) else null
+                if (effective != null && effective != url) aliasUrl(effective, finalIdentity)
                 val meta = url?.let { urlMeta[it] } ?: metaOf(item, className)
-                recordCard(finalIdentity, sanitizedFaceUrl(url), meta.name, meta.balance)
-                if (url != null) handleFaceSource(finalIdentity, url) else bumpSource("none")
+                val reportUrl = localCustomFace[finalIdentity.fileKey] ?: sanitizedFaceUrl(effective)
+                recordCard(finalIdentity, reportUrl, meta.name, meta.balance)
+                if (effective != null) handleFaceSource(finalIdentity, effective) else bumpSource("none")
             } catch (_: Throwable) {
             }
         }
