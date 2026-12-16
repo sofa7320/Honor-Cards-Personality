@@ -63,7 +63,7 @@ internal object AboutShared {
             val suffix = result.error?.let { "（$it）" } ?: ""
             Toast.makeText(
                 ctx,
-                "已导出诊断报告：${result.path}$suffix",
+                "已导出诊断报告至 ${result.path}$suffix",
                 Toast.LENGTH_LONG,
             ).show()
         } else {

@@ -269,7 +269,6 @@ fun CouiAboutTabContent(
                 CouiDivider()
                 CouiSettingsArrowRow(
                     title = "GitHub 仓库",
-                    summary = "查看源码与更新日志",
                     isLast = true,
                     isMultiItem = true,
                     onClick = { AboutShared.openExternalUrl(ctx, AboutShared.GITHUB_REPO_URL) },
@@ -278,7 +277,7 @@ fun CouiAboutTabContent(
         }
 
         item(key = "wallets_card") {
-            CouiGroup(title = "支持的钱包") {
+            CouiGroup(title = "已适配版本") {
                 CouiSettingsArrowRow(
                     title = "荣耀钱包",
                     summary = WalletPackages.HONOR,

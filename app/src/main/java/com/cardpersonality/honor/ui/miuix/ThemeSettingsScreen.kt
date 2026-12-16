@@ -99,7 +99,7 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
     @Composable
     fun ThemeDropdown(
         title: String,
-        summary: String,
+        summary: String? = null,
         items: List<String>,
         selectedIndex: Int,
         enabled: Boolean = true,
@@ -181,7 +181,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                             ) {
                                 ThemeDropdown(
                                     title = "界面风格",
-                                    summary = "可切换Miuix或COUI风格",
                                     items = AppUiStyle.entries.map { it.label },
                                     selectedIndex = appearance.uiStyle.ordinal,
                                     onSelectedIndexChange = { idx ->
@@ -199,8 +198,7 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                 )
                                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 ThemeDropdown(
-                                    title = "主题",
-                                    summary = "选择应用的主题模式",
+                                    title = "主题模式",
                                     items = AppThemeMode.entries.map { it.label },
                                     selectedIndex = appearance.themeMode.ordinal,
                                     onSelectedIndexChange = { idx ->
@@ -237,7 +235,7 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                     summary = if (!shaderSupported) {
                                         "当前系统版本不支持动态背景着色器（需 Android 13+）"
                                     } else if (!appearance.miuixBlurEnabled) {
-                                        "需先开启上方「模糊」开关以启用关于页动态背景"
+                                        "需先开启上方“模糊”开关"
                                     } else {
                                         "选择关于页 HyperOS 动态背景变体（OS2 / OS3）"
                                     },
@@ -254,7 +252,7 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                     summary = if (!shaderSupported) {
                                         "当前系统版本不支持动态背景着色器（需 Android 13+）"
                                     } else if (!appearance.miuixBlurEnabled) {
-                                        "需先开启上方「模糊」开关以启用关于页动态背景"
+                                        "需先开启上方“模糊”开关"
                                     } else {
                                         "开启后，在关于页向下滑动时仍持续显示动态背景"
                                     },
@@ -266,9 +264,9 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                 ThemeDropdown(
                                     title = "底栏设置",
                                     summary = if (appearance.bottomBarStyle == AppBottomBarStyle.LIQUID_GLASS && !shaderSupported) {
-                                        "当前系统版本不支持液态玻璃折射（需 Android 13+），已回退为普通底栏"
+                                        "当前系统版本不支持液态玻璃折射（需 Android 13+）"
                                     } else {
-                                        "选择普通底栏、悬浮底栏或液态玻璃底栏"
+                                        null
                                     },
                                     items = AppBottomBarStyle.entries.map { it.label },
                                     selectedIndex = appearance.bottomBarStyle.ordinal,
@@ -279,7 +277,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                 SwitchPreference(
                                     title = "预测性返回手势",
-                                    summary = "启用对预测性返回手势的支持",
                                     checked = appearance.predictiveBackEnabled,
                                     onCheckedChange = { appearance.updatePredictiveBackEnabled(it) },
                                 )
@@ -368,8 +365,7 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
 
                 PanelDialog(
                     show = showScaleDialog,
-                    title = "选择界面缩放",
-                    summary = "调整全局 UI 与字体密度比例（当前 ${(appearance.uiScale * 100f).roundToInt()}%）",
+                    title = "调整界面缩放比例",
                     onDismissRequest = { showScaleDialog = false },
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
