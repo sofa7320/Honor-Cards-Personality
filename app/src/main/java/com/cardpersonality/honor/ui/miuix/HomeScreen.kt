@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -122,7 +121,6 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun HomeScreen(
     ctx: Context,
     onOpenEditor: (EditorTarget) -> Unit,
-    onOpenAbout: () -> Unit = {},
     initialSnapshot: HomeSnapshot? = null,
     onSnapshot: (HomeSnapshot) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
@@ -143,7 +141,6 @@ fun HomeScreen(
     val cards = controller.cards
     val reloadKey = controller.reloadKey
     val reportUpdatedAt = controller.reportUpdatedAt
-    val loading = controller.loading
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
@@ -156,10 +153,8 @@ fun HomeScreen(
     val customCardCount = controller.customCardCount
     val oppoDetected = controller.oppoDetected
     val xiaomiDetected = controller.xiaomiDetected
-    val oppoNotInjected = controller.oppoNotInjected
 
     fun triggerRefresh(fromPull: Boolean = false) = controller.triggerRefresh(fromPull)
-    fun openLsposed() = controller.openLsposed()
     fun exportDiagnosticsNow() {
         scope.launch { controller.exportDiagnosticsNow() }
     }
@@ -258,14 +253,11 @@ fun HomeScreen(
                     if (cards.isEmpty()) {
                         item(key = "empty_state") {
                             EmptyState(
-                                loading = loading,
+                                exportingDiagnostics = exportingDiagnostics,
                                 walletPackagesText = walletPackagesText,
                                 oppoDetected = oppoDetected,
                                 xiaomiDetected = xiaomiDetected,
-                                oppoNotInjected = oppoNotInjected,
-                                onOpenLsposed = { openLsposed() },
-                                onRefresh = { triggerRefresh(fromPull = false) },
-                                onOpenAbout = onOpenAbout,
+                                onExportDiagnostics = { exportDiagnosticsNow() },
                                 onOpenSample = {
                                     onOpenEditor(
                                         EditorTarget(
@@ -368,8 +360,8 @@ private fun StatusCard(
                 cornerRadius = 16.dp,
             ) {
                 BasicComponent(
-                    title = "未激活",
-                    summary = "未连接 LSPosed 服务，请在 LSPosed 中启用本模块并勾选钱包作用域",
+                    title = "模块未激活",
+                    summary = "请在 LSPosed 中启用模块并勾选作用域",
                     startAction = {
                         MiuixSymbolIcon(
                             symbol = MiuixIcons.Symbol.Error1,
@@ -382,7 +374,7 @@ private fun StatusCard(
             }
         }
 
-        // 配置服务可连通，但尚未收到 Hook 上报。
+        // 配置服务可连通，但尚未收到 Hook 上报
         !hookReported -> {
             Card(
                 modifier = Modifier
@@ -672,14 +664,11 @@ private fun CustomBadge() {
 
 @Composable
 private fun EmptyState(
-    loading: Boolean,
+    exportingDiagnostics: Boolean,
     walletPackagesText: String,
     oppoDetected: Boolean,
     xiaomiDetected: Boolean,
-    oppoNotInjected: Boolean,
-    onOpenLsposed: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenAbout: () -> Unit,
+    onExportDiagnostics: () -> Unit,
     onOpenSample: () -> Unit,
 ) {
     Card(
@@ -696,11 +685,7 @@ private fun EmptyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .squircleBackground(
-                        color = MiuixTheme.colorScheme.secondaryContainer,
-                        cornerRadius = 18.dp,
-                    ),
+                    .size(40.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 MiuixSymbolIcon(
@@ -714,51 +699,35 @@ private fun EmptyState(
             Text(
                 text = when {
                     oppoDetected ->
-                        "打开一次欧加钱包的卡包页/详情页后返回本页刷新；也可以先按卡类型设置默认卡面。"
+                        "请打开“钱包”的“卡包”页后返回本页刷新"
                     xiaomiDetected ->
-                        "打开一次小米智能卡后返回本页刷新；也可以先按卡类型设置默认卡面。"
+                        "请打开“小米智能卡”后返回本页刷新"
                     else ->
-                        "打开一次荣耀钱包后返回本页刷新；也可以先按卡类型设置默认卡面。"
+                        "请打开“荣耀钱包”后返回本页刷新"
                 },
-                style = MiuixTheme.textStyles.footnote1,
+                style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            Text(
-                text = walletPackagesText,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
             )
             if (walletPackagesText.contains("未检测到")) {
                 Text(
-                    text = "请安装荣耀钱包或欧加钱包，并先打开一次本应用；若已安装仍显示未检测到，请确认系统钱包包名是否在已支持列表中。",
+                    text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中。",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = onRefresh,
-                enabled = !loading,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-                modifier = Modifier.widthIn(min = 180.dp),
-            ) { Text(if (loading) "刷新中…" else "刷新") }
-            if (oppoNotInjected) {
-                TextButton(
-                    text = "打开 LSPosed",
-                    onClick = onOpenLsposed,
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                TextButton(
-                    text = "查看支持的钱包",
-                    onClick = onOpenAbout,
+                Button(
+                    onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
+                    enabled = !exportingDiagnostics,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
                     modifier = Modifier.weight(1f),
-                )
+                ) { Text(if (exportingDiagnostics) "正在生成…" else "导出诊断报告") }
                 TextButton(
-                    text = "打开示例编辑器",
+                    text = "示例编辑器",
                     onClick = onOpenSample,
                     modifier = Modifier.weight(1f),
                 )

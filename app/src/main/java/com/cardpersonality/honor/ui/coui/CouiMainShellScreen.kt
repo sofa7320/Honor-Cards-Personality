@@ -159,7 +159,6 @@ fun CouiMainShellScreen(
                     CouiHomeScreen(
                         ctx = ctx,
                         onOpenEditor = onOpenEditor,
-                        onOpenAbout = { onSelectTab(1) },
                         initialSnapshot = homeSnapshot,
                         onSnapshot = onSnapshot,
                         listState = homeListState,

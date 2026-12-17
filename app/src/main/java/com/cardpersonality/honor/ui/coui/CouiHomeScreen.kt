@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -98,7 +97,6 @@ import kotlinx.coroutines.launch
 fun CouiHomeScreen(
     ctx: Context,
     onOpenEditor: (EditorTarget) -> Unit,
-    onOpenAbout: () -> Unit = {},
     initialSnapshot: HomeSnapshot? = null,
     onSnapshot: (HomeSnapshot) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
@@ -118,7 +116,6 @@ fun CouiHomeScreen(
     val cards = controller.cards
     val reloadKey = controller.reloadKey
     val reportUpdatedAt = controller.reportUpdatedAt
-    val loading = controller.loading
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
@@ -129,7 +126,6 @@ fun CouiHomeScreen(
     val customCardCount = controller.customCardCount
     val oppoDetected = controller.oppoDetected
     val xiaomiDetected = controller.xiaomiDetected
-    val oppoNotInjected = controller.oppoNotInjected
 
     fun triggerRefresh(fromPull: Boolean = false) = controller.triggerRefresh(fromPull)
     fun openLsposed() = controller.openLsposed()
@@ -230,14 +226,11 @@ fun CouiHomeScreen(
             if (cards.isEmpty()) {
                 item(key = "empty_state") {
                     CouiEmptyState(
-                        loading = loading,
+                        exportingDiagnostics = exportingDiagnostics,
                         walletPackagesText = walletPackagesText,
                         oppoDetected = oppoDetected,
                         xiaomiDetected = xiaomiDetected,
-                        oppoNotInjected = oppoNotInjected,
-                        onOpenLsposed = { openLsposed() },
-                        onRefresh = { triggerRefresh() },
-                        onOpenAbout = onOpenAbout,
+                        onExportDiagnostics = { exportDiagnosticsNow() },
                         onOpenSample = {
                             onOpenEditor(
                                 EditorTarget(
@@ -500,7 +493,7 @@ private fun CouiStatusCard(
                 when {
                     oppoStatus.cardCount > 0 -> {
                         CouiText(
-                            text = "欧加钱包已上报 ${oppoStatus.cardCount} 张卡片",
+                            text = "已上报 ${oppoStatus.cardCount} 张卡片",
                             kind = CouiTextKind.ItemSummary,
                             color = pageColors.summary,
                         )
@@ -508,9 +501,9 @@ private fun CouiStatusCard(
                     !oppoStatus.bridgeConnected -> {
                         CouiText(text = "面板 bridge 未连接", kind = CouiTextKind.ItemTitle)
                         CouiText(
-                            text = "请打开欧加钱包，并确认本模块已启用（v44+）：\n" +
+                            text = "请打开钱包 App，并确认本模块已启用\n" +
                                 "1. 打开一次欧加钱包的卡包页\n" +
-                                "2. 打开 LSPosed → 模块 → 药做卡面，确认模块已启用且作用域已勾选「欧加钱包」\n" +
+                                "2. 打开 LSPosed → 模块 → 药做卡面，确认模块已启用且作用域已勾“钱包”\n" +
                                 "3. 勾选作用域后需软重启设备（或强行停止欧加钱包与药做卡面后再打开）",
                             kind = CouiTextKind.ItemSummary,
                             color = pageColors.summary,
@@ -845,14 +838,11 @@ private fun CouiCustomBadge(accent: Color) {
 
 @Composable
 private fun CouiEmptyState(
-    loading: Boolean,
+    exportingDiagnostics: Boolean,
     walletPackagesText: String,
     oppoDetected: Boolean,
     xiaomiDetected: Boolean,
-    oppoNotInjected: Boolean,
-    onOpenLsposed: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenAbout: () -> Unit,
+    onExportDiagnostics: () -> Unit,
     onOpenSample: () -> Unit,
 ) {
     val pageColors = CouiPageDefaults.themeColors()
@@ -867,9 +857,8 @@ private fun CouiEmptyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(CouiShape(18.dp))
-                    .background(scheme.accent.copy(alpha = 0.12f)),
+                    .size(40.dp)
+                    .clip(CouiShape(18.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 CouiIcon(
@@ -883,61 +872,44 @@ private fun CouiEmptyState(
             CouiText(
                 text = when {
                     oppoDetected ->
-                        "打开一次欧加钱包的卡包页/详情页后返回本页刷新；也可以先按卡类型设置默认卡面。"
+                        "请打开“钱包”的“卡包”页后返回本页刷新"
                     xiaomiDetected ->
-                        "打开一次小米智能卡后返回本页刷新；也可以先按卡类型设置默认卡面。"
+                        "请打开“小米智能卡”后返回本页刷新"
                     else ->
-                        "打开一次荣耀钱包后返回本页刷新；也可以先按卡类型设置默认卡面。"
+                        "请打开“荣耀钱包”后返回本页刷新"
                 },
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
             )
-            CouiText(
-                text = walletPackagesText,
-                kind = CouiTextKind.GroupFooter,
-                color = pageColors.summary,
-            )
             if (walletPackagesText.contains("未检测到")) {
                 CouiText(
-                    text = "请安装荣耀钱包或欧加钱包，并先打开一次本应用；若已安装仍显示未检测到，请确认系统钱包包名是否在已支持列表中。",
+                    text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中。",
                     kind = CouiTextKind.ItemSummary,
                     color = pageColors.summary,
                 )
             }
             Spacer(Modifier.height(4.dp))
-            CouiButton(
-                modifier = Modifier.widthIn(min = 180.dp),
-                onClick = onRefresh,
-                enabled = !loading,
-                style = CouiButtonStyle.Primary,
-            ) {
-                CouiText(text = if (loading) "刷新中…" else "刷新", kind = CouiTextKind.Button)
-            }
-            if (oppoNotInjected) {
-                CouiButton(
-                    onClick = onOpenLsposed,
-                    style = CouiButtonStyle.Transparent,
-                ) {
-                    CouiText(text = "打开 LSPosed", kind = CouiTextKind.Button)
-                }
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 CouiButton(
-                    onClick = onOpenAbout,
+                    onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
+                    enabled = !exportingDiagnostics,
                     modifier = Modifier.weight(1f),
-                    style = CouiButtonStyle.Secondary,
+                    style = CouiButtonStyle.Primary,
                 ) {
-                    CouiText(text = "查看支持的钱包", kind = CouiTextKind.Button)
+                    CouiText(
+                        text = if (exportingDiagnostics) "正在生成…" else "导出诊断报告",
+                        kind = CouiTextKind.Button,
+                    )
                 }
                 CouiButton(
                     onClick = onOpenSample,
                     modifier = Modifier.weight(1f),
                     style = CouiButtonStyle.Secondary,
                 ) {
-                    CouiText(text = "打开示例编辑器", kind = CouiTextKind.Button)
+                    CouiText(text = "示例编辑器", kind = CouiTextKind.Button)
                 }
             }
         }
