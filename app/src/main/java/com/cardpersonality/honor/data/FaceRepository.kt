@@ -482,6 +482,7 @@ object FaceRepository {
                         old?.appElementIds.orEmpty()
                     },
                     faceUrl = card.faceUrl ?: old?.faceUrl,
+                    balance = card.balance ?: old?.balance,
                 )
             }
             val mergedList = ArrayList(merged.values)

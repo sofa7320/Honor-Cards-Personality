@@ -23,8 +23,10 @@ import com.cardpersonality.honor.hook.FaceCapture
 import com.cardpersonality.honor.hook.HLog
 import com.cardpersonality.honor.hook.ProviderClient
 import com.cardpersonality.honor.hook.Wallets
+import com.cardpersonality.honor.hook.balance.WalletBalanceExtractors
 import com.cardpersonality.honor.hook.hookLogged
 import com.cardpersonality.honor.hook.safeAfter
+import com.cardpersonality.honor.data.CardBalance
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -215,8 +217,6 @@ object OppoFaceHookEngine {
         "getCardName", "getDisplayName", "getName", "getNickName", "getCardNickName",
     )
 
-    private val BALANCE_GETTERS = listOf("getAcctAmount", "getBalance")
-
     /** DAO elements are plain Room entities; try every known face-url getter (or its field).
      *  localImgPath precedes the remote URLs, mirroring the wallet's own display precedence. */
     private val FACE_URL_GETTERS_FOR_DAO = listOf(
@@ -259,7 +259,7 @@ object OppoFaceHookEngine {
         }
     }
 
-    private data class FaceMeta(val name: String, val type: String?, val balance: String)
+    private data class FaceMeta(val name: String, val type: String?, val balance: CardBalance?)
 
     private data class MapEntry(val file: String, val fileKey: String, val version: Int)
 
@@ -454,7 +454,7 @@ object OppoFaceHookEngine {
                 "oppo",
                 "model-record",
                 "#$n src=${className.substringAfterLast('.')}::$getterName " +
-                    "id=${identity.id} type=${identity.type} name=${meta.name} balance=${meta.balance}",
+                    "id=${identity.id} type=${identity.type} name=${meta.name} balance=${meta.balance?.amountCents ?: 0}",
             )
         }
     }
@@ -565,7 +565,7 @@ object OppoFaceHookEngine {
     private fun metaOf(card: Any?, className: String): FaceMeta {
         val name = NAME_GETTERS.firstNotNullOfOrNull { g -> firstGetter(card, g) } ?: ""
         val type = cardTypeOf(card, className)
-        val balance = balanceOf(card)
+        val balance = WalletBalanceExtractors.forWalletPackage(walletPackage)?.extract(card)
         return FaceMeta(name, type, balance)
     }
 
@@ -590,43 +590,6 @@ object OppoFaceHookEngine {
             return "transit"
         }
         return typeFallbackForClass(className) ?: typeHint
-    }
-
-    private fun balanceOf(card: Any?): String {
-        for (getter in BALANCE_GETTERS) {
-            try {
-                val method = card?.javaClass?.methods?.firstOrNull {
-                    it.name == getter && it.parameterCount == 0
-                }
-                val value = if (method != null) {
-                    method.invoke(card)
-                } else {
-                    card?.let { fieldByName(it, propertyName(getter))?.get(it) }
-                }
-                when (value) {
-                    is Number -> {
-                        val cents = value.toLong()
-                        if (cents > 0) return formatCents(cents)
-                    }
-                    is String -> {
-                        val trimmed = value.trim()
-                        if (trimmed.isEmpty()) continue
-                        val asDouble = trimmed.toDoubleOrNull() ?: continue
-                        if (asDouble > 0) return String.format(java.util.Locale.US, "%.2f", asDouble)
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-        }
-        return ""
-    }
-
-    private fun formatCents(cents: Long): String {
-        return try {
-            String.format(java.util.Locale.US, "%.2f", cents / 100.0)
-        } catch (_: Throwable) {
-            (cents / 100).toString()
-        }
     }
 
     private fun identityOf(card: Any?, className: String, typeHint: String? = null): CardIdentity? {
@@ -824,7 +787,7 @@ object OppoFaceHookEngine {
                 noteReplace(identity, "widget#${(host?.javaClass?.simpleName ?: "?")}")
                 if (isFace) widgetHits.incrementAndGet()
                 val reportUrl = localCustomFace[identity.fileKey] ?: sanitizedFaceUrl(url)
-                recordCard(identity, reportUrl, urlMeta[url]?.name ?: "", urlMeta[url]?.balance ?: "")
+                recordCard(identity, reportUrl, urlMeta[url]?.name ?: "", urlMeta[url]?.balance)
             } else if (isFace) {
                 if (OppoBridge.resolveFace(identity) == null) {
                     val captureView = (hostView as? ImageView) ?: innerFaceView(host)
@@ -1533,7 +1496,7 @@ object OppoFaceHookEngine {
         }
     }
 
-    private fun recordCard(identity: CardIdentity, faceUrl: String?, name: String = "", balance: String = "") {
+    private fun recordCard(identity: CardIdentity, faceUrl: String?, name: String = "", balance: CardBalance? = null) {
         if (isPlaceholderCard(identity, faceUrl, name)) {
             skipPlaceholder.incrementAndGet()
             return
@@ -1568,7 +1531,7 @@ object OppoFaceHookEngine {
                     duplicate.put("lastSeen", System.currentTimeMillis())
                     if (!name.isBlank()) duplicate.put("name", name)
                     if (faceUrl != null) duplicate.put("faceUrl", faceUrl)
-                    if (balance.isNotBlank()) duplicate.put("balance", balance)
+                    if (balance != null) duplicate.put("balance", balance.toJson())
                     detected[duplicateKey] = duplicate
                 } catch (_: Throwable) {
                 }
@@ -1588,7 +1551,7 @@ object OppoFaceHookEngine {
                 .put("wallet", walletPackage)
                 .put("walletKind", Wallets.kindOf(walletPackage))
                 .put("walletLabel", Wallets.labelOf(walletPackage))
-            if (balance.isNotBlank()) o.put("balance", balance)
+            if (balance != null) o.put("balance", balance.toJson())
             if (faceUrl != null) o.put("faceUrl", faceUrl) else o.put("faceUrl", JSONObject.NULL)
             detected[key] = o
             reportIfDue()

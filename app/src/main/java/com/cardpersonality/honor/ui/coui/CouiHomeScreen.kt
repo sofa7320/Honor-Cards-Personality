@@ -66,7 +66,7 @@ import com.cardpersonality.honor.ui.CardTypeUi
 import com.cardpersonality.honor.ui.EditorTarget
 import com.cardpersonality.honor.ui.HomeSnapshot
 import com.cardpersonality.honor.ui.TypeDefaultThumbnail
-import com.cardpersonality.honor.ui.formatTime
+import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.rememberHomeDataController
 import com.cardpersonality.honor.ui.util.OppoEngineStatus
 import com.itos.coui.button.Button as CouiButton
@@ -257,7 +257,7 @@ fun CouiHomeScreen(
                         item(key = "type_group_$type") {
                             val isMulti = list.size > 1
                             CouiGroup(
-                                title = "${CardTypes.displayName(type)} · ${list.size}",
+                                title = "${CardTypes.displayName(type)}  ${list.size}",
                             ) {
                                 list.forEachIndexed { index, card ->
                                     if (index > 0) {
@@ -654,13 +654,8 @@ private fun CouiDetectedCardRow(
     val cardWallet = card.walletPackage.takeIf { it.isNotBlank() } ?: walletPackage
     val displayName = card.name.ifBlank { CardTypes.displayName(card.type) }
     val (sizeMod, contentPad) = couiItemPadding(isFirst, isLast, isMultiItem)
-    val subText = buildString {
-        append(card.subtitle.ifBlank { CardTypes.displayName(card.type) })
-        if (card.lastSeen > 0L) {
-            append(" · ")
-            append(formatTime(card.lastSeen))
-        }
-    }
+    val typeLabel = CardTypes.displayName(card.type)
+    val subText = card.balanceDisplayText() ?: typeLabel
     val interaction = remember { MutableInteractionSource() }
 
     Row(
@@ -765,8 +760,8 @@ private fun CouiTypeDefaultRow(
                 onOpenEditor(
                     EditorTarget(
                         key = key,
-                        title = "$displayName · 默认卡面",
-                        subtitle = "对该类型下所有未单独设置的卡片生效",
+                        title = "$displayName",
+                        subtitle = "默认卡面",
                         walletPackage = walletPackage,
                     ),
                 )

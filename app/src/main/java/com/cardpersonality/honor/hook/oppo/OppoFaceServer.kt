@@ -1,6 +1,7 @@
 package com.cardpersonality.honor.hook.oppo
 
 import android.util.Base64
+import com.cardpersonality.honor.data.CardBalance
 import com.cardpersonality.honor.hook.HLog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -182,7 +183,9 @@ internal object OppoFaceServer {
                 if (url.isBlank() || url == "null") continue
                 val name = o.optString("name").replace('\t', ' ')
                 val type = o.optString("type")
-                val balance = o.optString("balance")
+                val balance = CardBalance.fromJson(o.optJSONObject("balance"))
+                    ?.let { String.format(java.util.Locale.US, "%.2f", it.amountCents / 100.0) }
+                    .orEmpty()
                 sb.append(url).append('\t').append(name).append('\t').append(type).append('\t')
                     .append(balance).append('\n')
             }
