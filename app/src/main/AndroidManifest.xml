@@ -28,6 +28,7 @@
     </queries>
 
     <application
+        android:name=".CardPersonalityApplication"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"

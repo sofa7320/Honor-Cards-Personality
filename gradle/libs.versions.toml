@@ -2,16 +2,17 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 
-coreKtx = "1.16.0"
-activityCompose = "1.13.0"
-lifecycle = "2.9.4"
-compose = "1.10.5"
+coreKtx = "1.20.0"
+activityCompose = "1.13.1"
+lifecycle = "2.11.1"
+compose = "1.13.1"
 
 miuix = "0.9.5-rc06"
+coui = "17.0.1"
 backdrop = "2.0.2"
 shapes = "1.2.1"
-coui = "17.0.1"
 kotlinxSerialization = "1.13.0"
+libxposed = "102.0.0"
 
 junit = "4.13.2"
 
@@ -41,6 +42,9 @@ coui = { module = "io.github.itoseo:coui", version.ref = "coui" }
 coui-icons = { module = "io.github.itoseo:coui-icons", version.ref = "coui" }
 
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+
+libxposed-api = { module = "io.github.libxposed:api", version.ref = "libxposed" }
+libxposed-service = { module = "io.github.libxposed:service", version.ref = "libxposed" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 

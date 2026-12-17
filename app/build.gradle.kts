@@ -84,7 +84,8 @@ android {
 }
 
 dependencies {
-    compileOnly(files("libs/libxposed-api-102.jar"))
+    compileOnly(libs.libxposed.api)
+    implementation(libs.libxposed.service)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
