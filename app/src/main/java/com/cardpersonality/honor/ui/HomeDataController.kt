@@ -2,7 +2,6 @@ package com.cardpersonality.honor.ui
 import com.cardpersonality.honor.ui.miuix.HomeScreen
 
 import android.content.Context
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,7 +20,6 @@ import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardInfo
 import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.data.CardTypes
-import com.cardpersonality.honor.data.Contract
 import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.data.bridge.PanelBridgeServer
 import com.cardpersonality.honor.ui.util.DiagnosticExporter
@@ -47,7 +45,7 @@ data class HomeSnapshot(
  * Shared state + IO controller used by BOTH Miuix [HomeScreen] and COUI [com.cardpersonality.honor.ui.coui.CouiHomeScreen].
  *
  * v0.2.32 architecture upgrade:
- *  - Consolidates all Home IO (`FaceRepository`, `WalletProbe`, `OppoEngineProbe`, `CALL_PING`)
+ *  - Consolidates all Home IO (`FaceRepository`, `WalletProbe`, `OppoEngineProbe`)
  *    into a single [Dispatchers.IO] pass.
  *  - Precomputes [cardConfigs], [typeConfigs], and [customCardCount] off the main thread from one
  *    immutable [com.cardpersonality.honor.data.ConfigStore] snapshot (zero main-thread disk IO).
@@ -72,8 +70,6 @@ internal class HomeDataController(
     var loading by mutableStateOf(initialSnapshot == null)
         private set
     var showPullIndicator by mutableStateOf(false)
-        private set
-    var moduleConnected by mutableStateOf<Boolean?>(null)
         private set
     var facesReadable by mutableStateOf(false)
         private set
@@ -235,14 +231,6 @@ internal class HomeDataController(
                 }
 
                 val oppoStatus = OppoEngineProbe.query(ctx)
-                val connected = runCatching {
-                    ctx.contentResolver.call(
-                        Uri.parse("content://" + FaceRepository.AUTHORITY),
-                        Contract.CALL_PING,
-                        null,
-                        null,
-                    ) != null
-                }.getOrDefault(false)
 
                 LoadPayload(
                     cards = filteredCards,
@@ -254,7 +242,6 @@ internal class HomeDataController(
                     detectedWallets = wallets,
                     walletSnapshot = probedWallets,
                     oppoEngineStatus = oppoStatus,
-                    moduleConnected = connected,
                 )
             }
         }
@@ -269,7 +256,6 @@ internal class HomeDataController(
             detectedWallets = data.detectedWallets
             walletSnapshot = data.walletSnapshot
             oppoEngineStatus = data.oppoEngineStatus
-            moduleConnected = data.moduleConnected
             onSnapshot(
                 HomeSnapshot(
                     cards = data.cards,
@@ -306,7 +292,6 @@ internal class HomeDataController(
         val detectedWallets: List<WalletPackages.InstalledWallet>,
         val walletSnapshot: WalletsSnapshot?,
         val oppoEngineStatus: OppoEngineStatus?,
-        val moduleConnected: Boolean,
     )
 }
 

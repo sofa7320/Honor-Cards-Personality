@@ -80,6 +80,7 @@ import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.util.OppoEngineStatus
+import com.cardpersonality.honor.ui.util.rememberXposedService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -144,7 +145,7 @@ fun HomeScreen(
     val reportUpdatedAt = controller.reportUpdatedAt
     val loading = controller.loading
     val showPullIndicator = controller.showPullIndicator
-    val moduleConnected = controller.moduleConnected
+    val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
     val oppoEngineStatus = controller.oppoEngineStatus
     val exportingDiagnostics = controller.exportingDiagnostics
@@ -246,7 +247,7 @@ fun HomeScreen(
                 ) {
                     item(key = "status_card") {
                         StatusCard(
-                            moduleConnected = moduleConnected,
+                            moduleActivated = moduleActivated,
                             reportUpdatedAt = reportUpdatedAt,
                             cardCount = cards.size,
                             hostName = activeWalletLabel,
@@ -348,7 +349,7 @@ fun HomeScreen(
 
 @Composable
 private fun StatusCard(
-    moduleConnected: Boolean?,
+    moduleActivated: Boolean,
     reportUpdatedAt: Long,
     cardCount: Int,
     hostName: String,
@@ -358,8 +359,8 @@ private fun StatusCard(
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val hookReported = reportUpdatedAt > 0L
     when {
-        // 无法与 Xposed 模块通信 / 模块未激活。
-        moduleConnected != true -> {
+        // 未连接 LSPosed 的 XposedService（模块未启用或未勾选作用域）。
+        !moduleActivated -> {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -368,11 +369,7 @@ private fun StatusCard(
             ) {
                 BasicComponent(
                     title = "未激活",
-                    summary = if (moduleConnected == null) {
-                        "正在检查模块状态…"
-                    } else {
-                        "无法与 Xposed 模块通信，请确认模块已启用并勾选作用域"
-                    },
+                    summary = "未连接 LSPosed 服务，请在 LSPosed 中启用本模块并勾选钱包作用域",
                     startAction = {
                         MiuixSymbolIcon(
                             symbol = MiuixIcons.Symbol.Error1,
@@ -405,7 +402,7 @@ private fun StatusCard(
                     title = "模块通信异常",
                     titleColor = if (isDynamic) BasicComponentDefaults.titleColor(MiuixTheme.colorScheme.onErrorContainer)
                     else BasicComponentDefaults.titleColor(),
-                    summary = "模块已连接，但尚未收到 Hook 上报，请打开钱包卡包页后下拉刷新",
+                    summary = "已连接 LSPosed 服务，但尚未收到 Hook 上报，请打开钱包卡包页后下拉刷新",
                     summaryColor = if (isDynamic) BasicComponentDefaults.summaryColor(MiuixTheme.colorScheme.onErrorContainer)
                     else BasicComponentDefaults.summaryColor(),
                     startAction = {

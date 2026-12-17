@@ -42,6 +42,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ Xposed102Entry.kt      # 模块入口；XposedDispatch.kt 按包名分发到引擎
 │  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
 │  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
+├─ CardPersonalityApplication.kt # Application 入口：注册 libxposed XposedService 监听（模块激活状态权威来源）
 ├─ data/                     # 配置模型（JSON）、持久化、Provider 契约、桥接服务
 │  ├─ CardModels.kt / CardBalance.kt / WalletScope.kt / FaceRepository.kt（Facade）
 │  ├─ CardAssetStore.kt / CardArchiveManager.kt / EngineProcessStore.kt / AtomicFiles.kt
@@ -52,7 +53,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ balance/               # UI 侧余额展示 adapter（CardBalanceAdapter / balanceDisplayText）
 │  ├─ components/            # 共用组件（预览、编辑器 UI、弹窗、预设面板、特效等）
 │  ├─ theme/AppTheme.kt      # 双主题与外观
-│  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载等
+│  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载、XposedService 状态观察等
 │  └─ EditorScreen.kt / AppRoot.kt / HomeDataController.kt / 共享 UI 文件
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
@@ -79,7 +80,7 @@ app/src/test/                             # JVM 单元测试
 3. **Fail-open**：所有 hook、桥接、捕获、上报路径都必须 `try/catch` 兜底；任何异常只允许导致「不换卡面」，绝不能让钱包崩溃、卡死或 ANR。无配置 / 模块停用时必须严格 no-op，保留钱包原生卡面。
 4. **线程与 ANR 安全**：禁止在钱包主线程做跨进程 IPC、Socket、磁盘 / 网络 IO 或图片编解码；`ProviderClient` 的缓存读取可在调用线程，强制刷新和 IPC 必须走内部工作线程；after-hook 中不得反射重入被 hook 的 getter（使用 `param.getResult()`、`CardIdentityExtractor(..., includeFaceUrl = false)`、ThreadLocal 重入保护）。渲染、压缩、桥接推送同样不得阻塞主线程。
 5. **隐私与安全**：坚持本地处理，不上传任何用户数据；不引入带遥测 / 统计 / 广告的依赖；日志与 `OpLog` 中的卡号 identity、URL、token 必须掩码 / 脱敏；禁止提交真实用户数据、卡号、设备序列号、keystore、`local.properties`、`work/`、构建产物或未脱敏日志。
-6. **模块形态**：纯 libxposed API 102 模块（入口 `Xposed102Entry`，元数据在 `META-INF/xposed/`）。`app/libs/libxposed-api-102.jar` 仅 `compileOnly`，**不得打包进 APK**；不要重新引入 legacy Xposed 依赖或 `assets/xposed_init`。
+6. **模块形态**：纯 libxposed API 102 模块（入口 `Xposed102Entry`，元数据在 `META-INF/xposed/`）。从 Maven Central 解析 `io.github.libxposed:api:102.0.0`（仅 `compileOnly`，**不得打包进 APK**）；不要重新引入 legacy Xposed 依赖或 `assets/xposed_init`。`io.github.libxposed:service:102.0.0`（传递引入 `interface`）作为运行时依赖打包（合并出 `io.github.libxposed.service.XposedProvider`，authority `<applicationId>.XposedService`），用于接收 LSPosed 下发的 `XposedService` binder，**不得移除**。**仓库内不提交任何二进制依赖（禁止 `app/libs` 存 jar/aar）**，新增依赖一律走 Maven 坐标并在 `gradle/libs.versions.toml` 管理。
 7. **包可见性**：`AndroidManifest.xml` 中的 `<queries>` 是 targetSdk 36 下检测钱包与 Provider 通信的前提，禁止删除或改为 `QUERY_ALL_PACKAGES`。
 
 ## 5. 代码与架构规范
@@ -111,6 +112,7 @@ app/src/test/                             # JVM 单元测试
 ### 诊断与日志
 - 日志 tag 使用 `CARD_PERSONALITY`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。
 - 模块版本上报与 `BuildConfig.VERSION_NAME` 保持一致。
+- 模块激活状态统一以 `CardPersonalityApplication.xposedService != null` 为准（LSPosed 通过 `XposedProvider` 下发 binder；`onServiceBind` / `onServiceDied` 驱动 UI，Compose 用 `rememberXposedService()` 观察）。不要用本应用 `FaceProvider` 的 `CALL_PING` 判断激活——该 Provider 与本应用同进程，即使模块从未注入钱包也会返回成功；Hook 是否真正上报由报告状态 / 钱包桥接心跳另行判断。
 
 ## 6. 验证要求
 

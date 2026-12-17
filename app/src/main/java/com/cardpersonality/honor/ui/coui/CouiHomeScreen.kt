@@ -69,6 +69,7 @@ import com.cardpersonality.honor.ui.TypeDefaultThumbnail
 import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.rememberHomeDataController
 import com.cardpersonality.honor.ui.util.OppoEngineStatus
+import com.cardpersonality.honor.ui.util.rememberXposedService
 import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.effect.couiButtonFeedback
@@ -119,7 +120,7 @@ fun CouiHomeScreen(
     val reportUpdatedAt = controller.reportUpdatedAt
     val loading = controller.loading
     val showPullIndicator = controller.showPullIndicator
-    val moduleConnected = controller.moduleConnected
+    val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
     val oppoEngineStatus = controller.oppoEngineStatus
     val exportingDiagnostics = controller.exportingDiagnostics
@@ -211,7 +212,7 @@ fun CouiHomeScreen(
             ) {
             item(key = "status_card") {
                 CouiStatusCard(
-                    moduleConnected = moduleConnected,
+                    moduleActivated = moduleActivated,
                     reportUpdatedAt = reportUpdatedAt,
                     cardCount = cards.size,
                     customCardCount = customCardCount,
@@ -311,7 +312,7 @@ fun CouiHomeScreen(
 
 @Composable
 private fun CouiStatusCard(
-    moduleConnected: Boolean?,
+    moduleActivated: Boolean,
     reportUpdatedAt: Long,
     cardCount: Int,
     customCardCount: Int,
@@ -330,17 +331,15 @@ private fun CouiStatusCard(
     var expandedProcesses by remember { mutableStateOf(setOf<String>()) }
     val hookReported = reportUpdatedAt > 0L
     val accent = when {
-        moduleConnected == false || cardCount == 0 -> if (isDark) CouiColor.Night.RED else CouiColor.Day.RED
-        moduleConnected == null -> if (isDark) CouiColor.Night.ORANGE else CouiColor.Day.ORANGE
+        !moduleActivated || cardCount == 0 -> if (isDark) CouiColor.Night.RED else CouiColor.Day.RED
         facesReadable -> if (isDark) CouiColor.Night.GREEN else CouiColor.Day.GREEN
         else -> if (isDark) CouiColor.Night.ORANGE else CouiColor.Day.ORANGE
     }
     val title = when {
-        moduleConnected == false -> "配置服务不可用"
-        moduleConnected == null -> "正在检查模块状态…"
-        hookReported && cardCount > 0 -> "模块通信正常"
-        hookReported -> "模块已连接，未识别到卡片"
-        else -> "等待卡片上报"
+        !moduleActivated -> "未激活"
+        !hookReported -> "模块通信异常"
+        cardCount > 0 -> "模块通信正常"
+        else -> "模块已激活，未识别到卡片"
     }
 
     CouiGroup {
@@ -367,6 +366,15 @@ private fun CouiStatusCard(
             },
             summary = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (!moduleActivated) {
+                        CouiText(
+                            text = "未连接 LSPosed 服务，请在 LSPosed 中启用本模块并勾选钱包作用域",
+                            kind = CouiTextKind.ItemSummary,
+                            color = pageColors.summary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (walletPackagesText.isNotEmpty()) {
                         CouiText(
                             text = walletPackagesText,
@@ -394,7 +402,7 @@ private fun CouiStatusCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
                     CouiText(
-                        text = if (moduleConnected == null) "检测中" else "v$versionName",
+                        text = "v$versionName",
                         kind = CouiTextKind.GroupTitle,
                         color = scheme.accentOnSurface,
                     )
