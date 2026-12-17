@@ -3,9 +3,9 @@
 本文件记录「荣耀卡面工坊」的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`versionCode` 固定为 1，不随版本递增）。
 
-## 0.3.0 预发布系列汇总（0.2.6 – 0.2.34，自 0.2.5 以来的变更）
+## 0.3.0 预发布系列汇总（0.2.6 – 0.2.35，自 0.2.5 以来的变更）
 
-> **0.3.0 正式发布说明草稿**：以下为 `0.2.6`～`0.2.34` 全部预发布版本相对 `0.2.5` 的统一汇总，正式发布 `0.3.0` 时可直接作为「自 0.2.5 以来的变更」发布；下方逐版本条目保留为历史记录。
+> **0.3.0 正式发布说明草稿**：以下为 `0.2.6`～`0.2.35` 全部预发布版本相对 `0.2.5` 的统一汇总，正式发布 `0.3.0` 时可直接作为「自 0.2.5 以来的变更」发布；下方逐版本条目保留为历史记录。
 
 ### 新增与多钱包适配
 - **多钱包支持**：从仅支持荣耀钱包扩展为支持 **荣耀钱包**（`com.hihonor.wallet`，最新支持版本 `11.0.4.300`，含混淆类名别名映射）、**OPPO/欧加钱包**（`com.finshell.wallet` `5.52.0` / `5.53.0`，独立进程内 loopback ServerSocket + URL/identity 双表匹配 + 静态移植）、**小米智能卡**（`com.miui.tsmclient` `26.10.09.4.f`，内置纯 JVM 零依赖 `DexClassIndex` 混淆鲁棒类发现、`File` 模型卡面替换、适配器/详情页绑定上下文追踪、`XiaomiFacePolicy` 严格卡面门禁、`XiaomiCardClassifier` 门禁/银行/交通/车钥匙精确分类、`XiaomiCardNaming` 银行卡真实银行名解析与旧数据自动迁移）；按钱包维度隔离配置键与卡面圆角/比例几何。
@@ -27,8 +27,26 @@
 - **Lanczos3 流式低内存重写与分级渲染**：预览/缩略图采用采样解码 + bilinear + `fileStamp` 校验 WebP 缓存，导出启用头解码尺寸探测、流式 Lanczos3（零分配窗口清理）+ LUT + 3 趟除法 LUT 可分离边缘钳位背景模糊，修复并发 Paint/Typeface 竞态与贴纸临时 Bitmap 泄露，3x/10x 保存速度大幅提升且内存峰值显著下降；拖动/旋转/缩放仅在 Draw 阶段读取实时状态，不再每帧触发整页重组。
 
 ### 修复与变更
-- 修复从编辑页返回桌面再重新打开应用时因 `AppRoute.Editor.type` 与 `kotlinx.serialization` 多态鉴别器冲突导致的崩溃重启；修复主页滚动收起后前往关于页切换界面风格再返回主页时大标题未按预期折叠、以及 Miuix 顶部渐进模糊消失的问题；修复协程取消时首页误弹「刷新失败」提示、荣耀钱包 11.0.4.300 混淆类名变更、荣耀门禁卡 `xi#j` 预览/替换与双向保存、文字发光/描边离屏渲染错位及大半径截断、OPPO 占位卡过滤/包可见性/卡片去重、编辑页返回双层动画与主页缩略图刷新等问题；修复 Miuix 浅色模式编辑页预览下方分界线（收窄 `CardFacePreview` 阴影并提升预览层 `zIndex` 与底边距，消除与下方工作台 `layerBackdrop` 交界处的水平截断线）。
+- **欧加钱包 r18–r20 与免 root 日志自采**：修复门禁原生自定义卡面 / 真实名称显示、两轮车误归门禁；移植 DexKit 调用方反优化破除 ART 内联、主进程独占上报防子进程陈旧快照覆盖（参考 `oplus-card-customizer` GPL-3.0 实现，署名见 `NOTICE.md`）；OPPO / 小米桥与荣耀 provider 在钱包进程内自采 logcat 日志入诊断报告「模块自采」小节。
+- 修复从编辑页返回桌面再重新打开应用时因 `AppRoute.Editor.type` 与 `kotlinx.serialization` 多态鉴别器冲突导致的崩溃重启；修复主页滚动收起后前往关于页切换界面风格再返回主页时大标题未按预期折叠、以及 Miuix 顶部渐进模糊消失的问题；修复编辑页「贴纸排版预设」弹窗切换「全国交通联合 / 我的预设」时因双弹簧冲突与高度落差导致的奇怪下沉动画（改用双标签统一固定高度 + 水平滑动与动效模糊），补齐「应用方式：替换现有 / 保留叠加」清晰标签，并修复 Miuix 玻璃模式下弹窗分段栏误穿透采样底层卡面的问题（改为映射弹窗自身背景板）；修复协程取消时首页误弹「刷新失败」提示、荣耀钱包 11.0.4.300 混淆类名变更、荣耀门禁卡 `xi#j` 预览/替换与双向保存、文字发光/描边离屏渲染错位及大半径截断、OPPO 占位卡过滤/包可见性/卡片去重、编辑页返回双层动画与主页缩略图刷新等问题；修复 Miuix 浅色模式编辑页预览下方分界线（收窄 `CardFacePreview` 阴影并提升预览层 `zIndex` 与底边距，消除与下方工作台 `layerBackdrop` 交界处的水平截断线）。
 - 软件正式更名为 **「药做卡面」**（包名不变）；开源协议由 Apache-2.0 更换为 **GPL-3.0**；关于页精简分段冗余小标题、新增作者卡片、调整致谢说明并将完整「开源支持」迁入独立二级页。
+
+---
+
+## [0.2.35] - 2026-12-17
+
+> 版本号更新至 `0.2.35`（`versionCode = 1`），通过 Pull Request（`feat/v0.2.35-release-sync`）提交至 `main`（不直接合并），以 **release 签名**构建并发布 **Pre-release**。本版本将 `v0.2.34` 发布后保留在工作区的全部改动同步至仓库；按用户裁决采用本地工作区源码、构建配置、`NOTICE.md`、`CHANGELOG.md` 与 `agent-logs`，仓库 `scripts/build.ps1` 保留 GitHub 通用版。
+
+### 新增与优化
+- **欧加钱包门禁卡 / 两轮车适配修复（r18）**（`hook/oppo/OppoFaceHookEngine.kt`、`hook/oppo/OppoBridge.kt`、`hook/xiaomi/XiaomiBridge.kt`、`data/CardModels.kt`）：OPPO 桥行上限 `512KB → 2MB` 并采用 `shrink()` 快照，解决门禁原生自定义卡面 / 真实名称因行截断与联接缺失无法显示的问题；`EntranceCard` 按 `aid` 联接 `cardName` 与 `localImgPath`；按 `cardType` / `sceneType` 归类两轮车并去重；`CardTypes.EBIKE` 显示名更新为「两轮车钥匙」。
+- **OPPO 引擎 r19：DexKit 调用方反优化 + 主进程独占上报**（`hook/oppo/OppoFaceHookEngine.kt`、`hook/api/HookApi.kt`、`app/build.gradle.kts`、`NOTICE.md`）：新增 `deoptimizeHookCallers()`（DexKit 2.3.0、数据层 → CNIV → 容器优先级、异步 worker、上限 400），破除 ART 内联导致的一行式 getter hook 不回调；`recordCard` / `sendAllDetected` 限定主进程独占，避免 `:temp` / `:plugin` 陈旧快照覆盖权威卡面与名称；APK 打包限制 `arm64-v8a`。按用户授权参考 GPL-3.0 `oplus-card-customizer`，并在 `NOTICE.md` 增补 DexKit 与参考实现署名。
+- **r20：LSPosed / 模块日志免 root 自采入诊断**（`hook/LspLogCollector.kt`、`data/bridge/LspLogStore.kt`、`FaceProvider.kt`、`PanelBridgeServer.kt`、`ProviderClient.kt`、OPPO / 小米桥与引擎、`ui/util/DiagnosticExporter.kt`）：OPPO / 小米桥新增 `LSPLOG` 帧，荣耀 provider 每 60 秒回推，按进程快照存入应用私有目录；诊断报告 §2 新增「模块自采」小节（无需 root 即可查看本进程 LSPosed / 模块相关日志）。
+- **贴纸排版预设弹窗打磨**（`ui/components/StickerPresetSheet.kt`、`ui/components/AdaptiveEditorUi.kt`、`ui/components/MiuixChrome.kt`）：修复「全国交通联合 ↔ 我的预设」切页双弹簧导致的下沉动画（统一固定内容高度 + 方向滑动与动效模糊）；补充「应用方式」与「替换现有 / 保留叠加」标签；为 `miuixTransitionBlur` 增加 `clipToBounds`，并新增 `backdropOverride` 与弹窗自身 `sheetTabBackdrop` 背景板，修复浅色玻璃弹窗分段栏透视底层卡面与模糊溢色。
+- **版本号与诊断信息同步**：`app/build.gradle.kts` 的 `versionName` 更新为 `0.2.35`、`versionCode` 保持 `1`；首页 / 关于页 / 诊断导出读取 `BuildConfig.VERSION_NAME`；OPPO / 小米 hook 上报的 `MODULE_VERSION` 同步为 `0.2.35`。
+
+### 验证与交付
+- `:app:assembleRelease` 构建成功；`apksigner verify` 确认 V2 签名有效，证书为发布证书 `CN=Card Personality, O=Open Source, C=CN`（SHA-256 `6d98251bf02f2c175f6b78adfc4f3b98e29b0aef119e64addf9964d9d3c84a5e`），并非 Android Debug 证书。
+- `:app:testDebugUnitTest` 全部 45/45 通过（0 failures / 0 errors / 0 skipped）。
 
 ---
 
@@ -50,6 +68,11 @@
 ### 验证与交付
 - `:app:assembleRelease` 构建成功；`apksigner verify` 确认 V2 签名有效，证书为发布证书 `CN=Card Personality, O=Open Source, C=CN`（SHA-256 `6d98251bf02f2c175f6b78adfc4f3b98e29b0aef119e64addf9964d9d3c84a5e`），并非 Android Debug 证书。
 - `:app:testDebugUnitTest` 全部 41/41 通过。
+
+#### `0.2.34` 后续工作区补充打磨（2026-12-17，不升版）
+- **修复「贴纸排版预设」弹窗切换标签奇怪下沉动画（Miuix & COUI）**（`ui/components/StickerPresetSheet.kt`）：移除与 `AnimatedContent` 冲突的外层 `animateContentSize` 与动态高度 `SizeTransform`，为「全国交通联合 / 我的预设」固定统一内容高度，切换时弹窗标题与顶部分段栏纹丝不动、内部平滑横向滑动 + 淡入淡出 + 动效模糊。
+- **澄清「应用方式」按钮语义**（`ui/components/StickerPresetSheet.kt`）：在「全国交通联合」与「我的预设」统一补充 `应用方式` 前缀与自解释标签 `替换现有` / `保留叠加`。
+- **修复 Miuix 玻璃弹窗顶部分段栏透视底层卡面**（`ui/components/StickerPresetSheet.kt`、`ui/components/AdaptiveEditorUi.kt`）：为 `EditorInlineSegmented` 新增 `backdropOverride`，在 `StickerPresetBottomSheet` 内单独录制弹窗自身 `MiuixTheme.colorScheme.surface` 背景板（`sheetTabBackdrop`），使 `GlassSegmentedTabRow` 仅映射弹窗背景板而非穿透至后方卡面底图。
 
 ---
 

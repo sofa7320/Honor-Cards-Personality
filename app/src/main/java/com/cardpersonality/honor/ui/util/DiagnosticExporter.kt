@@ -200,6 +200,19 @@ object DiagnosticExporter {
                 runCommand(listOf("su", "-c", "tail -n 120 '$logs'"), 5000)
                     .lineSequence().forEach { appendLine("    " + it) }
             }
+            // r20: module-self-collected LSPosed logs (host-process logcat self-read, no root).
+            appendLine("[LSPosed 相关日志 · 模块自采] （钱包进程 logcat 自读回推，无需 root/手动取 LSP 日志）")
+            val snaps = com.cardpersonality.honor.data.bridge.LspLogStore.snapshots(ctx)
+            if (snaps.isEmpty()) {
+                appendLine("  （暂无自采快照：钱包进程未运行或模块未注入；注入后约 15s 首推、之后每 60s 刷新）")
+            } else {
+                val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                for ((proc, file) in snaps) {
+                    appendLine("  ── $proc （更新 ${fmt.format(java.util.Date(file.lastModified()))}，尾部 60 行）")
+                    com.cardpersonality.honor.data.bridge.LspLogStore.tail(file, 60)
+                        .forEach { appendLine("    " + it) }
+                }
+            }
         }
 
         section(sb, "3. 荣耀侧") {

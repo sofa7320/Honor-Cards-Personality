@@ -195,14 +195,16 @@ fun MiuixTopBarActionButton(
 }
 
 private val transitionBlurCache = ConcurrentHashMap<Int, BlurEffect>()
+private val transitionDecalBlurCache = ConcurrentHashMap<Int, BlurEffect>()
 
-private fun cachedBlurEffect(radiusPx: Float): BlurEffect {
+private fun cachedBlurEffect(radiusPx: Float, decal: Boolean = false): BlurEffect {
     // Quantize to 2px buckets so RenderEffect / Skia blur pipelines are reused across animation frames
     // instead of reallocating shaders on every sub-pixel tick.
     val quantized = ((radiusPx / 2f).roundToInt() * 2).coerceIn(2, 48)
-    return transitionBlurCache.getOrPut(quantized) {
+    val cache = if (decal) transitionDecalBlurCache else transitionBlurCache
+    return cache.getOrPut(quantized) {
         val r = quantized.toFloat()
-        BlurEffect(r, r, TileMode.Clamp)
+        BlurEffect(r, r, if (decal) TileMode.Decal else TileMode.Clamp)
     }
 }
 
@@ -210,13 +212,21 @@ private fun cachedBlurEffect(radiusPx: Float): BlurEffect {
  * Draw-phase API 31+ hardware [BlurEffect] for short tab/page transitions.
  * Reads [blurRadiusDp] strictly inside [graphicsLayer] (zero recomposition per frame), keeps the
  * modifier node stable across active/idle states, and reuses quantized [BlurEffect] instances.
+ *
+ * Set [clipToBounds] = true for bounded inner containers (such as bottom-sheet tab bodies) so the
+ * blur uses [TileMode.Decal] and clips strictly to bounds without bleeding colored buttons outward
+ * into adjacent spacing.
  */
-fun Modifier.miuixTransitionBlur(blurRadiusDp: () -> Float): Modifier {
+fun Modifier.miuixTransitionBlur(
+    clipToBounds: Boolean = false,
+    blurRadiusDp: () -> Float,
+): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
     return graphicsLayer {
         val dpVal = blurRadiusDp()
+        clip = clipToBounds
         renderEffect = if (dpVal > 0.3f) {
-            cachedBlurEffect(dpVal * density)
+            cachedBlurEffect(dpVal * density, decal = clipToBounds)
         } else {
             null
         }

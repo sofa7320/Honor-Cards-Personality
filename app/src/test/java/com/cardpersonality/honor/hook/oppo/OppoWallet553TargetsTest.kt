@@ -120,4 +120,23 @@ class OppoWallet553TargetsTest {
             idx.byName("com.nearme.wallet.db.NfcCardRoomDao_Impl"),
         )
     }
+
+    @Test
+    fun `r18 door authority join and ebike routing classes exist`() {
+        val idx = requireIndex()
+        for (name in listOf(
+            // EntranceCard carries cardName/localImgPath/localImgSelPath (field-read join source).
+            "com.nearme.wallet.db.EntranceCard",
+            // Wallet's own family routing: cardType 21 -> EBikeCardPage, 6 -> DoorCardPage.
+            "com.nearme.pay.business.consume.card.NfcCardPageFactory",
+            "com.nearme.pay.business.consume.card.ebike.EBikeCardPage",
+            "com.nearme.pay.business.consume.card.door.DoorCardPage",
+            "com.nearme.pay.business.consume.card.carkey.CarKeyCardPage",
+            "com.nearme.pay.business.consume.card.school.SchoolCardPage",
+            // Bag-list display bean (title/bg/classType) built from NfcCard by wf/c.j.
+            "com.nearme.wallet.room.bean.QuickCardPkgItemBean",
+        )) {
+            assertNotNull("5.53.0 missing r18 target $name", idx.byName(name))
+        }
+    }
 }

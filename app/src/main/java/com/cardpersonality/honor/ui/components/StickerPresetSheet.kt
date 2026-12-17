@@ -6,11 +6,8 @@ import android.os.Build
 import android.util.LruCache
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,7 +31,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +50,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -80,12 +79,16 @@ import com.cardpersonality.honor.ui.theme.LocalResolvedUiStyle
 import com.cardpersonality.honor.ui.theme.ResolvedUiStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Edit
 import top.yukonga.miuix.kmp.icon.symbol.Import
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** In-memory cache of decoded real transit logo PNG thumbnails for smooth 120fps scrolling. */
 private object TransitLogoPreviewCache {
@@ -193,10 +196,10 @@ fun StickerPresetBottomSheet(
         if (activeTab != lastAnimatedTab) {
             lastAnimatedTab = activeTab
             if (motionBlurEnabled) {
-                tabTransitionBlur.snapTo(4.5f)
+                tabTransitionBlur.snapTo(2.5f)
                 tabTransitionBlur.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
                 )
             } else {
                 tabTransitionBlur.snapTo(0f)
@@ -216,8 +219,27 @@ fun StickerPresetBottomSheet(
         BuiltinTransitPresets.byRegion(selectedRegion).filter { it.matchesQuery(searchQuery) }
     }
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    val listMaxHeight = (screenHeightDp * 0.42f).dp.coerceIn(240.dp, 410.dp)
+    // Fixed consistent body height across both tabs so switching between "全国交通联合" and "我的预设"
+    // never drops/raises the entire bottom sheet or shifts the segmented tab bar away from the finger.
+    val sheetBodyHeight = (screenHeightDp * 0.56f).dp.coerceIn(360.dp, 540.dp)
     val cardBg = presetSheetCardColor(editorColors)
+    val shaderSupported = remember { isRuntimeShaderSupported() }
+    val useSheetBoardGlass = !isCoui && appearance.miuixGlassEnabled && shaderSupported
+    val sheetBoardColor = if (useSheetBoardGlass) {
+        MiuixTheme.colorScheme.surface
+    } else {
+        Color.Transparent
+    }
+    val sheetTabBackdrop = if (useSheetBoardGlass) {
+        // Use onDrawUnderlay (blur-only offscreen fill) instead of backgroundColor so the
+        // recorded backdrop holds the sheet board tone without painting a visible rectangle
+        // behind the capsule pill corners.
+        rememberLayerBackdrop(
+            onDrawUnderlay = { drawRect(sheetBoardColor) },
+        )
+    } else {
+        null
+    }
 
     PanelBottomSheet(
         show = show,
@@ -228,31 +250,38 @@ fun StickerPresetBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize(
-                    animationSpec = spring(
-                        stiffness = Spring.StiffnessMediumLow,
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                    ),
-                )
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            EditorInlineSegmented(
-                options = listOf(
-                    "全国交通联合 (${BuiltinTransitPresets.ALL.size})",
-                    "我的预设 (${userPresets.size})",
-                ),
-                selectedIndex = activeTab,
-                onSelect = { activeTab = it },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (sheetTabBackdrop != null) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(CircleShape)
+                            .layerBackdrop(sheetTabBackdrop),
+                    )
+                }
+                EditorInlineSegmented(
+                    options = listOf(
+                        "全国交通联合 (${BuiltinTransitPresets.ALL.size})",
+                        "我的预设 (${userPresets.size})",
+                    ),
+                    selectedIndex = activeTab,
+                    onSelect = { activeTab = it },
+                    backdropOverride = sheetTabBackdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             AnimatedContent(
                 targetState = activeTab,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .miuixTransitionBlur {
+                    .height(sheetBodyHeight)
+                    .clipToBounds()
+                    .miuixTransitionBlur(clipToBounds = true) {
                         if (motionBlurEnabled) tabTransitionBlur.value else 0f
                     },
                 transitionSpec = {
@@ -263,20 +292,13 @@ fun StickerPresetBottomSheet(
                             slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { w -> -dir * (w / 6) } +
                                 fadeOut(tween(160)),
                         )
-                    slide.using(
-                        SizeTransform(clip = true) { _, _ ->
-                            spring(
-                                stiffness = Spring.StiffnessMediumLow,
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                            )
-                        },
-                    )
+                    slide.using(SizeTransform(clip = true))
                 },
                 label = "presetSheetTabTransition",
             ) { page ->
                 if (page == 0) {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         EditorTextField(
@@ -295,14 +317,19 @@ fun StickerPresetBottomSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            EditorText(
+                                text = "应用方式",
+                                style = editorColors.footnote2Style,
+                                color = editorColors.onSurfaceSummary,
+                            )
                             PresetTogglePill(
-                                label = "替换贴纸",
+                                label = "替换现有",
                                 selected = replaceExisting,
                                 editorColors = editorColors,
                                 onClick = { replaceExisting = true },
                             )
                             PresetTogglePill(
-                                label = "追加贴纸",
+                                label = "保留叠加",
                                 selected = !replaceExisting,
                                 editorColors = editorColors,
                                 onClick = { replaceExisting = false },
@@ -351,7 +378,7 @@ fun StickerPresetBottomSheet(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(140.dp),
+                                    .weight(1f),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 EditorText(
@@ -365,7 +392,7 @@ fun StickerPresetBottomSheet(
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = listMaxHeight),
+                                    .weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 contentPadding = PaddingValues(vertical = 2.dp),
                             ) {
@@ -386,7 +413,7 @@ fun StickerPresetBottomSheet(
                     }
                 } else {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         // User custom presets toolbar
@@ -471,13 +498,13 @@ fun StickerPresetBottomSheet(
                                     color = editorColors.onSurfaceSummary,
                                 )
                                 PresetTogglePill(
-                                    label = "替换贴纸",
+                                    label = "替换现有",
                                     selected = replaceExisting,
                                     editorColors = editorColors,
                                     onClick = { replaceExisting = true },
                                 )
                                 PresetTogglePill(
-                                    label = "追加贴纸",
+                                    label = "保留叠加",
                                     selected = !replaceExisting,
                                     editorColors = editorColors,
                                     onClick = { replaceExisting = false },
@@ -489,32 +516,40 @@ fun StickerPresetBottomSheet(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .adaptiveShapeBackground(cardBg, 14.dp)
-                                    .padding(horizontal = 20.dp, vertical = 28.dp),
-                                contentAlignment = Alignment.Center,
+                                    .weight(1f),
+                                contentAlignment = Alignment.TopCenter,
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp)
+                                        .adaptiveShapeBackground(cardBg, 14.dp)
+                                        .padding(horizontal = 20.dp, vertical = 28.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    EditorText(
-                                        text = "还没有自定义贴纸预设",
-                                        style = editorColors.body1Style.copy(fontWeight = FontWeight.Medium),
-                                        color = editorColors.onSurface,
-                                    )
-                                    EditorText(
-                                        text = "调整好卡面贴纸后点击「保存当前贴纸」即可一键复用，也支持将预设导出为 .zip 分享或从文件导入。",
-                                        style = editorColors.footnote1Style,
-                                        color = editorColors.onSurfaceSummary,
-                                        textAlign = TextAlign.Center,
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        EditorText(
+                                            text = "还没有自定义贴纸预设",
+                                            style = editorColors.body1Style.copy(fontWeight = FontWeight.Medium),
+                                            color = editorColors.onSurface,
+                                        )
+                                        EditorText(
+                                            text = "调整好卡面贴纸后点击「保存当前贴纸」即可一键复用，也支持将预设导出为 .zip 分享或从文件导入。",
+                                            style = editorColors.footnote1Style,
+                                            color = editorColors.onSurfaceSummary,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
                                 }
                             }
                         } else {
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = listMaxHeight),
+                                    .weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 contentPadding = PaddingValues(vertical = 2.dp),
                             ) {

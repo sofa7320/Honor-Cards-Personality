@@ -23,11 +23,16 @@ android {
         applicationId = "com.cardpersonality.honor"
         minSdk = 28
         targetSdk = 36
+        // r19: DexKit ships native libs for 4 ABIs; all supported devices (Honor/OPPO/Xiaomi
+        // test phones) are arm64, same restriction as the reference module.
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
         // VERSION POLICY (do not change):
         //  - versionCode is permanently pinned to 1 (never auto-incremented; no script bumps it).
         //  - versionName is semantic and user-visible (shown in-app) — bump per release.
         versionCode = 1
-        versionName = "0.2.34"
+        versionName = "0.2.35"
     }
 
     buildFeatures {
@@ -130,6 +135,9 @@ dependencies {
     implementation("io.github.itoseo:coui:17.0.1")
     implementation("io.github.itoseo:coui-icons:17.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    // r19: caller deoptimization (breaks ART inlining of one-line getters/loaders), ported from
+    // oplus-card-customizer (GPL-3.0, attributed in-app); without it those hooks never fire.
+    implementation("org.luckypray:dexkit:2.3.0")
 
     // JVM unit test: DexClassIndex is pure-JVM so the shipped wallet APK can be parsed on desktop
     // (the Xiaomi port has no test device). Only the test classpath, never packaged.

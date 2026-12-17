@@ -102,6 +102,12 @@ class FaceProvider : ContentProvider() {
                     out.putBoolean(EXTRA_OK, true)
                 }
                 CALL_SAVE_ORIGINAL -> putSaveOriginalFace(ctx, extras, out)
+                CALL_LSP_LOG -> {
+                    val proc = extras?.getString("proc").orEmpty()
+                    val text = extras?.getString("text").orEmpty()
+                    com.cardpersonality.honor.data.bridge.LspLogStore.save(ctx, proc, text)
+                    out.putBoolean(EXTRA_OK, true)
+                }
                 CALL_REFRESH_ORIGINAL -> {
                     val type = extras?.getString(EXTRA_TYPE).orEmpty()
                     val identity = extras?.getString("id").orEmpty()
@@ -418,6 +424,7 @@ class FaceProvider : ContentProvider() {
         const val CALL_REPORT = "report"
         const val CALL_GET_REPORT = "getReport"
         const val CALL_SAVE_ORIGINAL = "saveOriginalFace"
+        const val CALL_LSP_LOG = "pushLspLog"
         const val CALL_ORIGINAL_EXISTS = "originalExists"
     private const val CALL_REFRESH_ORIGINAL = "refreshOriginal"
         const val CALL_PING = "ping"
