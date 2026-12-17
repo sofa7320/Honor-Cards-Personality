@@ -5,7 +5,6 @@ import com.cardpersonality.honor.ui.CardTypeUi
 import com.cardpersonality.honor.ui.EditorTarget
 import com.cardpersonality.honor.ui.HomeSnapshot
 import com.cardpersonality.honor.ui.rememberHomeDataController
-import com.cardpersonality.honor.ui.formatTime
 import com.cardpersonality.honor.ui.isPlaceholderCard
 
 import android.content.Context
@@ -77,6 +76,7 @@ import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.data.CardTypes
 import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.ui.components.MiuixAdaptiveTopAppBar
+import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.util.OppoEngineStatus
@@ -114,9 +114,6 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Home: cards reported by the hook (grouped by family) + per-type default entries. */
 @OptIn(ExperimentalScrollBarApi::class)
@@ -286,7 +283,7 @@ fun HomeScreen(
                             val list = grouped[type].orEmpty()
                             if (list.isNotEmpty()) {
                                 item(key = "type_header_$type") {
-                                    SmallTitle("${CardTypes.displayName(type)} · ${list.size}")
+                                    SmallTitle("${CardTypes.displayName(type)}  ${list.size}")
                                 }
                                 item(key = "type_group_$type") {
                                     Card(
@@ -575,14 +572,9 @@ private fun DetectedCardRow(
                 }
             }
             Spacer(Modifier.height(3.dp))
+            val typeLabel = CardTypes.displayName(card.type)
             Text(
-                text = buildString {
-                    append(card.subtitle.ifBlank { CardTypes.displayName(card.type) })
-                    if (card.lastSeen > 0L) {
-                        append(" · ")
-                        append(formatTime(card.lastSeen))
-                    }
-                },
+                text = card.balanceDisplayText() ?: typeLabel,
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
@@ -617,8 +609,8 @@ private fun TypeDefaultRow(
                 onOpenEditor(
                     EditorTarget(
                         key = key,
-                        title = "$displayName · 默认卡面",
-                        subtitle = "对该类型下所有未单独设置的卡片生效",
+                        title = "$displayName",
+                        subtitle = "默认卡面",
                         walletPackage = walletPackage,
                     ),
                 )

@@ -106,10 +106,10 @@ data class CardInfo(
     /** Round-10: "honor"/"oppo" (derived from [walletPackage] when the report omits it). */
     val walletKind: String = WalletScope.kindOf(WalletScope.HONOR),
     /**
-     * Round-14: card balance text reported by some wallets (OPPO NfcCard getAcctAmount/getBalance,
-     * e.g. "78.60"); empty when unknown. Display-only, never used for face matching.
+     * 规范化卡片余额（分 + 币种），由钱包侧余额提取器上报；读取不到时为 null。
+     * 仅用于展示，不参与卡面匹配。
      */
-    val balance: String = "",
+    val balance: CardBalance? = null,
     /** Round-25: wallet-native face version key (Honor access faceId), null when unknown. */
     val nativeFaceKey: String? = null,
 ) {
@@ -128,7 +128,7 @@ data class CardInfo(
         if (faceUrl != null) put("faceUrl", faceUrl) else put("faceUrl", JSONObject.NULL)
         put("wallet", walletPackage)
         put("walletKind", walletKind)
-        if (balance.isNotEmpty()) put("balance", balance)
+        balance?.let { put("balance", it.toJson()) }
         if (!nativeFaceKey.isNullOrBlank()) put("nativeFaceKey", nativeFaceKey)
     }
 
@@ -150,7 +150,7 @@ data class CardInfo(
                 faceUrl = o.optString("faceUrl", "").ifEmpty { null }.takeUnless { it == "null" },
                 walletPackage = wallet,
                 walletKind = walletKind,
-                balance = o.optString("balance", ""),
+                balance = CardBalance.fromJson(o.optJSONObject("balance")),
                 nativeFaceKey = o.optString("nativeFaceKey", "").ifEmpty { null },
             )
         }

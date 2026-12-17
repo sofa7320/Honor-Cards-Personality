@@ -37,17 +37,19 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ honor/                 # 荣耀引擎：FaceHookEngine、HonorClassDiscovery、FaceEnforcer
 │  ├─ oppo/                  # 欧加引擎：OppoFaceHookEngine、OppoBridge、OppoFaceServer
 │  ├─ xiaomi/                # 小米引擎：XiaomiFaceHookEngine、XiaomiBridge、DexClassIndex 等
+│  ├─ balance/               # 钱包侧余额提取器：WalletBalanceExtractor + WalletBalanceExtractors 注册表
 │  ├─ WalletFaceEngine.kt    # 各钱包引擎统一契约
 │  ├─ Xposed102Entry.kt      # 模块入口；XposedDispatch.kt 按包名分发到引擎
 │  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
 │  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
 ├─ data/                     # 配置模型（JSON）、持久化、Provider 契约、桥接服务
-│  ├─ CardModels.kt / WalletScope.kt / FaceRepository.kt（Facade）
+│  ├─ CardModels.kt / CardBalance.kt / WalletScope.kt / FaceRepository.kt（Facade）
 │  ├─ CardAssetStore.kt / CardArchiveManager.kt / EngineProcessStore.kt / AtomicFiles.kt
 │  ├─ OpLog.kt / BuiltinTransitPresets.kt / StickerPresetStore.kt / bridge/
 ├─ ui/                       # Compose 编辑面板
 │  ├─ miuix/                 # Miuix 风格页面（Home/About/ThemeSettings/OpenSource/MainShell）
 │  ├─ coui/                  # COUI 风格页面（与 miuix 对称）
+│  ├─ balance/               # UI 侧余额展示 adapter（CardBalanceAdapter / balanceDisplayText）
 │  ├─ components/            # 共用组件（预览、编辑器 UI、弹窗、预设面板、特效等）
 │  ├─ theme/AppTheme.kt      # 双主题与外观
 │  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载等
@@ -62,6 +64,12 @@ app/src/test/                             # JVM 单元测试
 ```
 
 - 新增钱包适配：在 `hook/<wallet>/` 新建引擎并实现 `WalletFaceEngine` → 在 `Wallets.kt` 注册候选包与 kind → 在 `XposedDispatch.kt` 注册表登记 → 在 `WalletScope.kt` 处理存储键 / 渲染几何归属 → 同步 `AndroidManifest.xml` 的 `<queries>`、`META-INF/xposed/scope.list`、`ui/WalletCatalog.kt`。
+- 新增钱包余额支持（统一 adapter 分层，不侵入 UI 与底层）：
+  1. 在 `hook/balance/WalletBalanceExtractor.kt` 实现 `WalletBalanceExtractor` 并在 `WalletBalanceExtractors` 注册（按 `Wallets.KIND_*`）；提取器只返回规范化 `CardBalance`，不格式化展示文案。
+  2. 在 `ui/balance/CardBalanceAdapter.kt` 的 `CardBalanceAdapters` 登记对应展示 adapter；默认复用 `NormalizedCardBalanceAdapter`（读取 `CardInfo.balance` 并输出「当前余额：X 元」），确有特殊币种 / 文案再单独实现。
+  3. 引擎上报时把 `CardBalance.toJson()` 写入 `balance` 字段；`CardInfo.balance: CardBalance?` 经 `FaceRepository.reportCards` 合并（新上报缺失时保留旧值）。
+  4. 首页列表（Miuix / COUI）只调用 `CardInfo.balanceDisplayText()`，不直接读 `card.balance`、不自行拼接金额；无余额时回退显示卡片类型，不再显示 `lastSeen` 日期。
+- 余额数据契约：`data/CardBalance.kt` 的 `CardBalance(amountCents: Long, currencyCode = "CNY")` 以「分」保存，JSON 结构为 `{"amountCents":1000,"currencyCode":"CNY"}`；**不兼容**旧的纯字符串 `balance`（旧字符串会被 `fromJson` 忽略，金额非正或结构不合法返回 null）。解析钱包侧金额时：`Number` 与无小数点的 `String` 按「分」，带小数点的 `String` 按「元」×100 转分。
 - 业务逻辑优先放在 `data/`、`ui/`、`FaceRenderer.kt`、`ImageProcessing.kt`；hook 层只做定位、捕获、替换与上报，不要把业务规则堆进 hook。
 
 ## 4. 硬性约束（违反即不可接受）
