@@ -41,6 +41,7 @@ object ProviderClient {
     private const val CALL_SAVE_ORIGINAL = "saveOriginalFace"
     private const val CALL_ORIGINAL_EXISTS = "originalExists"
     private const val CALL_REFRESH_ORIGINAL = "refreshOriginal"
+    private const val CALL_LSP_LOG = "pushLspLog"
 private const val CALL_OPLOG = "oplog"
 private const val CALL_ENGINE_HEARTBEAT = "engine_heartbeat"
     private const val EXTRA_JSON = "json"
@@ -377,11 +378,37 @@ private const val CALL_ENGINE_HEARTBEAT = "engine_heartbeat"
             val result = ctx.contentResolver.call(Uri.parse(BASE_URI), CALL_REPORT, null, extras)
             val ok = result?.getBoolean(EXTRA_OK, false) == true
             HLog.lim("report_ok", 5) { "report: ok=$ok cards=${cardsJson.take(200)}" }
+            if (ok) maybePushLspLog()
             ok
         } catch (t: Throwable) {
             onFailure("report threw: ${t.javaClass.simpleName}: ${t.message}")
             false
         }
+    }
+
+    @Volatile private var lastLspPushAt = 0L
+
+    /**
+     * r20: push the self-collected LSPosed/module logcat snapshot to the panel (throttled 60s).
+     * Runs on its own daemon thread: logcat dump + binder call must never block the wallet UI.
+     */
+    fun maybePushLspLog() {
+        val now = System.currentTimeMillis()
+        if (now - lastLspPushAt < 60_000L) return
+        lastLspPushAt = now
+        Thread({
+            try {
+                val text = LspLogCollector.collect()
+                if (text.isBlank()) return@Thread
+                val ctx = appContext() ?: return@Thread
+                val extras = Bundle().apply {
+                    putString("proc", com.cardpersonality.honor.hook.api.HookBridge.processName.ifBlank { walletPackage })
+                    putString("text", text)
+                }
+                ctx.contentResolver.call(Uri.parse(BASE_URI), CALL_LSP_LOG, null, extras)
+            } catch (_: Throwable) {
+            }
+        }, "cardpersonality-lsplog").apply { isDaemon = true }.start()
     }
 
     /**

@@ -53,7 +53,8 @@ internal object XiaomiBridge {
     private val PORTS = intArrayOf(47131, 47132, 47133, 47134, 47135)
     private const val PORTS_LABEL = "47131,47132,47133,47134,47135"
     private const val RECONNECT_MS = 2_000L
-    private const val MAX_LINE = 512 * 1024
+    // r18: same truncation hazard as OppoBridge (base64 of a <=700KB face jpeg exceeds 512KB).
+    private const val MAX_LINE = 2 * 1024 * 1024
     private const val STORAGE_DIR = "cardpersonality"
 
     private val STARTED = AtomicBoolean(false)
@@ -356,6 +357,14 @@ internal object XiaomiBridge {
         synchronized(pendingOplogs) {
             pendingOplogs.addLast(line)
             while (pendingOplogs.size > MAX_PENDING_OPLOGS) pendingOplogs.removeFirst()
+        }
+    }
+
+    /** r20: self-collected LSPosed/module log snapshot (wallet process logcat self-read). */
+    fun sendLspLog(process: String, text: String) {
+        try {
+            sendLine("LSPLOG\t$process\t${encode(text.toByteArray(Charsets.UTF_8))}")
+        } catch (_: Throwable) {
         }
     }
 
