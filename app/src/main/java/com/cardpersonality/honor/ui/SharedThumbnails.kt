@@ -3,6 +3,7 @@ package com.cardpersonality.honor.ui
 import com.cardpersonality.honor.ui.AboutShared
 import com.cardpersonality.honor.ui.WalletPackages
 import android.content.Context
+import android.util.LruCache
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -193,6 +194,24 @@ internal fun rememberLauncherIconBitmap(ctx: Context): ImageBitmap? {
     }
 }
 
+/**
+ * Last decoded thumbnail bitmaps keyed by inputs that affect the rendered face.
+ *
+ * Tab switches dispose and recreate [HomeScreen] (and its [produceState]), so without this cache
+ * every row restarts from `null` and flashes the default type icon until the IO load completes.
+ * Keeping the last bitmap lets returning tabs render the real thumbnail on the first frame; keys
+ * still include config version / refresh token so edits invalidate naturally.
+ */
+private object ThumbnailBitmapCache {
+    private val cache = LruCache<String, ImageBitmap>(64)
+
+    fun get(key: String): ImageBitmap? = cache.get(key)?.takeIf { it.width > 0 && it.height > 0 }
+
+    fun put(key: String, bitmap: ImageBitmap) {
+        cache.put(key, bitmap)
+    }
+}
+
 @Composable
 internal fun CardFaceRowThumbnail(
     ctx: Context,
@@ -203,17 +222,13 @@ internal fun CardFaceRowThumbnail(
 ) {
     val density = LocalDensity.current
     val thumbTargetPx = with(density) { 120.dp.toPx().toInt() }.coerceIn(96, 640)
+    val cacheKey = "card|${card.key.fileKey}|${cfg.version}|${cfg.hasCustomFace}|" +
+        "${card.lastSeen}|${card.faceUrl}|$thumbTargetPx|$refreshToken"
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = null,
-        card.key.fileKey,
-        cfg.version,
-        cfg.hasCustomFace,
-        card.lastSeen,
-        card.faceUrl,
-        thumbTargetPx,
-        refreshToken,
+        initialValue = ThumbnailBitmapCache.get(cacheKey),
+        cacheKey,
     ) {
-        value = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             val wallet = card.walletPackage.takeIf { it.isNotBlank() }
             var file = if (cfg.hasCustomFace) {
                 FaceRepository.exportFileFor(ctx, card.type, card.key.id, wallet)
@@ -228,6 +243,12 @@ internal fun CardFaceRowThumbnail(
             file?.let { f ->
                 FaceImageLoader.load(f.absolutePath, thumbTargetPx)?.asImageBitmap()
             }
+        }
+        if (loaded != null) {
+            ThumbnailBitmapCache.put(cacheKey, loaded)
+            value = loaded
+        } else {
+            value = null
         }
     }
     val image = bitmap
@@ -277,15 +298,12 @@ internal fun TypeDefaultThumbnail(
     borderColor: Color? = null,
     iconTint: Color? = null,
 ) {
+    val cacheKey = "type|$type|${cfg.version}|${cfg.hasCustomFace}|$walletPackage|$refreshToken"
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = null,
-        type,
-        cfg.version,
-        cfg.hasCustomFace,
-        walletPackage,
-        refreshToken,
+        initialValue = if (cfg.hasCustomFace) ThumbnailBitmapCache.get(cacheKey) else null,
+        cacheKey,
     ) {
-        value = withContext(Dispatchers.IO) {
+        val loaded = withContext(Dispatchers.IO) {
             if (!cfg.hasCustomFace) {
                 null
             } else {
@@ -294,6 +312,12 @@ internal fun TypeDefaultThumbnail(
                         FaceImageLoader.load(file.absolutePath, 320)?.asImageBitmap()
                     }
             }
+        }
+        if (loaded != null) {
+            ThumbnailBitmapCache.put(cacheKey, loaded)
+            value = loaded
+        } else {
+            value = null
         }
     }
     val image = bitmap

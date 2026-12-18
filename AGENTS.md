@@ -119,6 +119,7 @@ app/src/test/                             # JVM 单元测试
 - 图层语义：贴纸列表 `index 0` 为**最上层**（预览与导出按逆序绘制），命中测试取最靠上的贴纸；图片贴纸特效（底发光 / 描边）基于透明轮廓，与文字特效一样需预览 / 导出 / 缩略图一致。
 - 输出几何按钱包区分（`FaceGeometry.specFor(walletPackage)`），不要硬编码单一比例。
 - 双主题对等：任何用户可见的页面 / 功能 / 修复都需同时覆盖 `ui/miuix/` 与 `ui/coui/`，共享逻辑抽到共享层（`CardListShared.kt`、`OpenSourceShared.kt`、`SharedThumbnails.kt`、`HomeDataController.kt` 等），避免双份复制。
+- 缩略图（`SharedThumbnails.kt` 的 `CardFaceRowThumbnail` / `TypeDefaultThumbnail`）在 `produceState` 初始化时必须从 `ThumbnailBitmapCache` 同步取上次解码结果，避免切换 Tab / 从关于页返回时页面重建导致先闪默认图标再加载；缓存键需包含配置版本、`refreshToken`、`lastSeen`、`faceUrl` 与目标像素，保证编辑或刷新后自然失效。
 - UI 使用 Miuix（`0.9.5-rc06` 系列）与 COUI-Kit（`17.0.1`）组件与设计语言；交互改动需兼顾亮 / 暗主题与常见分辨率（如 1280×2800），避免首帧闪白、重组抖动与主线程 IO。
 
 ### 共享层复用（优先复用现有实现，不要重复手写）
