@@ -35,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -59,6 +58,8 @@ import com.cardpersonality.honor.R
 import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardInfo
 import com.cardpersonality.honor.data.CardTypes
+import com.cardpersonality.honor.ui.LogExportDialog
+import com.cardpersonality.honor.ui.rememberLogExportController
 import com.cardpersonality.honor.ui.CardFaceRowThumbnail
 import com.cardpersonality.honor.ui.CardTypeUi
 import com.cardpersonality.honor.ui.EditorTarget
@@ -95,7 +96,6 @@ import com.itos.coui.theme.LocalCouiTextStyle
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
 import com.itos.coui.topappbar.LargeTopAppBar
-import kotlinx.coroutines.launch
 
 /** COUI-Kit Home screen: cards reported by hook (grouped by family) + per-type defaults. */
 @Composable
@@ -116,7 +116,8 @@ fun CouiHomeScreen(
         allowAutoRefresh = allowAutoRefresh,
         minPullRefreshDelayMs = 380L,
     )
-    val scope = rememberCoroutineScope()
+
+    val logExport = rememberLogExportController(ctx)
 
     val cards = controller.cards
     val reloadKey = controller.reloadKey
@@ -124,7 +125,7 @@ fun CouiHomeScreen(
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
-    val exportingDiagnostics = controller.exportingDiagnostics
+    val exportingDiagnostics = logExport.busy
     val walletPackagesText = controller.walletPackagesText
     val activeWalletPackage = controller.activeWalletPackage
     val customCardCount = controller.customCardCount
@@ -132,9 +133,6 @@ fun CouiHomeScreen(
     val xiaomiDetected = controller.xiaomiDetected
 
     fun triggerRefresh(fromPull: Boolean = false) = controller.triggerRefresh(fromPull)
-    fun exportDiagnosticsNow() {
-        scope.launch { controller.exportDiagnosticsNow() }
-    }
 
     val pageColors = CouiPageDefaults.themeColors()
     val density = LocalDensity.current
@@ -228,7 +226,7 @@ fun CouiHomeScreen(
                         walletPackagesText = walletPackagesText,
                         oppoDetected = oppoDetected,
                         xiaomiDetected = xiaomiDetected,
-                        onExportDiagnostics = { exportDiagnosticsNow() },
+                        onExportDiagnostics = { logExport.openDialog() },
                         onOpenSample = { onOpenEditor(sampleEditorTarget()) },
                     )
                 }
@@ -288,8 +286,8 @@ fun CouiHomeScreen(
                 }
             }
         }
+    LogExportDialog(logExport)
 }
-
 @Composable
 private fun CouiStatusCard(
     moduleActivated: Boolean,
@@ -612,7 +610,7 @@ private fun CouiEmptyState(
                     style = CouiButtonStyle.Primary,
                 ) {
                     CouiText(
-                        text = if (exportingDiagnostics) "正在生成…" else "导出诊断报告",
+                        text = if (exportingDiagnostics) "正在生成…" else "导出日志",
                         kind = CouiTextKind.Button,
                     )
                 }

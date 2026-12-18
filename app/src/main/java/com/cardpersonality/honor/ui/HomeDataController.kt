@@ -22,7 +22,6 @@ import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.data.CardTypes
 import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.data.bridge.PanelBridgeServer
-import com.cardpersonality.honor.ui.util.DiagnosticExporter
 import com.cardpersonality.honor.ui.util.OppoEngineProbe
 import com.cardpersonality.honor.ui.util.OppoEngineStatus
 import com.cardpersonality.honor.ui.util.OriginalSnapshotRefresh
@@ -80,8 +79,6 @@ internal class HomeDataController(
     var walletSnapshot by mutableStateOf<WalletsSnapshot?>(null)
         private set
     var oppoEngineStatus by mutableStateOf<OppoEngineStatus?>(null)
-        private set
-    var exportingDiagnostics by mutableStateOf(false)
         private set
 
     private var hasLoadedOnce by mutableStateOf(initialSnapshot != null)
@@ -164,19 +161,9 @@ internal class HomeDataController(
         if (!OppoEngineProbe.openLsposedManager(ctx)) {
             Toast.makeText(
                 ctx,
-                "未找到 LSPosed 管理器，请在 LSPosed 中手动为「欧加钱包」勾选模块作用域",
+                "未找到 LSPosed 管理器，请在 LSPosed 中手动为钱包勾选模块作用域",
                 Toast.LENGTH_LONG,
             ).show()
-        }
-    }
-
-    suspend fun exportDiagnosticsNow() {
-        if (exportingDiagnostics) return
-        exportingDiagnostics = true
-        try {
-            DiagnosticExporter.exportAndToast(ctx)
-        } finally {
-            exportingDiagnostics = false
         }
     }
 

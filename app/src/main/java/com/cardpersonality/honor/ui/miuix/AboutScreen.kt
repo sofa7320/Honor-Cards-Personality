@@ -1,7 +1,8 @@
 package com.cardpersonality.honor.ui.miuix
 import com.cardpersonality.honor.ui.rememberLauncherIconBitmap
 import com.cardpersonality.honor.ui.AboutShared
-import com.cardpersonality.honor.ui.rememberDiagnosticExportController
+import com.cardpersonality.honor.ui.LogExportDialog
+import com.cardpersonality.honor.ui.rememberLogExportController
 import com.cardpersonality.honor.ui.WalletPackages
 
 import android.content.Context
@@ -101,9 +102,8 @@ fun AboutTabContent(
     bottomContentPadding: Dp = 0.dp,
 ) {
     val appearance = LocalAppAppearanceState.current
-    val diagnostics = rememberDiagnosticExportController(ctx)
-    val exporting = diagnostics.exporting
-    val diagSummary = diagnostics.summary
+    val logExport = rememberLogExportController(ctx)
+    val exporting = logExport.busy
     val launcherIcon = rememberLauncherIconBitmap(ctx)
 
     val surfaceColor = MiuixTheme.colorScheme.surface
@@ -355,15 +355,15 @@ fun AboutTabContent(
                     item(key = "diag_card") {
                         AboutSectionCard {
                             ArrowPreference(
-                                title = "导出诊断报告",
-                                summary = diagSummary,
+                                title = "导出日志",
+                                summary = "可供诊断问题或提交报告的模块运行信息",
                                 enabled = !exporting,
                                 endActions = {
                                     if (exporting) {
                                         CircularProgressIndicator(size = 22.dp, strokeWidth = 2.dp)
                                     }
                                 },
-                                onClick = { diagnostics.export() },
+                                onClick = { logExport.openDialog() },
                             )
                             ArrowPreference(
                                 title = "发送错误报告",
@@ -493,6 +493,7 @@ fun AboutTabContent(
             }
         }
     }
+    LogExportDialog(logExport)
 }
 
 @Composable

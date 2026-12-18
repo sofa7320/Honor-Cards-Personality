@@ -8,8 +8,10 @@ import com.cardpersonality.honor.ui.groupCardsForDisplay
 import com.cardpersonality.honor.ui.homeActivationState
 import com.cardpersonality.honor.ui.homeEmptyStateCopy
 import com.cardpersonality.honor.ui.HomeSnapshot
+import com.cardpersonality.honor.ui.LogExportDialog
 import com.cardpersonality.honor.ui.rememberHomeDataController
 import com.cardpersonality.honor.ui.isPlaceholderCard
+import com.cardpersonality.honor.ui.rememberLogExportController
 import com.cardpersonality.honor.ui.sampleEditorTarget
 import com.cardpersonality.honor.ui.toEditorTarget
 import com.cardpersonality.honor.ui.typeDefaultEditorTarget
@@ -50,7 +52,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -87,7 +88,6 @@ import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
 import com.cardpersonality.honor.ui.util.rememberXposedService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -140,8 +140,8 @@ fun HomeScreen(
         onSnapshot = onSnapshot,
         allowAutoRefresh = allowAutoRefresh,
     )
-    val scope = rememberCoroutineScope()
     val appearance = LocalAppAppearanceState.current
+    val logExport = rememberLogExportController(ctx)
 
     val cards = controller.cards
     val reloadKey = controller.reloadKey
@@ -149,7 +149,7 @@ fun HomeScreen(
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
-    val exportingDiagnostics = controller.exportingDiagnostics
+    val exportingDiagnostics = logExport.busy
     val walletPackagesText = controller.walletPackagesText
     val activeWalletPackage = controller.activeWalletPackage
     val activeWalletLabel = controller.activeWalletLabel
@@ -159,9 +159,6 @@ fun HomeScreen(
     val xiaomiDetected = controller.xiaomiDetected
 
     fun triggerRefresh(fromPull: Boolean = false) = controller.triggerRefresh(fromPull)
-    fun exportDiagnosticsNow() {
-        scope.launch { controller.exportDiagnosticsNow() }
-    }
 
     val pullToRefreshState = rememberPullToRefreshState()
     val shaderSupported = remember { isRuntimeShaderSupported() }
@@ -261,7 +258,7 @@ fun HomeScreen(
                                 walletPackagesText = walletPackagesText,
                                 oppoDetected = oppoDetected,
                                 xiaomiDetected = xiaomiDetected,
-                                onExportDiagnostics = { exportDiagnosticsNow() },
+                                onExportDiagnostics = { logExport.openDialog() },
                                 onOpenSample = { onOpenEditor(sampleEditorTarget()) },
                             )
                         }
@@ -330,6 +327,7 @@ fun HomeScreen(
             )
         }
     }
+    LogExportDialog(logExport)
 }
 
 @Composable
@@ -679,7 +677,7 @@ private fun EmptyState(
                     enabled = !exportingDiagnostics,
                     colors = ButtonDefaults.buttonColorsPrimary(),
                     modifier = Modifier.weight(1f),
-                ) { Text(if (exportingDiagnostics) "正在生成…" else "导出诊断报告") }
+                ) { Text(if (exportingDiagnostics) "正在生成…" else "导出日志") }
                 TextButton(
                     text = "示例编辑器",
                     onClick = onOpenSample,

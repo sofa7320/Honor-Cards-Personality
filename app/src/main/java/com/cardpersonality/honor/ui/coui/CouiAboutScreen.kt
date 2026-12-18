@@ -47,7 +47,8 @@ import androidx.compose.ui.unit.sp
 import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.ui.AboutShared
-import com.cardpersonality.honor.ui.rememberDiagnosticExportController
+import com.cardpersonality.honor.ui.LogExportDialog
+import com.cardpersonality.honor.ui.rememberLogExportController
 import com.cardpersonality.honor.ui.WalletPackages
 import com.cardpersonality.honor.ui.rememberLauncherIconBitmap
 import com.itos.coui.backdrop.couiBackdrop
@@ -77,9 +78,8 @@ fun CouiAboutTabContent(
     bottomContentPadding: Dp = 0.dp,
 ) {
     val pageColors = CouiPageDefaults.themeColors()
-    val diagnostics = rememberDiagnosticExportController(ctx)
-    val exporting = diagnostics.exporting
-    val diagSummary = diagnostics.summary
+    val logExport = rememberLogExportController(ctx)
+    val exporting = logExport.busy
     val launcherIcon = rememberLauncherIconBitmap(ctx)
 
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -231,12 +231,12 @@ fun CouiAboutTabContent(
         item(key = "diag_card") {
             CouiGroup {
                 CouiSettingsArrowRow(
-                    title = "导出诊断报告",
-                    summary = diagSummary,
+                    title = "导出日志",
+                    summary = "可供诊断问题或提交报告的模块运行信息",
                     enabled = !exporting,
                     isFirst = true,
                     isMultiItem = true,
-                    onClick = { diagnostics.export() },
+                    onClick = { logExport.openDialog() },
                 )
                 CouiDivider()
                 CouiSettingsArrowRow(
@@ -340,4 +340,5 @@ fun CouiAboutTabContent(
             }
         }
     }
+    LogExportDialog(logExport)
 }

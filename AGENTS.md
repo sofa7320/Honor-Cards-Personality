@@ -66,7 +66,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ EditorTargets.kt       # EditorTarget 工厂（卡片/按类型/示例）
 │  ├─ ExternalLinks.kt       # Context.openExternalUrl 外链打开
 │  ├─ EditorScreen.kt / AppRoot.kt / HomeDataController.kt / 共享 UI 文件
-│  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt
+│  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt / LogExportShared.kt
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
 ├─ FaceProvider.kt           # 只读 ContentProvider（authority: com.cardpersonality.honor.face）
@@ -132,7 +132,7 @@ app/src/test/                             # JVM 单元测试
 - **注入状态页**：进程摘要/证据行用 `InjectionStatusShared.kt`；折叠状态与转场用 `Expandable.kt`（`rememberExpandSetState`、`collapseEnterTransition` / `collapseExitTransition`）。箭头表现保持现状：Miuix 用 `CollapseList` 并 `scale(1f, -1f)` 上下翻转，COUI 用 `CouiIcons.Filled.Next` 旋转 90°。
 - **主题设置缩放**：档位、吸附、百分比/预设文案与选中判断统一用 `ui/theme/UiScale.kt`。
 - **外链**：统一用 `Context.openExternalUrl(url)`（`ui/ExternalLinks.kt`）；`AboutShared.openExternalUrl` 仅作委托。
-- **诊断导出**：UI 层调用 `DiagnosticExporter.exportAndToast(ctx)`，需要跟踪进行中状态 / 防止重复导出时用 `AboutShared.kt` 的 `rememberDiagnosticExportController(ctx)`，不要在各页面自行实现导出流程。
+- **诊断导出（导出日志）**：统一用 `ui/LogExportShared.kt` 的 `rememberLogExportController(ctx)` 与 `LogExportDialog(controller)`；点击「导出日志」先弹出 dialog，由用户选择「保存日志」（SAF `CreateDocument`，`DiagnosticExporter.saveToUri`）或「分享日志」（缓存文件 + `FileProvider` + `ACTION_SEND`，`DiagnosticExporter.share`）。分享依赖 `AndroidManifest.xml` 中 `${applicationId}.fileprovider` 与 `res/xml/file_paths.xml`，不要改回直接写 Downloads 或另起导出流程。
 - **哈希与编解码**：SHA-256 统一用 `Hashing.sha256Hex`（Bridge / Engine 保留原 `try/catch` 回退 `Integer.toHexString(text.hashCode())` 语义）；回环桥 Base64 统一用 `hook/BridgeCodec.kt`（`encode` / `decode`，`NO_WRAP`）。
 
 ### 诊断与日志
