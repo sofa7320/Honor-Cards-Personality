@@ -128,7 +128,7 @@ app/src/test/                             # JVM 单元测试
 - **双主题子页骨架**：Miuix 用 `MiuixSubpageScaffold`（含 `MiuixSubpageState`、自适应顶栏返回、backdrop、滚动条、`LazyColumn` 与 overlay 插槽），COUI 用 `CouiSubpageScaffold`；新子页直接复用，不再自建 Scaffold。
 - **COUI 共用控件**：按文件分类放置——`CouiControls.kt` 放行内边距 `couiItemPadding`、顶栏按钮、开关/菜单/箭头行与 `CouiTrailingArrow`；`CouiSheets.kt` 放 `CouiMaterialBottomSheet` / `CouiMaterialDialog`；`CouiPullToRefresh.kt` 放 `CouiPullToRefreshBox`。不要重新引入混合大文件（旧 `CouiShared.kt` 已拆分为上述三个文件）。
 - **Miuix 共用控件**：`MiuixChrome.kt` 提供 `MiuixChevron` 与 `MiuixSettingsGroup`；COUI 箭头用 `CouiTrailingArrow`。
-- **首页 / 列表共享**：`EditorTarget` 构造统一走 `ui/EditorTargets.kt`（`CardInfo.toEditorTarget` / `typeDefaultEditorTarget` / `sampleEditorTarget`）；分组、空态文案与激活状态判定走 `ui/CardListShared.kt`（`groupCardsForDisplay` / `homeEmptyStateCopy` / `homeActivationState`），两端不各写一份。
+- **首页 / 列表共享**：`EditorTarget` 构造统一走 `ui/EditorTargets.kt`（`CardInfo.toEditorTarget` / `typeDefaultEditorTarget` / `sampleEditorTarget`）；分组、空态文案与激活状态判定走 `ui/CardListShared.kt`（`groupCardsForDisplay` / `homeEmptyStateCopy` / `homeActivationState`），两端不各写一份；首页顶部状态卡统一用 `ui/components/HomeStatusCard.kt`（Miuix 卡片样式），COUI 首页复用时需在本地包一层与 `CouiTheme.isDark` 对应的 `MiuixTheme(colors = lightColorScheme()/darkColorScheme())`。
 - **注入状态页**：进程摘要/证据行用 `InjectionStatusShared.kt`；折叠状态与转场用 `Expandable.kt`（`rememberExpandSetState`、`collapseEnterTransition` / `collapseExitTransition`）。箭头表现保持现状：Miuix 用 `CollapseList` 并 `scale(1f, -1f)` 上下翻转，COUI 用 `CouiIcons.Filled.Next` 旋转 90°。
 - **主题设置缩放**：档位、吸附、百分比/预设文案与选中判断统一用 `ui/theme/UiScale.kt`。
 - **外链**：统一用 `Context.openExternalUrl(url)`（`ui/ExternalLinks.kt`）；`AboutShared.openExternalUrl` 仅作委托。

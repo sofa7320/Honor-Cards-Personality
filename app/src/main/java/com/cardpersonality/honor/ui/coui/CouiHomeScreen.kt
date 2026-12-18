@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +51,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardInfo
@@ -71,6 +68,7 @@ import com.cardpersonality.honor.ui.HomeSnapshot
 import com.cardpersonality.honor.ui.TypeDefaultThumbnail
 import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.rememberHomeDataController
+import com.cardpersonality.honor.ui.components.HomeStatusCard
 import com.cardpersonality.honor.ui.sampleEditorTarget
 import com.cardpersonality.honor.ui.toEditorTarget
 import com.cardpersonality.honor.ui.typeDefaultEditorTarget
@@ -84,18 +82,19 @@ import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider as CouiDivider
 import com.itos.coui.layout.Footer as CouiFooter
 import com.itos.coui.layout.Group as CouiGroup
-import com.itos.coui.layout.Item as CouiItem
 import com.itos.coui.layout.Scaffold as CouiScaffold
 import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.itos.coui.shape.CouiShape
 import com.itos.coui.text.CouiTextKind
 import com.itos.coui.text.Text as CouiText
-import com.itos.coui.theme.CouiColor
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.theme.LocalCouiTextStyle
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.CouiTopAppBarScrollBehavior
 import com.itos.coui.topappbar.LargeTopAppBar
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 /** COUI-Kit Home screen: cards reported by hook (grouped by family) + per-type defaults. */
 @Composable
@@ -124,11 +123,11 @@ fun CouiHomeScreen(
     val reportUpdatedAt = controller.reportUpdatedAt
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
-    val facesReadable = controller.facesReadable
     val exportingDiagnostics = logExport.busy
     val walletPackagesText = controller.walletPackagesText
     val activeWalletPackage = controller.activeWalletPackage
-    val customCardCount = controller.customCardCount
+    val activeWalletLabel = controller.activeWalletLabel
+    val activeWalletVersionName = controller.activeWalletVersionName
     val oppoDetected = controller.oppoDetected
     val xiaomiDetected = controller.xiaomiDetected
 
@@ -208,15 +207,19 @@ fun CouiHomeScreen(
                 contentPadding = listPadding,
             ) {
             item(key = "status_card") {
-                CouiStatusCard(
-                    moduleActivated = moduleActivated,
-                    reportUpdatedAt = reportUpdatedAt,
-                    cardCount = cards.size,
-                    customCardCount = customCardCount,
-                    facesReadable = facesReadable,
-                    walletPackagesText = walletPackagesText,
-                    versionName = BuildConfig.VERSION_NAME,
-                )
+                // Reuse the Miuix status card style inside COUI; provide a light/dark Miuix
+                // color scheme locally because COUI mode does not mount MiuixTheme.
+                MiuixTheme(
+                    colors = if (CouiTheme.isDark) darkColorScheme() else lightColorScheme(),
+                ) {
+                    HomeStatusCard(
+                        moduleActivated = moduleActivated,
+                        reportUpdatedAt = reportUpdatedAt,
+                        cardCount = cards.size,
+                        hostName = activeWalletLabel,
+                        hostVersion = activeWalletVersionName,
+                    )
+                }
             }
 
             if (cards.isEmpty()) {
@@ -288,104 +291,6 @@ fun CouiHomeScreen(
         }
     LogExportDialog(logExport)
 }
-@Composable
-private fun CouiStatusCard(
-    moduleActivated: Boolean,
-    reportUpdatedAt: Long,
-    cardCount: Int,
-    customCardCount: Int,
-    facesReadable: Boolean,
-    walletPackagesText: String,
-    versionName: String,
-) {
-    val pageColors = CouiPageDefaults.themeColors()
-    val scheme = CouiTheme.colorScheme
-    val isDark = CouiTheme.isDark
-    val state = homeActivationState(moduleActivated, reportUpdatedAt, cardCount)
-    val accent = when {
-        state == HomeActivationState.INACTIVE || cardCount == 0 ->
-            if (isDark) CouiColor.Night.RED else CouiColor.Day.RED
-        facesReadable -> if (isDark) CouiColor.Night.GREEN else CouiColor.Day.GREEN
-        else -> if (isDark) CouiColor.Night.ORANGE else CouiColor.Day.ORANGE
-    }
-    val title = when (state) {
-        HomeActivationState.INACTIVE -> "未激活"
-        HomeActivationState.COMMUNICATION_ERROR -> "模块通信异常"
-        HomeActivationState.NO_CARDS -> "模块已激活，未识别到卡片"
-        HomeActivationState.READY -> "模块通信正常"
-    }
-
-    CouiGroup {
-        CouiItem(
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-            icon = {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(accent),
-                    )
-                }
-            },
-            title = {
-                CouiText(text = title, kind = CouiTextKind.ItemTitle)
-            },
-            summary = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (state == HomeActivationState.INACTIVE) {
-                        CouiText(
-                            text = "未连接 LSPosed 服务，请在 LSPosed 中启用本模块并勾选钱包作用域",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (walletPackagesText.isNotEmpty()) {
-                        CouiText(
-                            text = walletPackagesText,
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (cardCount > 0) {
-                        CouiText(
-                            text = "已识别 $cardCount 张卡片 · $customCardCount 张已自定义",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                        )
-                    }
-                }
-            },
-            trailing = {
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CouiShape(8.dp))
-                        .background(scheme.accent.copy(alpha = 0.12f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    CouiText(
-                        text = "v$versionName",
-                        kind = CouiTextKind.GroupTitle,
-                        color = scheme.accentOnSurface,
-                    )
-                }
-            },
-        )
-
-    }
-}
-
 @Composable
 private fun CouiDetectedCardRow(
     ctx: Context,
