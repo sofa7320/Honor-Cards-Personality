@@ -66,6 +66,13 @@
             android:theme="@style/Theme.HonorCards" />
 
         <activity
+            android:name=".InjectionStatusActivity"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:theme="@style/Theme.HonorCards" />
+
+        <activity
             android:name=".EditorActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"

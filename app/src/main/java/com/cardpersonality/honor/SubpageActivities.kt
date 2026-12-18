@@ -1,5 +1,6 @@
 package com.cardpersonality.honor
 import com.cardpersonality.honor.ui.miuix.OpenSourceScreen
+import com.cardpersonality.honor.ui.miuix.InjectionStatusScreen
 import com.cardpersonality.honor.ui.miuix.ThemeSettingsScreen
 
 import android.content.Context
@@ -21,6 +22,7 @@ import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.ui.EditorScreen
 import com.cardpersonality.honor.ui.EditorTarget
 import com.cardpersonality.honor.ui.coui.CouiOpenSourceScreen
+import com.cardpersonality.honor.ui.coui.CouiInjectionStatusScreen
 import com.cardpersonality.honor.ui.coui.CouiThemeSettingsScreen
 import com.cardpersonality.honor.ui.theme.CardPersonalityTheme
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
@@ -67,6 +69,27 @@ class OpenSourceActivity : ComponentActivity() {
                     CouiOpenSourceScreen(onBack = { finish() })
                 } else {
                     OpenSourceScreen(onBack = { finish() })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Injection / hook status diagnostics hosted as a dedicated Activity for native
+ * `TYPE_CROSS_ACTIVITY` predictive-back transitions.
+ */
+class InjectionStatusActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        applyInitialWindowBackground(this)
+        enableEdgeToEdge()
+        setContent {
+            SubpageHost(onFinish = { finish() }) {
+                if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
+                    CouiInjectionStatusScreen(onBack = { finish() })
+                } else {
+                    InjectionStatusScreen(onBack = { finish() })
                 }
             }
         }

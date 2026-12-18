@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.cardpersonality.honor.EditorActivity
 import com.cardpersonality.honor.FaceTypefaces
+import com.cardpersonality.honor.InjectionStatusActivity
 import com.cardpersonality.honor.OpenSourceActivity
 import com.cardpersonality.honor.ThemeSettingsActivity
 import com.cardpersonality.honor.ui.coui.CouiMainShellScreen
@@ -126,6 +127,12 @@ fun CardPersonalityApp() {
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }
+        val openInjectionStatus: () -> Unit = {
+            ctx.startActivity(
+                Intent(ctx, InjectionStatusActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
 
         Box(
             modifier = Modifier
@@ -140,6 +147,7 @@ fun CardPersonalityApp() {
                     onOpenEditor = openEditor,
                     onOpenThemeSettings = openThemeSettings,
                     onOpenOpenSource = openOpenSource,
+                    onOpenInjectionStatus = openInjectionStatus,
                     homeSnapshot = homeSnapshot,
                     onSnapshot = { snapshot -> homeSnapshot = snapshot },
                     homeListState = couiHomeListState,
@@ -154,6 +162,7 @@ fun CardPersonalityApp() {
                     onOpenEditor = openEditor,
                     onOpenThemeSettings = openThemeSettings,
                     onOpenOpenSource = openOpenSource,
+                    onOpenInjectionStatus = openInjectionStatus,
                     homeSnapshot = homeSnapshot,
                     onSnapshot = { snapshot -> homeSnapshot = snapshot },
                     homeListState = miuixHomeListState,

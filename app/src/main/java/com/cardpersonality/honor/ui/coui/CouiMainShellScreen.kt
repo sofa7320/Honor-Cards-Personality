@@ -72,6 +72,7 @@ fun CouiMainShellScreen(
     onOpenEditor: (EditorTarget) -> Unit,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     homeSnapshot: HomeSnapshot?,
     onSnapshot: (HomeSnapshot) -> Unit,
     homeListState: LazyListState,
@@ -171,6 +172,7 @@ fun CouiMainShellScreen(
                         ctx = ctx,
                         onOpenThemeSettings = onOpenThemeSettings,
                         onOpenOpenSource = onOpenOpenSource,
+                        onOpenInjectionStatus = onOpenInjectionStatus,
                         listState = aboutListState,
                         bottomContentPadding = bottomPad,
                     )

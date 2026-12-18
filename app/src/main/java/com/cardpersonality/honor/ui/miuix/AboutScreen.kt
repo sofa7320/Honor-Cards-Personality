@@ -99,6 +99,7 @@ fun AboutTabContent(
     ctx: Context,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 0.dp,
 ) {
@@ -359,17 +360,7 @@ fun AboutTabContent(
                         AboutSectionCard {
                             ArrowPreference(
                                 title = "主题设置",
-                                summary = "主题模式、模糊、界面缩放等",
-                                startAction = {
-                                    MiuixSymbolIcon(
-                                        symbol = MiuixIcons.Symbol.Theme,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier
-                                            .padding(end = 14.dp)
-                                            .size(22.dp),
-                                    )
-                                },
+                                summary = "自定义外观与主题选项",
                                 onClick = onOpenThemeSettings,
                             )
                         }
@@ -392,6 +383,10 @@ fun AboutTabContent(
                                 title = "发送错误报告",
                                 summary = "通过 GitHub Issues 提交日志与问题描述",
                                 onClick = { AboutShared.openExternalUrl(ctx, AboutShared.GITHUB_ISSUES_URL) },
+                            )
+                            ArrowPreference(
+                                title = "注入状态",
+                                onClick = onOpenInjectionStatus,
                             )
                             ArrowPreference(
                                 title = "GitHub 仓库",

@@ -75,6 +75,7 @@ fun CouiAboutTabContent(
     ctx: Context,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 0.dp,
 ) {
@@ -235,15 +236,7 @@ fun CouiAboutTabContent(
             CouiGroup {
                 CouiSettingsArrowRow(
                     title = "主题设置",
-                    summary = "主题风格、深浅模式、界面缩放等",
-                    icon = {
-                        CouiIcon(
-                            modifier = Modifier.size(22.dp),
-                            imageVector = CouiIcons.Filled.SettingDetail,
-                            contentDescription = null,
-                            tint = Color.Unspecified,
-                        )
-                    },
+                    summary = "自定义外观与主题选项",
                     onClick = onOpenThemeSettings,
                 )
             }
@@ -265,6 +258,12 @@ fun CouiAboutTabContent(
                     summary = "通过 GitHub Issues 提交日志与问题描述",
                     isMultiItem = true,
                     onClick = { AboutShared.openExternalUrl(ctx, AboutShared.GITHUB_ISSUES_URL) },
+                )
+                CouiDivider()
+                CouiSettingsArrowRow(
+                    title = "注入状态",
+                    isMultiItem = true,
+                    onClick = onOpenInjectionStatus,
                 )
                 CouiDivider()
                 CouiSettingsArrowRow(

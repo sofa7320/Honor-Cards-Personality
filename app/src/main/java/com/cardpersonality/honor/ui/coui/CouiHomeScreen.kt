@@ -67,7 +67,6 @@ import com.cardpersonality.honor.ui.HomeSnapshot
 import com.cardpersonality.honor.ui.TypeDefaultThumbnail
 import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.rememberHomeDataController
-import com.cardpersonality.honor.ui.util.OppoEngineStatus
 import com.cardpersonality.honor.ui.util.rememberXposedService
 import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonStyle
@@ -119,7 +118,6 @@ fun CouiHomeScreen(
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
-    val oppoEngineStatus = controller.oppoEngineStatus
     val exportingDiagnostics = controller.exportingDiagnostics
     val walletPackagesText = controller.walletPackagesText
     val activeWalletPackage = controller.activeWalletPackage
@@ -128,7 +126,6 @@ fun CouiHomeScreen(
     val xiaomiDetected = controller.xiaomiDetected
 
     fun triggerRefresh(fromPull: Boolean = false) = controller.triggerRefresh(fromPull)
-    fun openLsposed() = controller.openLsposed()
     fun exportDiagnosticsNow() {
         scope.launch { controller.exportDiagnosticsNow() }
     }
@@ -215,11 +212,6 @@ fun CouiHomeScreen(
                     facesReadable = facesReadable,
                     walletPackagesText = walletPackagesText,
                     versionName = BuildConfig.VERSION_NAME,
-                    oppoStatus = oppoEngineStatus,
-                    oppoDetected = oppoDetected,
-                    exportingDiagnostics = exportingDiagnostics,
-                    onOpenLsposed = { openLsposed() },
-                    onExportDiagnostics = { exportDiagnosticsNow() },
                 )
             }
 
@@ -312,16 +304,10 @@ private fun CouiStatusCard(
     facesReadable: Boolean,
     walletPackagesText: String,
     versionName: String,
-    oppoStatus: OppoEngineStatus?,
-    oppoDetected: Boolean,
-    exportingDiagnostics: Boolean,
-    onOpenLsposed: () -> Unit,
-    onExportDiagnostics: () -> Unit,
 ) {
     val pageColors = CouiPageDefaults.themeColors()
     val scheme = CouiTheme.colorScheme
     val isDark = CouiTheme.isDark
-    var expandedProcesses by remember { mutableStateOf(setOf<String>()) }
     val hookReported = reportUpdatedAt > 0L
     val accent = when {
         !moduleActivated || cardCount == 0 -> if (isDark) CouiColor.Night.RED else CouiColor.Day.RED
@@ -403,238 +389,6 @@ private fun CouiStatusCard(
             },
         )
 
-        if (oppoDetected && oppoStatus != null) {
-            CouiDivider()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CouiText(text = "欧加钱包注入状态", kind = CouiTextKind.ItemTitle)
-                if (oppoStatus.processes.isNotEmpty()) {
-                    CouiText(
-                        text = "检测到 ${oppoStatus.processes.size} 个进程（点击展开证据）",
-                        kind = CouiTextKind.ItemSummary,
-                        color = pageColors.summary,
-                    )
-                    oppoStatus.processes.forEach { process ->
-                        val expanded = process.name in expandedProcesses
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    expandedProcesses = if (expanded) {
-                                        expandedProcesses - process.name
-                                    } else {
-                                        expandedProcesses + process.name
-                                    }
-                                }
-                                .padding(vertical = 6.dp, horizontal = 4.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CouiText(
-                                    text = process.name,
-                                    kind = CouiTextKind.ItemSummary,
-                                    color = pageColors.title,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                CouiText(
-                                    text = if (process.isMain) "主进程" else "子进程",
-                                    kind = CouiTextKind.ItemSummary,
-                                    color = pageColors.summary,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                CouiText(
-                                    text = "心跳 " + process.heartbeatText,
-                                    kind = CouiTextKind.ItemSummary,
-                                    color = pageColors.summary,
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                CouiIcon(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .rotate(if (expanded) 90f else 0f),
-                                    imageVector = CouiIcons.Filled.Next,
-                                    contentDescription = null,
-                                    tint = pageColors.summary,
-                                )
-                            }
-                            AnimatedVisibility(
-                                visible = expanded,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut(),
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    CouiText(
-                                        text = "armed=${process.armed} · hooks=${process.installedHooks}/${process.attemptedHooks} · missed=${process.missed.size}",
-                                        kind = CouiTextKind.GroupFooter,
-                                        color = pageColors.summary,
-                                    )
-                                    CouiText(
-                                        text = process.classesSummary,
-                                        kind = CouiTextKind.GroupFooter,
-                                        color = pageColors.summary,
-                                    )
-                                    if (process.missed.isNotEmpty()) {
-                                        CouiText(
-                                            text = "missed：" + process.missed.take(3).joinToString(", "),
-                                            kind = CouiTextKind.GroupFooter,
-                                            color = pageColors.summary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                when {
-                    oppoStatus.cardCount > 0 -> {
-                        CouiText(
-                            text = "已上报 ${oppoStatus.cardCount} 张卡片",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                        )
-                    }
-                    !oppoStatus.bridgeConnected -> {
-                        CouiText(text = "面板 bridge 未连接", kind = CouiTextKind.ItemTitle)
-                        CouiText(
-                            text = "请打开钱包 App，并确认本模块已启用\n" +
-                                "1. 打开一次欧加钱包的卡包页\n" +
-                                "2. 打开 LSPosed → 模块 → 药做卡面，确认模块已启用且作用域已勾“钱包”\n" +
-                                "3. 勾选作用域后需软重启设备（或强行停止欧加钱包与药做卡面后再打开）",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CouiButton(
-                                onClick = onOpenLsposed,
-                                style = CouiButtonStyle.Primary,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                CouiText(text = "打开 LSPosed", kind = CouiTextKind.Button)
-                            }
-                            CouiButton(
-                                onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
-                                style = CouiButtonStyle.Secondary,
-                                enabled = !exportingDiagnostics,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                CouiText(
-                                    text = if (exportingDiagnostics) "正在生成…" else "导出诊断报告",
-                                    kind = CouiTextKind.Button,
-                                )
-                            }
-                        }
-                    }
-                    oppoStatus.processes.isEmpty() -> {
-                        CouiText(text = "bridge 已连接，但尚未收到进程心跳", kind = CouiTextKind.ItemTitle)
-                        CouiText(
-                            text = "请打开欧加钱包的卡包页或卡片详情页，然后返回本页刷新。",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                        )
-                        CouiButton(
-                            onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
-                            style = CouiButtonStyle.Secondary,
-                            enabled = !exportingDiagnostics,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            CouiText(
-                                text = if (exportingDiagnostics) "正在生成诊断报告…" else "导出诊断报告",
-                                kind = CouiTextKind.Button,
-                            )
-                        }
-                    }
-                    !oppoStatus.hasAnyHeartbeat -> {
-                        CouiText(text = "bridge 已连接，但进程心跳已过期", kind = CouiTextKind.ItemTitle)
-                        CouiText(
-                            text = "请重新打开欧加钱包卡包页后再刷新；若持续无心跳，请软重启设备或重新启用本模块作用域。",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                        )
-                        CouiButton(
-                            onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
-                            style = CouiButtonStyle.Secondary,
-                            enabled = !exportingDiagnostics,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            CouiText(
-                                text = if (exportingDiagnostics) "正在生成诊断报告…" else "导出诊断报告",
-                                kind = CouiTextKind.Button,
-                            )
-                        }
-                    }
-                    !oppoStatus.hasMainHeartbeat -> {
-                        val injectedNames = oppoStatus.freshProcesses
-                            .joinToString(", ") { it.name }
-                            .ifEmpty { "（子进程）" }
-                        CouiText(
-                            text = "已注入进程 $injectedNames，但主进程未注入",
-                            kind = CouiTextKind.ItemTitle,
-                        )
-                        CouiText(
-                            text = "主进程尚未加载模块：请软重启设备（或强行停止欧加钱包与药做卡面后重新打开）再试。",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                        )
-                    }
-                    else -> {
-                        val main = oppoStatus.mainProcess
-                        val hooks = main?.installedHooks ?: oppoStatus.hooks
-                        val connectedProcess = oppoStatus.lastHelloProcess
-                            ?: main?.name
-                            ?: oppoStatus.processName
-                            ?: "欧加钱包"
-                        CouiText(
-                            text = "已连接进程 $connectedProcess，heartbeat ${main?.heartbeatText ?: oppoStatus.heartbeatText}；" +
-                                "hooks=$hooks；port=${oppoStatus.bridgePort}",
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.title,
-                        )
-                        if (main != null && main.classProbes.isNotEmpty()) {
-                            CouiText(
-                                text = main.classesSummary,
-                                kind = CouiTextKind.ItemSummary,
-                                color = pageColors.summary,
-                            )
-                        }
-                        val missingClasses = main?.classProbes.orEmpty()
-                            .filterValues { found -> !found }
-                            .keys
-                            .filter { key -> key == "NfcCard" || key == "NfcCardRoomDao_Impl" }
-                        if (missingClasses.isNotEmpty()) {
-                            val err = if (isDark) CouiColor.Night.RED else CouiColor.Day.RED
-                            CouiText(
-                                text = "关键类未找到（${missingClasses.joinToString(", ")}），" +
-                                    "模块可能与当前欧加钱包版本不匹配，请导出诊断报告。",
-                                kind = CouiTextKind.ItemSummary,
-                                color = err,
-                            )
-                        } else {
-                            CouiText(
-                                text = "已注入、尚未识别到卡片：请打开卡包页后刷新。",
-                                kind = CouiTextKind.ItemSummary,
-                                color = pageColors.summary,
-                            )
-                        }
-                        CouiButton(
-                            onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
-                            style = CouiButtonStyle.Secondary,
-                            enabled = !exportingDiagnostics,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            CouiText(
-                                text = if (exportingDiagnostics) "正在生成诊断报告…" else "导出诊断报告",
-                                kind = CouiTextKind.Button,
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

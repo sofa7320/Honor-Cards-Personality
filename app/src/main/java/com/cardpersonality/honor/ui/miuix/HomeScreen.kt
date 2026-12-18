@@ -78,7 +78,6 @@ import com.cardpersonality.honor.ui.components.MiuixAdaptiveTopAppBar
 import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
-import com.cardpersonality.honor.ui.util.OppoEngineStatus
 import com.cardpersonality.honor.ui.util.rememberXposedService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -144,7 +143,6 @@ fun HomeScreen(
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
-    val oppoEngineStatus = controller.oppoEngineStatus
     val exportingDiagnostics = controller.exportingDiagnostics
     val walletPackagesText = controller.walletPackagesText
     val activeWalletPackage = controller.activeWalletPackage
