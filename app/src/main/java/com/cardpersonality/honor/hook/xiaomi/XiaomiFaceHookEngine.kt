@@ -4,6 +4,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.cardpersonality.honor.data.CardTypes
+import com.cardpersonality.honor.data.Hashing
 import com.cardpersonality.honor.hook.CardIdentity
 import com.cardpersonality.honor.hook.HLog
 import com.cardpersonality.honor.hook.ProviderClient
@@ -18,7 +19,6 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.net.URLDecoder
-import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1693,12 +1693,9 @@ object XiaomiFaceHookEngine {
         recordMiss(target, t?.let { it.javaClass.simpleName + ": " + it.message })
     }
 
-    private fun sha256Hex(text: String): String {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-            digest.joinToString("") { "%02x".format(it) }
-        } catch (_: Throwable) {
-            Integer.toHexString(text.hashCode())
-        }
+    private fun sha256Hex(text: String): String = try {
+        Hashing.sha256Hex(text)
+    } catch (_: Throwable) {
+        Integer.toHexString(text.hashCode())
     }
 }

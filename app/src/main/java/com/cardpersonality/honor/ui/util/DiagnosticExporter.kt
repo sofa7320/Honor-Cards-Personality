@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.widget.Toast
 import com.cardpersonality.honor.hook.Wallets
 import com.cardpersonality.honor.ui.WalletProbe
 import java.io.File
@@ -91,6 +92,19 @@ object DiagnosticExporter {
         } catch (t: Throwable) {
             Result(null, t.message?.take(200) ?: t.javaClass.simpleName)
         }
+    }
+
+    /** Exports the diagnostic report and shows the shared success/failure toast. */
+    suspend fun exportAndToast(ctx: Context): Result {
+        val result = export(ctx)
+        val message = if (result.ok) {
+            val suffix = result.error?.let { "（$it）" } ?: ""
+            "已导出诊断报告至 ${result.path}$suffix"
+        } else {
+            "导出失败：" + (result.error ?: "未知错误")
+        }
+        Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
+        return result
     }
 
     // ------------------------------------------------------------------ report body

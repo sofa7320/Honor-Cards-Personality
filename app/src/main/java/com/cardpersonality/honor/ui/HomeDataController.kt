@@ -173,13 +173,10 @@ internal class HomeDataController(
     suspend fun exportDiagnosticsNow() {
         if (exportingDiagnostics) return
         exportingDiagnostics = true
-        val result = DiagnosticExporter.export(ctx)
-        exportingDiagnostics = false
-        if (result.ok) {
-            val suffix = result.error?.let { "（$it）" } ?: ""
-            Toast.makeText(ctx, "已导出诊断报告至 ${result.path}$suffix", Toast.LENGTH_LONG).show()
-        } else {
-            Toast.makeText(ctx, "导出失败：" + (result.error ?: "未知错误"), Toast.LENGTH_LONG).show()
+        try {
+            DiagnosticExporter.exportAndToast(ctx)
+        } finally {
+            exportingDiagnostics = false
         }
     }
 

@@ -18,6 +18,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import com.cardpersonality.honor.data.Hashing
 import com.cardpersonality.honor.hook.CardIdentity
 import com.cardpersonality.honor.hook.FaceCapture
 import com.cardpersonality.honor.hook.HLog
@@ -32,7 +33,6 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URLDecoder
-import java.security.MessageDigest
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -1816,12 +1816,9 @@ object OppoFaceHookEngine {
         }
     }
 
-    private fun sha256Hex(text: String): String {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-            digest.joinToString("") { "%02x".format(it) }
-        } catch (_: Throwable) {
-            Integer.toHexString(text.hashCode())
-        }
+    private fun sha256Hex(text: String): String = try {
+        Hashing.sha256Hex(text)
+    } catch (_: Throwable) {
+        Integer.toHexString(text.hashCode())
     }
 }

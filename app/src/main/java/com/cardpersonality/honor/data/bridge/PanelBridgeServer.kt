@@ -1,7 +1,6 @@
 package com.cardpersonality.honor.data.bridge
 
 import android.content.Context
-import android.util.Base64
 import com.cardpersonality.honor.FaceImageLoader
 import com.cardpersonality.honor.data.AtomicFiles
 import com.cardpersonality.honor.data.EngineProcessStore
@@ -9,6 +8,7 @@ import com.cardpersonality.honor.data.FaceRepository
 import com.cardpersonality.honor.data.Hashing
 import com.cardpersonality.honor.data.OpLog
 import com.cardpersonality.honor.data.WalletScope
+import com.cardpersonality.honor.hook.BridgeCodec
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -241,7 +241,7 @@ object PanelBridgeServer {
             }
             "ORIGINAL" -> {
                 if (parts.size >= 4) {
-                    val bytes = decode(parts[3]) ?: return
+                    val bytes = BridgeCodec.decode(parts[3]) ?: return
                     writeOriginal(ctx, parts[1], parts[2], bytes)
                 }
             }
@@ -296,7 +296,7 @@ object PanelBridgeServer {
         faceUrl: String? = null,
         walletPackage: String? = null,
     ) {
-        val encodedJpeg = encode(jpeg)
+        val encodedJpeg = BridgeCodec.encode(jpeg)
         synchronized(snapshotLock) {
             val snapshot = loadSnapshotLocked(ctx)
             val faces = snapshot.optJSONObject("faces") ?: JSONObject().also { snapshot.put("faces", it) }
@@ -310,7 +310,7 @@ object PanelBridgeServer {
             )
             persistSnapshotLocked(ctx, snapshot)
         }
-        val urlSegment = encode((faceUrl ?: "").toByteArray(Charsets.UTF_8))
+        val urlSegment = BridgeCodec.encode((faceUrl ?: "").toByteArray(Charsets.UTF_8))
         broadcast("PUT\t$fileKey\t$version\t$encodedJpeg\t$urlSegment")
 
         // Only the OPPO/欧加 family wallet runs the request/response face server (47121..47123).
@@ -397,7 +397,7 @@ object PanelBridgeServer {
                     val entry = faces.optJSONObject(key) ?: continue
                     val encoded = entry.optString("encoded", "")
                     if (encoded.isEmpty()) continue
-                    val urlSegment = encode(entry.optString("faceUrl", "").toByteArray(Charsets.UTF_8))
+                    val urlSegment = BridgeCodec.encode(entry.optString("faceUrl", "").toByteArray(Charsets.UTF_8))
                     frames.add("PUT\t$key\t${entry.optInt("version", 0)}\t$encoded\t$urlSegment")
                 }
             }
@@ -494,12 +494,4 @@ object PanelBridgeServer {
         }
     }
 
-    private fun encode(bytes: ByteArray): String =
-        Base64.encodeToString(bytes, Base64.NO_WRAP)
-
-    private fun decode(text: String): ByteArray? = try {
-        Base64.decode(text, Base64.NO_WRAP)
-    } catch (_: Throwable) {
-        null
-    }
 }

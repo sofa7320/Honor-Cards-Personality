@@ -58,15 +58,21 @@ import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardInfo
-import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.data.CardTypes
 import com.cardpersonality.honor.ui.CardFaceRowThumbnail
 import com.cardpersonality.honor.ui.CardTypeUi
 import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.HomeActivationState
+import com.cardpersonality.honor.ui.groupCardsForDisplay
+import com.cardpersonality.honor.ui.homeActivationState
+import com.cardpersonality.honor.ui.homeEmptyStateCopy
 import com.cardpersonality.honor.ui.HomeSnapshot
 import com.cardpersonality.honor.ui.TypeDefaultThumbnail
 import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.rememberHomeDataController
+import com.cardpersonality.honor.ui.sampleEditorTarget
+import com.cardpersonality.honor.ui.toEditorTarget
+import com.cardpersonality.honor.ui.typeDefaultEditorTarget
 import com.cardpersonality.honor.ui.util.rememberXposedService
 import com.itos.coui.button.Button as CouiButton
 import com.itos.coui.button.CouiButtonStyle
@@ -223,44 +229,33 @@ fun CouiHomeScreen(
                         oppoDetected = oppoDetected,
                         xiaomiDetected = xiaomiDetected,
                         onExportDiagnostics = { exportDiagnosticsNow() },
-                        onOpenSample = {
-                            onOpenEditor(
-                                EditorTarget(
-                                    key = CardKey(CardTypes.TRANSIT, "sample"),
-                                    title = "示例卡片",
-                                    subtitle = "交通卡 · 用于预览编辑器效果",
-                                ),
-                            )
-                        },
+                        onOpenSample = { onOpenEditor(sampleEditorTarget()) },
                     )
                 }
             } else {
-                val grouped = cards.groupBy { it.type }
-                val orderedTypes = CardTypes.ALL + grouped.keys.filter { it !in CardTypes.ALL }
-                orderedTypes.forEach { type ->
-                    val list = grouped[type].orEmpty()
-                    if (list.isNotEmpty()) {
-                        item(key = "type_group_$type") {
-                            val isMulti = list.size > 1
-                            CouiGroup(
-                                title = "${CardTypes.displayName(type)}  ${list.size}",
-                            ) {
-                                list.forEachIndexed { index, card ->
-                                    if (index > 0) {
-                                        CouiDivider(startIndent = 134.dp)
-                                    }
-                                    CouiDetectedCardRow(
-                                        ctx = ctx,
-                                        card = card,
-                                        cfg = controller.configFor(card),
-                                        refreshToken = reloadKey,
-                                        walletPackage = activeWalletPackage,
-                                        isFirst = index == 0,
-                                        isLast = index == list.lastIndex,
-                                        isMultiItem = isMulti,
-                                        onOpenEditor = onOpenEditor,
-                                    )
+                groupCardsForDisplay(cards).forEach { group ->
+                    val type = group.type
+                    val list = group.cards
+                    item(key = "type_group_$type") {
+                        val isMulti = list.size > 1
+                        CouiGroup(
+                            title = "${CardTypes.displayName(type)}  ${list.size}",
+                        ) {
+                            list.forEachIndexed { index, card ->
+                                if (index > 0) {
+                                    CouiDivider(startIndent = 134.dp)
                                 }
+                                CouiDetectedCardRow(
+                                    ctx = ctx,
+                                    card = card,
+                                    cfg = controller.configFor(card),
+                                    refreshToken = reloadKey,
+                                    walletPackage = activeWalletPackage,
+                                    isFirst = index == 0,
+                                    isLast = index == list.lastIndex,
+                                    isMultiItem = isMulti,
+                                    onOpenEditor = onOpenEditor,
+                                )
                             }
                         }
                     }
@@ -308,17 +303,18 @@ private fun CouiStatusCard(
     val pageColors = CouiPageDefaults.themeColors()
     val scheme = CouiTheme.colorScheme
     val isDark = CouiTheme.isDark
-    val hookReported = reportUpdatedAt > 0L
+    val state = homeActivationState(moduleActivated, reportUpdatedAt, cardCount)
     val accent = when {
-        !moduleActivated || cardCount == 0 -> if (isDark) CouiColor.Night.RED else CouiColor.Day.RED
+        state == HomeActivationState.INACTIVE || cardCount == 0 ->
+            if (isDark) CouiColor.Night.RED else CouiColor.Day.RED
         facesReadable -> if (isDark) CouiColor.Night.GREEN else CouiColor.Day.GREEN
         else -> if (isDark) CouiColor.Night.ORANGE else CouiColor.Day.ORANGE
     }
-    val title = when {
-        !moduleActivated -> "未激活"
-        !hookReported -> "模块通信异常"
-        cardCount > 0 -> "模块通信正常"
-        else -> "模块已激活，未识别到卡片"
+    val title = when (state) {
+        HomeActivationState.INACTIVE -> "未激活"
+        HomeActivationState.COMMUNICATION_ERROR -> "模块通信异常"
+        HomeActivationState.NO_CARDS -> "模块已激活，未识别到卡片"
+        HomeActivationState.READY -> "模块通信正常"
     }
 
     CouiGroup {
@@ -345,7 +341,7 @@ private fun CouiStatusCard(
             },
             summary = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (!moduleActivated) {
+                    if (state == HomeActivationState.INACTIVE) {
                         CouiText(
                             text = "未连接 LSPosed 服务，请在 LSPosed 中启用本模块并勾选钱包作用域",
                             kind = CouiTextKind.ItemSummary,
@@ -406,7 +402,6 @@ private fun CouiDetectedCardRow(
 ) {
     val pageColors = CouiPageDefaults.themeColors()
     val scheme = CouiTheme.colorScheme
-    val cardWallet = card.walletPackage.takeIf { it.isNotBlank() } ?: walletPackage
     val displayName = card.name.ifBlank { CardTypes.displayName(card.type) }
     val (sizeMod, contentPad) = couiItemPadding(isFirst, isLast, isMultiItem)
     val typeLabel = CardTypes.displayName(card.type)
@@ -422,18 +417,7 @@ private fun CouiDetectedCardRow(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-            ) {
-                onOpenEditor(
-                    EditorTarget(
-                        key = card.key,
-                        title = displayName,
-                        subtitle = card.subtitle.ifBlank { CardTypes.displayName(card.type) },
-                        appElementIds = card.appElementIds,
-                        walletPackage = cardWallet,
-                        faceUrl = card.faceUrl,
-                    ),
-                )
-            }
+            ) { onOpenEditor(card.toEditorTarget(walletPackage)) }
             .padding(
                 start = 14.dp,
                 top = contentPad.calculateTopPadding() + 2.dp,
@@ -474,12 +458,7 @@ private fun CouiDetectedCardRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        CouiIcon(
-            modifier = Modifier.size(16.dp),
-            imageVector = CouiIcons.Filled.Next,
-            contentDescription = null,
-            tint = pageColors.summary,
-        )
+        CouiTrailingArrow(tint = pageColors.summary)
     }
 }
 
@@ -497,7 +476,6 @@ private fun CouiTypeDefaultRow(
 ) {
     val pageColors = CouiPageDefaults.themeColors()
     val scheme = CouiTheme.colorScheme
-    val key = remember(type) { CardKey.typeDefault(type) }
     val displayName = CardTypes.displayName(type)
     val (sizeMod, contentPad) = couiItemPadding(isFirst, isLast, isMultiItem)
     val interaction = remember { MutableInteractionSource() }
@@ -511,16 +489,7 @@ private fun CouiTypeDefaultRow(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
-            ) {
-                onOpenEditor(
-                    EditorTarget(
-                        key = key,
-                        title = "$displayName",
-                        subtitle = "默认卡面",
-                        walletPackage = walletPackage,
-                    ),
-                )
-            }
+            ) { onOpenEditor(typeDefaultEditorTarget(type, walletPackage)) }
             .padding(
                 start = 14.dp,
                 top = contentPad.calculateTopPadding() + 2.dp,
@@ -564,12 +533,7 @@ private fun CouiTypeDefaultRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        CouiIcon(
-            modifier = Modifier.size(16.dp),
-            imageVector = CouiIcons.Filled.Next,
-            contentDescription = null,
-            tint = pageColors.summary,
-        )
+        CouiTrailingArrow(tint = pageColors.summary)
     }
 }
 
@@ -622,20 +586,14 @@ private fun CouiEmptyState(
                     tint = scheme.accentOnSurface,
                 )
             }
+            val copy = homeEmptyStateCopy(oppoDetected, xiaomiDetected, walletPackagesText)
             CouiText(text = "尚未识别到卡片", kind = CouiTextKind.SheetTitle)
             CouiText(
-                text = when {
-                    oppoDetected ->
-                        "请打开“钱包”的“卡包”页后返回本页刷新"
-                    xiaomiDetected ->
-                        "请打开“小米智能卡”后返回本页刷新"
-                    else ->
-                        "请打开“荣耀钱包”后返回本页刷新"
-                },
+                text = copy.hint,
                 kind = CouiTextKind.ItemSummary,
                 color = pageColors.summary,
             )
-            if (walletPackagesText.contains("未检测到")) {
+            if (copy.showInstallHint) {
                 CouiText(
                     text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中。",
                     kind = CouiTextKind.ItemSummary,

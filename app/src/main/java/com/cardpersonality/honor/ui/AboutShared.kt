@@ -1,11 +1,17 @@
 package com.cardpersonality.honor.ui
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import com.cardpersonality.honor.data.bridge.PanelBridgeServer
 import com.cardpersonality.honor.ui.util.DiagnosticExporter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Shared constants and actions for both Miuix [AboutTabContent] and COUI
@@ -43,35 +49,42 @@ internal object AboutShared {
         else -> "收集设备、Root、LSPosed 与最近 300 条操作记录（排查问题必备）"
     }
 
-    fun openExternalUrl(ctx: Context, url: String) {
-        try {
-            ctx.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        } catch (t: Throwable) {
-            Toast.makeText(
-                ctx,
-                "无法打开链接：" + (t.message?.take(80) ?: t.javaClass.simpleName),
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
+    fun openExternalUrl(ctx: Context, url: String) = ctx.openExternalUrl(url)
 
     suspend fun exportDiagnosticsWithToast(ctx: Context) {
-        val result = DiagnosticExporter.export(ctx)
-        if (result.ok) {
-            val suffix = result.error?.let { "（$it）" } ?: ""
-            Toast.makeText(
-                ctx,
-                "已导出诊断报告至 ${result.path}$suffix",
-                Toast.LENGTH_LONG,
-            ).show()
-        } else {
-            Toast.makeText(
-                ctx,
-                "导出失败：" + (result.error ?: "未知错误"),
-                Toast.LENGTH_LONG,
-            ).show()
+        DiagnosticExporter.exportAndToast(ctx)
+    }
+}
+
+/** Shared diagnostic-export state for Miuix and COUI About tabs. */
+@Stable
+internal class DiagnosticExportController(
+    private val ctx: Context,
+    private val scope: CoroutineScope,
+    private val bridge: AboutShared.BridgeSummary,
+) {
+    var exporting by mutableStateOf(false)
+        private set
+
+    val summary: String
+        get() = AboutShared.diagnosticSummary(exporting, bridge)
+
+    fun export() {
+        if (exporting) return
+        exporting = true
+        scope.launch {
+            try {
+                AboutShared.exportDiagnosticsWithToast(ctx)
+            } finally {
+                exporting = false
+            }
         }
     }
+}
+
+@Composable
+internal fun rememberDiagnosticExportController(ctx: Context): DiagnosticExportController {
+    val scope = rememberCoroutineScope()
+    val bridge = remember { AboutShared.readBridgeSummary() }
+    return remember(ctx, scope, bridge) { DiagnosticExportController(ctx, scope, bridge) }
 }

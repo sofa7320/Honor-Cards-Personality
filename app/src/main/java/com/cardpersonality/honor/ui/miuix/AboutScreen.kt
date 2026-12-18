@@ -1,6 +1,7 @@
 package com.cardpersonality.honor.ui.miuix
 import com.cardpersonality.honor.ui.rememberLauncherIconBitmap
 import com.cardpersonality.honor.ui.AboutShared
+import com.cardpersonality.honor.ui.rememberDiagnosticExportController
 import com.cardpersonality.honor.ui.WalletPackages
 
 import android.content.Context
@@ -31,10 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +57,6 @@ import com.cardpersonality.honor.R
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.components.effect.BgEffectBackground
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -104,21 +101,10 @@ fun AboutTabContent(
     bottomContentPadding: Dp = 0.dp,
 ) {
     val appearance = LocalAppAppearanceState.current
-    var exporting by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val bridge = remember { AboutShared.readBridgeSummary() }
+    val diagnostics = rememberDiagnosticExportController(ctx)
+    val exporting = diagnostics.exporting
+    val diagSummary = diagnostics.summary
     val launcherIcon = rememberLauncherIconBitmap(ctx)
-
-    fun exportDiagnostics() {
-        if (exporting) return
-        exporting = true
-        scope.launch {
-            AboutShared.exportDiagnosticsWithToast(ctx)
-            exporting = false
-        }
-    }
-
-    val diagSummary = AboutShared.diagnosticSummary(exporting, bridge)
 
     val surfaceColor = MiuixTheme.colorScheme.surface
     val isDark = surfaceColor.luminance() <= 0.5f
@@ -377,7 +363,7 @@ fun AboutTabContent(
                                         CircularProgressIndicator(size = 22.dp, strokeWidth = 2.dp)
                                     }
                                 },
-                                onClick = { exportDiagnostics() },
+                                onClick = { diagnostics.export() },
                             )
                             ArrowPreference(
                                 title = "发送错误报告",

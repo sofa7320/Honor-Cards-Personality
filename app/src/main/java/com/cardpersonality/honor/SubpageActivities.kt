@@ -34,66 +34,59 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
 /**
- * Theme & appearance settings hosted as a dedicated Activity so system back triggers native
- * `TYPE_CROSS_ACTIVITY` predictive-back animations with the OS edge indicator.
+ * Shared host for dual-theme subpages (theme settings / open source / injection status) whose
+ * screen is selected by [LocalResolvedUiStyle]. Hosting each as a dedicated Activity lets system
+ * back trigger native `TYPE_CROSS_ACTIVITY` predictive-back animations with the OS edge indicator.
  */
-class ThemeSettingsActivity : ComponentActivity() {
+abstract class DualThemeSubpageActivity : ComponentActivity() {
+    @Composable
+    protected abstract fun MiuixContent(onBack: () -> Unit)
+
+    @Composable
+    protected abstract fun CouiContent(onBack: () -> Unit)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyInitialWindowBackground(this)
         enableEdgeToEdge()
         setContent {
-            SubpageHost(onFinish = { finish() }) {
+            val goBack: () -> Unit = { finish() }
+            SubpageHost(onFinish = goBack) {
                 if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
-                    CouiThemeSettingsScreen(onBack = { finish() })
+                    CouiContent(onBack = goBack)
                 } else {
-                    ThemeSettingsScreen(onBack = { finish() })
+                    MiuixContent(onBack = goBack)
                 }
             }
         }
     }
 }
 
-/**
- * Open-source acknowledgments hosted as a dedicated Activity for native `TYPE_CROSS_ACTIVITY`
- * predictive-back transitions.
- */
-class OpenSourceActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        applyInitialWindowBackground(this)
-        enableEdgeToEdge()
-        setContent {
-            SubpageHost(onFinish = { finish() }) {
-                if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
-                    CouiOpenSourceScreen(onBack = { finish() })
-                } else {
-                    OpenSourceScreen(onBack = { finish() })
-                }
-            }
-        }
-    }
+/** Theme & appearance settings subpage. */
+class ThemeSettingsActivity : DualThemeSubpageActivity() {
+    @Composable
+    override fun MiuixContent(onBack: () -> Unit) = ThemeSettingsScreen(onBack = onBack)
+
+    @Composable
+    override fun CouiContent(onBack: () -> Unit) = CouiThemeSettingsScreen(onBack = onBack)
 }
 
-/**
- * Injection / hook status diagnostics hosted as a dedicated Activity for native
- * `TYPE_CROSS_ACTIVITY` predictive-back transitions.
- */
-class InjectionStatusActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        applyInitialWindowBackground(this)
-        enableEdgeToEdge()
-        setContent {
-            SubpageHost(onFinish = { finish() }) {
-                if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
-                    CouiInjectionStatusScreen(onBack = { finish() })
-                } else {
-                    InjectionStatusScreen(onBack = { finish() })
-                }
-            }
-        }
-    }
+/** Open-source acknowledgments subpage. */
+class OpenSourceActivity : DualThemeSubpageActivity() {
+    @Composable
+    override fun MiuixContent(onBack: () -> Unit) = OpenSourceScreen(onBack = onBack)
+
+    @Composable
+    override fun CouiContent(onBack: () -> Unit) = CouiOpenSourceScreen(onBack = onBack)
+}
+
+/** Injection / hook status diagnostics subpage. */
+class InjectionStatusActivity : DualThemeSubpageActivity() {
+    @Composable
+    override fun MiuixContent(onBack: () -> Unit) = InjectionStatusScreen(onBack = onBack)
+
+    @Composable
+    override fun CouiContent(onBack: () -> Unit) = CouiInjectionStatusScreen(onBack = onBack)
 }
 
 /**

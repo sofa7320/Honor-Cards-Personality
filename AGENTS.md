@@ -40,6 +40,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ balance/               # 钱包侧余额提取器：WalletBalanceExtractor + WalletBalanceExtractors 注册表
 │  ├─ WalletFaceEngine.kt    # 各钱包引擎统一契约
 │  ├─ Xposed102Entry.kt      # 模块入口；XposedDispatch.kt 按包名分发到引擎
+│  ├─ BridgeCodec.kt         # 回环桥 Base64（NO_WRAP）编解码（Oppo/Xiaomi/Panel/Provider 共用）
 │  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
 │  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
 ├─ CardPersonalityApplication.kt # Application 入口：注册 libxposed XposedService 监听（模块激活状态权威来源）
@@ -48,13 +49,24 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ CardAssetStore.kt / CardArchiveManager.kt / EngineProcessStore.kt / AtomicFiles.kt
 │  ├─ OpLog.kt / BuiltinTransitPresets.kt / StickerPresetStore.kt / bridge/
 ├─ ui/                       # Compose 编辑面板
-│  ├─ miuix/                 # Miuix 风格页面（Home/About/ThemeSettings/OpenSource/MainShell）
+│  ├─ miuix/                 # Miuix 风格页面（Home/About/ThemeSettings/OpenSource/InjectionStatus/MainShell）
+│  │  └─ MiuixSubpageScaffold.kt # Miuix 双主题子页骨架（顶栏返回/backdrop/滚动条/LazyColumn）
 │  ├─ coui/                  # COUI 风格页面（与 miuix 对称）
+│  │  ├─ CouiSubpageScaffold.kt  # COUI 子页骨架（LargeTopAppBar/返回/overscroll LazyColumn）
+│  │  ├─ CouiControls.kt         # CouiTopBarIconButton、couiItemPadding、开关/菜单/箭头行、CouiTrailingArrow
+│  │  ├─ CouiSheets.kt           # CouiMaterialBottomSheet、CouiMaterialDialog
+│  │  └─ CouiPullToRefresh.kt    # CouiPullToRefreshBox
 │  ├─ balance/               # UI 侧余额展示 adapter（CardBalanceAdapter / balanceDisplayText）
 │  ├─ components/            # 共用组件（预览、编辑器 UI、弹窗、预设面板、特效等）
+│  │  ├─ Expandable.kt       # 多键折叠状态 rememberExpandSetState 与折叠转场
+│  │  └─ MiuixChrome.kt      # MiuixChevron、MiuixSettingsGroup
 │  ├─ theme/AppTheme.kt      # 双主题与外观
+│  ├─ theme/UiScale.kt       # 缩放档位/吸附/百分比与预设文案（双主题主题设置共用）
 │  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载、XposedService 状态观察等
-│  └─ EditorScreen.kt / AppRoot.kt / HomeDataController.kt / 共享 UI 文件
+│  ├─ EditorTargets.kt       # EditorTarget 工厂（卡片/按类型/示例）
+│  ├─ ExternalLinks.kt       # Context.openExternalUrl 外链打开
+│  ├─ EditorScreen.kt / AppRoot.kt / HomeDataController.kt / 共享 UI 文件
+│  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
 ├─ FaceProvider.kt           # 只读 ContentProvider（authority: com.cardpersonality.honor.face）
@@ -108,6 +120,20 @@ app/src/test/                             # JVM 单元测试
 - 输出几何按钱包区分（`FaceGeometry.specFor(walletPackage)`），不要硬编码单一比例。
 - 双主题对等：任何用户可见的页面 / 功能 / 修复都需同时覆盖 `ui/miuix/` 与 `ui/coui/`，共享逻辑抽到共享层（`CardListShared.kt`、`OpenSourceShared.kt`、`SharedThumbnails.kt`、`HomeDataController.kt` 等），避免双份复制。
 - UI 使用 Miuix（`0.9.5-rc06` 系列）与 COUI-Kit（`17.0.1`）组件与设计语言；交互改动需兼顾亮 / 暗主题与常见分辨率（如 1280×2800），避免首帧闪白、重组抖动与主线程 IO。
+
+### 共享层复用（优先复用现有实现，不要重复手写）
+
+- **子页 Activity**：主题设置、开源支持、注入状态统一继承 `DualThemeSubpageActivity`（`SubpageActivities.kt`），只需实现 `MiuixContent` / `CouiContent`；窗口背景、edge-to-edge、`SubpageHost` 与预测性返回由基类处理。`EditorActivity` 因需解析 Intent 与脏退出确认保持独立。
+- **子页跳转**：`AppRoot.kt` 统一用 `Context.launchSubpage(Class<*>)`（自动 `FLAG_ACTIVITY_SINGLE_TOP`）；编辑器用 `EditorActivity.createIntent(...)`。
+- **双主题子页骨架**：Miuix 用 `MiuixSubpageScaffold`（含 `MiuixSubpageState`、自适应顶栏返回、backdrop、滚动条、`LazyColumn` 与 overlay 插槽），COUI 用 `CouiSubpageScaffold`；新子页直接复用，不再自建 Scaffold。
+- **COUI 共用控件**：按文件分类放置——`CouiControls.kt` 放行内边距 `couiItemPadding`、顶栏按钮、开关/菜单/箭头行与 `CouiTrailingArrow`；`CouiSheets.kt` 放 `CouiMaterialBottomSheet` / `CouiMaterialDialog`；`CouiPullToRefresh.kt` 放 `CouiPullToRefreshBox`。不要重新引入混合大文件（旧 `CouiShared.kt` 已拆分为上述三个文件）。
+- **Miuix 共用控件**：`MiuixChrome.kt` 提供 `MiuixChevron` 与 `MiuixSettingsGroup`；COUI 箭头用 `CouiTrailingArrow`。
+- **首页 / 列表共享**：`EditorTarget` 构造统一走 `ui/EditorTargets.kt`（`CardInfo.toEditorTarget` / `typeDefaultEditorTarget` / `sampleEditorTarget`）；分组、空态文案与激活状态判定走 `ui/CardListShared.kt`（`groupCardsForDisplay` / `homeEmptyStateCopy` / `homeActivationState`），两端不各写一份。
+- **注入状态页**：进程摘要/证据行用 `InjectionStatusShared.kt`；折叠状态与转场用 `Expandable.kt`（`rememberExpandSetState`、`collapseEnterTransition` / `collapseExitTransition`）。箭头表现保持现状：Miuix 用 `CollapseList` 并 `scale(1f, -1f)` 上下翻转，COUI 用 `CouiIcons.Filled.Next` 旋转 90°。
+- **主题设置缩放**：档位、吸附、百分比/预设文案与选中判断统一用 `ui/theme/UiScale.kt`。
+- **外链**：统一用 `Context.openExternalUrl(url)`（`ui/ExternalLinks.kt`）；`AboutShared.openExternalUrl` 仅作委托。
+- **诊断导出**：UI 层调用 `DiagnosticExporter.exportAndToast(ctx)`，需要跟踪进行中状态 / 防止重复导出时用 `AboutShared.kt` 的 `rememberDiagnosticExportController(ctx)`，不要在各页面自行实现导出流程。
+- **哈希与编解码**：SHA-256 统一用 `Hashing.sha256Hex`（Bridge / Engine 保留原 `try/catch` 回退 `Integer.toHexString(text.hashCode())` 语义）；回环桥 Base64 统一用 `hook/BridgeCodec.kt`（`encode` / `decode`，`NO_WRAP`）。
 
 ### 诊断与日志
 - 日志 tag 使用 `CARD_PERSONALITY`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。

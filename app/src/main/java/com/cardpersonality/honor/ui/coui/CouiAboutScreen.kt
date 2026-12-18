@@ -29,10 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.ui.AboutShared
+import com.cardpersonality.honor.ui.rememberDiagnosticExportController
 import com.cardpersonality.honor.ui.WalletPackages
 import com.cardpersonality.honor.ui.rememberLauncherIconBitmap
 import com.itos.coui.backdrop.couiBackdrop
@@ -67,7 +65,6 @@ import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.TopAppBarSurface
-import kotlinx.coroutines.launch
 
 /** COUI-Kit About tab (Tab 1 in bottom navigation). */
 @Composable
@@ -80,21 +77,10 @@ fun CouiAboutTabContent(
     bottomContentPadding: Dp = 0.dp,
 ) {
     val pageColors = CouiPageDefaults.themeColors()
-    var exporting by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val bridge = remember { AboutShared.readBridgeSummary() }
+    val diagnostics = rememberDiagnosticExportController(ctx)
+    val exporting = diagnostics.exporting
+    val diagSummary = diagnostics.summary
     val launcherIcon = rememberLauncherIconBitmap(ctx)
-
-    fun exportDiagnostics() {
-        if (exporting) return
-        exporting = true
-        scope.launch {
-            AboutShared.exportDiagnosticsWithToast(ctx)
-            exporting = false
-        }
-    }
-
-    val diagSummary = AboutShared.diagnosticSummary(exporting, bridge)
 
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val heroTopSpace = (screenHeight * 0.11f).coerceIn(64.dp, 120.dp)
@@ -250,7 +236,7 @@ fun CouiAboutTabContent(
                     enabled = !exporting,
                     isFirst = true,
                     isMultiItem = true,
-                    onClick = { exportDiagnostics() },
+                    onClick = { diagnostics.export() },
                 )
                 CouiDivider()
                 CouiSettingsArrowRow(
