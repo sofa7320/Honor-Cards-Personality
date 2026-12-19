@@ -10,9 +10,10 @@ import androidx.compose.ui.unit.dp
 import com.cardpersonality.honor.ui.OPEN_SOURCE_ENTRIES
 import com.cardpersonality.honor.ui.openExternalUrl
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Secondary Miuix 0.9.5-rc06 screen listing open-source libraries & reference projects. */
 @Composable
 fun OpenSourceScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -29,6 +30,15 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                     ArrowPreference(
                         title = entry.name,
                         summary = entry.summary,
+                        endActions = {
+                            entry.version?.let { version ->
+                                Text(
+                                    text = version,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        },
                         onClick = { ctx.openExternalUrl(entry.url) },
                     )
                 }

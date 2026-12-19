@@ -19,6 +19,16 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.2.34"
+
+        val miuixVersion = libs.versions.miuix.get()
+        val couiVersion = libs.versions.coui.get()
+        val backdropVersion = libs.versions.backdrop.get()
+        val shapesVersion = libs.versions.shapes.get()
+        val libxposedVersion = libs.versions.libxposed.get()
+        buildConfigField("String", "MIUIX_VERSION", "\"$miuixVersion\"")
+        buildConfigField("String", "COUI_VERSION", "\"$couiVersion\"")
+        buildConfigField("String", "BACKDROP_VERSION", "\"$backdropVersion\"")
+        buildConfigField("String", "LIBXPOSED_VERSION", "\"$libxposedVersion\"")
     }
 
     buildFeatures {

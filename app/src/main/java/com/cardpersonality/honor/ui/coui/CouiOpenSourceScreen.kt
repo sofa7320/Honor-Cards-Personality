@@ -22,6 +22,7 @@ fun CouiOpenSourceScreen(onBack: () -> Unit) {
                     CouiSettingsArrowRow(
                         title = entry.name,
                         summary = entry.summary,
+                        valueText = entry.version,
                         isFirst = index == 0,
                         isLast = index == OPEN_SOURCE_ENTRIES.lastIndex,
                         isMultiItem = isMulti,
