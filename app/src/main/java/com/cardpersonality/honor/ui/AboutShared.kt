@@ -1,15 +1,35 @@
 package com.cardpersonality.honor.ui
 
 import android.content.Context
+import androidx.compose.ui.res.painterResource
+import com.cardpersonality.honor.R
 
 /**
  * Shared constants and actions for both Miuix [AboutTabContent] and COUI
  * [com.cardpersonality.honor.ui.coui.CouiAboutTabContent], eliminating duplication across themes.
  */
+internal data class AboutAuthor(
+    val name: String,
+    val bio: String,
+    val githubUrl: String,
+    val avatarRes: Int,
+)
+
 internal object AboutShared {
-    const val AUTHOR_NAME = "SOFA沙发"
-    const val AUTHOR_BIO = "Ciallo～(∠・ω< )⌒☆"
-    const val AUTHOR_GITHUB_URL = "https://github.com/sofa7320"
+    val AUTHORS = listOf(
+        AboutAuthor(
+            name = "SOFA沙发",
+            bio = "Ciallo～(∠・ω< )⌒☆",
+            githubUrl = "https://github.com/sofa7320",
+            avatarRes = R.drawable.author_sofa,
+        ),
+        AboutAuthor(
+            name = "云萧是个咕咕怪",
+            bio = "以万象之不息，致不息之万象",
+            githubUrl = "https://github.com/crrashh1542",
+            avatarRes = R.drawable.author_crrashh,
+        ),
+    )
 
     const val GITHUB_REPO_URL = "https://github.com/sofa7320/Honor-Cards-Personality"
     const val GITHUB_ISSUES_URL = "https://github.com/sofa7320/Honor-Cards-Personality/issues/new"

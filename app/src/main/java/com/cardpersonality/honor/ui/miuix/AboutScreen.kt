@@ -318,27 +318,29 @@ fun AboutTabContent(
 
                     item(key = "author_card") {
                         AboutSectionCard {
-                            ArrowPreference(
-                                title = AboutShared.AUTHOR_NAME,
-                                summary = AboutShared.AUTHOR_BIO,
-                                startAction = {
-                                    Image(
-                                        painter = painterResource(R.drawable.author_sofa_avatar),
-                                        contentDescription = AboutShared.AUTHOR_NAME,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .padding(end = 14.dp)
-                                            .size(48.dp)
-                                            .clip(CircleShape)
-                                            .border(
-                                                width = 0.5.dp,
-                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                                shape = CircleShape,
-                                            ),
-                                    )
-                                },
-                                onClick = { AboutShared.openExternalUrl(ctx, AboutShared.AUTHOR_GITHUB_URL) },
-                            )
+                            AboutShared.AUTHORS.forEach { author ->
+                                ArrowPreference(
+                                    title = author.name,
+                                    summary = author.bio,
+                                    startAction = {
+                                        Image(
+                                            painter = painterResource(author.avatarRes),
+                                            contentDescription = author.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .padding(end = 14.dp)
+                                                .size(48.dp)
+                                                .clip(CircleShape)
+                                                .border(
+                                                    width = 0.5.dp,
+                                                    color = MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                                    shape = CircleShape,
+                                                ),
+                                        )
+                                    },
+                                    onClick = { AboutShared.openExternalUrl(ctx, author.githubUrl) },
+                                )
+                            }
                         }
                     }
 

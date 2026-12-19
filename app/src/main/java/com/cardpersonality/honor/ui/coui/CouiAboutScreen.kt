@@ -161,59 +161,64 @@ fun CouiAboutTabContent(
         }
 
         item(key = "author_card") {
-            val interaction = remember { MutableInteractionSource() }
             CouiGroup {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .couiButtonFeedback(CouiTheme.isDark, interaction, enabled = true, list = true)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            role = Role.Button,
-                        ) {
-                            AboutShared.openExternalUrl(ctx, AboutShared.AUTHOR_GITHUB_URL)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.author_sofa_avatar),
-                        contentDescription = AboutShared.AUTHOR_NAME,
-                        contentScale = ContentScale.Crop,
+                AboutShared.AUTHORS.forEachIndexed { index, author ->
+                    if (index > 0) {
+                        CouiDivider()
+                    }
+                    val interaction = remember { MutableInteractionSource() }
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .border(
-                                width = 0.5.dp,
-                                color = CouiTheme.colorScheme.outlineVariant,
-                                shape = CircleShape,
-                            ),
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        CouiText(
-                            text = AboutShared.AUTHOR_NAME,
-                            kind = CouiTextKind.ItemTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            .fillMaxWidth()
+                            .couiButtonFeedback(CouiTheme.isDark, interaction, enabled = true, list = true)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Button,
+                            ) {
+                                AboutShared.openExternalUrl(ctx, author.githubUrl)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(author.avatarRes),
+                            contentDescription = author.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = 0.5.dp,
+                                    color = CouiTheme.colorScheme.outlineVariant,
+                                    shape = CircleShape,
+                                ),
                         )
-                        Spacer(Modifier.height(2.dp))
-                        CouiText(
-                            text = AboutShared.AUTHOR_BIO,
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            CouiText(
+                                text = author.name,
+                                kind = CouiTextKind.ItemTitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            CouiText(
+                                text = author.bio,
+                                kind = CouiTextKind.ItemSummary,
+                                color = pageColors.summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        CouiIcon(
+                            modifier = Modifier.size(16.dp),
+                            imageVector = CouiIcons.Filled.Next,
+                            contentDescription = null,
+                            tint = pageColors.summary,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    CouiIcon(
-                        modifier = Modifier.size(16.dp),
-                        imageVector = CouiIcons.Filled.Next,
-                        contentDescription = null,
-                        tint = pageColors.summary,
-                    )
                 }
             }
         }
