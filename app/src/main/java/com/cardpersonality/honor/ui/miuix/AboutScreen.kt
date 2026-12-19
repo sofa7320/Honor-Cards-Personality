@@ -1,6 +1,8 @@
 package com.cardpersonality.honor.ui.miuix
 import com.cardpersonality.honor.ui.rememberLauncherIconBitmap
 import com.cardpersonality.honor.ui.AboutShared
+import com.cardpersonality.honor.ui.LogExportDialog
+import com.cardpersonality.honor.ui.rememberLogExportController
 import com.cardpersonality.honor.ui.WalletPackages
 
 import android.content.Context
@@ -31,10 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +58,6 @@ import com.cardpersonality.honor.R
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.components.effect.BgEffectBackground
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -99,25 +97,14 @@ fun AboutTabContent(
     ctx: Context,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 0.dp,
 ) {
     val appearance = LocalAppAppearanceState.current
-    var exporting by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val bridge = remember { AboutShared.readBridgeSummary() }
+    val logExport = rememberLogExportController(ctx)
+    val exporting = logExport.busy
     val launcherIcon = rememberLauncherIconBitmap(ctx)
-
-    fun exportDiagnostics() {
-        if (exporting) return
-        exporting = true
-        scope.launch {
-            AboutShared.exportDiagnosticsWithToast(ctx)
-            exporting = false
-        }
-    }
-
-    val diagSummary = AboutShared.diagnosticSummary(exporting, bridge)
 
     val surfaceColor = MiuixTheme.colorScheme.surface
     val isDark = surfaceColor.luminance() <= 0.5f
@@ -331,27 +318,29 @@ fun AboutTabContent(
 
                     item(key = "author_card") {
                         AboutSectionCard {
-                            ArrowPreference(
-                                title = AboutShared.AUTHOR_NAME,
-                                summary = AboutShared.AUTHOR_BIO,
-                                startAction = {
-                                    Image(
-                                        painter = painterResource(R.drawable.author_sofa_avatar),
-                                        contentDescription = AboutShared.AUTHOR_NAME,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .padding(end = 14.dp)
-                                            .size(48.dp)
-                                            .clip(CircleShape)
-                                            .border(
-                                                width = 0.5.dp,
-                                                color = MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                                shape = CircleShape,
-                                            ),
-                                    )
-                                },
-                                onClick = { AboutShared.openExternalUrl(ctx, AboutShared.AUTHOR_GITHUB_URL) },
-                            )
+                            AboutShared.AUTHORS.forEach { author ->
+                                ArrowPreference(
+                                    title = author.name,
+                                    summary = author.bio,
+                                    startAction = {
+                                        Image(
+                                            painter = painterResource(author.avatarRes),
+                                            contentDescription = author.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .padding(end = 14.dp)
+                                                .size(48.dp)
+                                                .clip(CircleShape)
+                                                .border(
+                                                    width = 0.5.dp,
+                                                    color = MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                                    shape = CircleShape,
+                                                ),
+                                        )
+                                    },
+                                    onClick = { AboutShared.openExternalUrl(ctx, author.githubUrl) },
+                                )
+                            }
                         }
                     }
 
@@ -359,17 +348,7 @@ fun AboutTabContent(
                         AboutSectionCard {
                             ArrowPreference(
                                 title = "主题设置",
-                                summary = "主题模式、模糊、界面缩放等",
-                                startAction = {
-                                    MiuixSymbolIcon(
-                                        symbol = MiuixIcons.Symbol.Theme,
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        modifier = Modifier
-                                            .padding(end = 14.dp)
-                                            .size(22.dp),
-                                    )
-                                },
+                                summary = "自定义外观与主题选项",
                                 onClick = onOpenThemeSettings,
                             )
                         }
@@ -378,20 +357,24 @@ fun AboutTabContent(
                     item(key = "diag_card") {
                         AboutSectionCard {
                             ArrowPreference(
-                                title = "导出诊断报告",
-                                summary = diagSummary,
+                                title = "导出日志",
+                                summary = "可供诊断问题或提交报告的模块运行信息",
                                 enabled = !exporting,
                                 endActions = {
                                     if (exporting) {
                                         CircularProgressIndicator(size = 22.dp, strokeWidth = 2.dp)
                                     }
                                 },
-                                onClick = { exportDiagnostics() },
+                                onClick = { logExport.openDialog() },
                             )
                             ArrowPreference(
                                 title = "发送错误报告",
                                 summary = "通过 GitHub Issues 提交日志与问题描述",
                                 onClick = { AboutShared.openExternalUrl(ctx, AboutShared.GITHUB_ISSUES_URL) },
+                            )
+                            ArrowPreference(
+                                title = "注入状态",
+                                onClick = onOpenInjectionStatus,
                             )
                             ArrowPreference(
                                 title = "GitHub 仓库",
@@ -512,6 +495,7 @@ fun AboutTabContent(
             }
         }
     }
+    LogExportDialog(logExport)
 }
 
 @Composable

@@ -1,7 +1,7 @@
 package com.cardpersonality.honor.hook.oppo
 
-import android.util.Base64
 import com.cardpersonality.honor.data.CardBalance
+import com.cardpersonality.honor.hook.BridgeCodec
 import com.cardpersonality.honor.hook.HLog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -128,11 +128,7 @@ internal object OppoFaceServer {
                         if (url.isEmpty() || b64.isNullOrEmpty()) {
                             writer.println("ERR bad request")
                         } else {
-                            val bytes = try {
-                                Base64.decode(b64, Base64.NO_WRAP)
-                            } catch (_: Throwable) {
-                                null
-                            }
+                            val bytes = BridgeCodec.decode(b64)
                             if (bytes == null || bytes.isEmpty()) {
                                 writer.println("ERR bad base64")
                             } else {

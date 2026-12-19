@@ -7,9 +7,9 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import com.cardpersonality.honor.data.Hashing
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
 
 /**
  * Round 32: neutral 336:208 placeholder face used while the wallet has not yet rendered a card face
@@ -29,7 +29,7 @@ object PlaceholderFace {
         subtitle: String = "药做卡面",
     ): File? = try {
         val dir = File(ctx.filesDir, "placeholders").apply { mkdirs() }
-        val sha = sha256Hex("$type:$id")
+        val sha = Hashing.sha256Hex("$type:$id")
         val target = File(dir, "$sha.png")
         if (target.isFile && target.length() > 0L) {
             target
@@ -81,8 +81,4 @@ object PlaceholderFace {
         return bitmap
     }
 
-    private fun sha256Hex(value: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
-        return digest.joinToString("") { "%02x".format(it) }
-    }
 }

@@ -29,10 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import com.cardpersonality.honor.BuildConfig
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.ui.AboutShared
+import com.cardpersonality.honor.ui.LogExportDialog
+import com.cardpersonality.honor.ui.rememberLogExportController
 import com.cardpersonality.honor.ui.WalletPackages
 import com.cardpersonality.honor.ui.rememberLauncherIconBitmap
 import com.itos.coui.backdrop.couiBackdrop
@@ -67,7 +66,6 @@ import com.itos.coui.text.Text as CouiText
 import com.itos.coui.theme.CouiTheme
 import com.itos.coui.topappbar.CouiTopAppBarDefaults
 import com.itos.coui.topappbar.TopAppBarSurface
-import kotlinx.coroutines.launch
 
 /** COUI-Kit About tab (Tab 1 in bottom navigation). */
 @Composable
@@ -75,25 +73,14 @@ fun CouiAboutTabContent(
     ctx: Context,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
     bottomContentPadding: Dp = 0.dp,
 ) {
     val pageColors = CouiPageDefaults.themeColors()
-    var exporting by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val bridge = remember { AboutShared.readBridgeSummary() }
+    val logExport = rememberLogExportController(ctx)
+    val exporting = logExport.busy
     val launcherIcon = rememberLauncherIconBitmap(ctx)
-
-    fun exportDiagnostics() {
-        if (exporting) return
-        exporting = true
-        scope.launch {
-            AboutShared.exportDiagnosticsWithToast(ctx)
-            exporting = false
-        }
-    }
-
-    val diagSummary = AboutShared.diagnosticSummary(exporting, bridge)
 
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val heroTopSpace = (screenHeight * 0.11f).coerceIn(64.dp, 120.dp)
@@ -174,59 +161,64 @@ fun CouiAboutTabContent(
         }
 
         item(key = "author_card") {
-            val interaction = remember { MutableInteractionSource() }
             CouiGroup {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .couiButtonFeedback(CouiTheme.isDark, interaction, enabled = true, list = true)
-                        .clickable(
-                            interactionSource = interaction,
-                            indication = null,
-                            role = Role.Button,
-                        ) {
-                            AboutShared.openExternalUrl(ctx, AboutShared.AUTHOR_GITHUB_URL)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(R.drawable.author_sofa_avatar),
-                        contentDescription = AboutShared.AUTHOR_NAME,
-                        contentScale = ContentScale.Crop,
+                AboutShared.AUTHORS.forEachIndexed { index, author ->
+                    if (index > 0) {
+                        CouiDivider()
+                    }
+                    val interaction = remember { MutableInteractionSource() }
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .border(
-                                width = 0.5.dp,
-                                color = CouiTheme.colorScheme.outlineVariant,
-                                shape = CircleShape,
-                            ),
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        CouiText(
-                            text = AboutShared.AUTHOR_NAME,
-                            kind = CouiTextKind.ItemTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            .fillMaxWidth()
+                            .couiButtonFeedback(CouiTheme.isDark, interaction, enabled = true, list = true)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                role = Role.Button,
+                            ) {
+                                AboutShared.openExternalUrl(ctx, author.githubUrl)
+                            }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(author.avatarRes),
+                            contentDescription = author.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = 0.5.dp,
+                                    color = CouiTheme.colorScheme.outlineVariant,
+                                    shape = CircleShape,
+                                ),
                         )
-                        Spacer(Modifier.height(2.dp))
-                        CouiText(
-                            text = AboutShared.AUTHOR_BIO,
-                            kind = CouiTextKind.ItemSummary,
-                            color = pageColors.summary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            CouiText(
+                                text = author.name,
+                                kind = CouiTextKind.ItemTitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            CouiText(
+                                text = author.bio,
+                                kind = CouiTextKind.ItemSummary,
+                                color = pageColors.summary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        CouiIcon(
+                            modifier = Modifier.size(16.dp),
+                            imageVector = CouiIcons.Filled.Next,
+                            contentDescription = null,
+                            tint = pageColors.summary,
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
-                    CouiIcon(
-                        modifier = Modifier.size(16.dp),
-                        imageVector = CouiIcons.Filled.Next,
-                        contentDescription = null,
-                        tint = pageColors.summary,
-                    )
                 }
             }
         }
@@ -235,15 +227,7 @@ fun CouiAboutTabContent(
             CouiGroup {
                 CouiSettingsArrowRow(
                     title = "主题设置",
-                    summary = "主题风格、深浅模式、界面缩放等",
-                    icon = {
-                        CouiIcon(
-                            modifier = Modifier.size(22.dp),
-                            imageVector = CouiIcons.Filled.SettingDetail,
-                            contentDescription = null,
-                            tint = Color.Unspecified,
-                        )
-                    },
+                    summary = "自定义外观与主题选项",
                     onClick = onOpenThemeSettings,
                 )
             }
@@ -252,12 +236,12 @@ fun CouiAboutTabContent(
         item(key = "diag_card") {
             CouiGroup {
                 CouiSettingsArrowRow(
-                    title = "导出诊断报告",
-                    summary = diagSummary,
+                    title = "导出日志",
+                    summary = "可供诊断问题或提交报告的模块运行信息",
                     enabled = !exporting,
                     isFirst = true,
                     isMultiItem = true,
-                    onClick = { exportDiagnostics() },
+                    onClick = { logExport.openDialog() },
                 )
                 CouiDivider()
                 CouiSettingsArrowRow(
@@ -265,6 +249,12 @@ fun CouiAboutTabContent(
                     summary = "通过 GitHub Issues 提交日志与问题描述",
                     isMultiItem = true,
                     onClick = { AboutShared.openExternalUrl(ctx, AboutShared.GITHUB_ISSUES_URL) },
+                )
+                CouiDivider()
+                CouiSettingsArrowRow(
+                    title = "注入状态",
+                    isMultiItem = true,
+                    onClick = onOpenInjectionStatus,
                 )
                 CouiDivider()
                 CouiSettingsArrowRow(
@@ -355,4 +345,5 @@ fun CouiAboutTabContent(
             }
         }
     }
+    LogExportDialog(logExport)
 }

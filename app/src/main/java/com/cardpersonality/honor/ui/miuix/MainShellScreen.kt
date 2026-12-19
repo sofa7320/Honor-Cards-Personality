@@ -1,5 +1,5 @@
 package com.cardpersonality.honor.ui.miuix
-import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.editor.EditorTarget
 import com.cardpersonality.honor.ui.HomeSnapshot
 
 import android.content.Context
@@ -84,6 +84,7 @@ fun MainShellScreen(
     onOpenEditor: (EditorTarget) -> Unit,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     homeSnapshot: HomeSnapshot?,
     onSnapshot: (HomeSnapshot) -> Unit,
     homeListState: LazyListState,
@@ -120,6 +121,7 @@ fun MainShellScreen(
                 onOpenEditor = onOpenEditor,
                 onOpenThemeSettings = onOpenThemeSettings,
                 onOpenOpenSource = onOpenOpenSource,
+                onOpenInjectionStatus = onOpenInjectionStatus,
                 homeSnapshot = homeSnapshot,
                 onSnapshot = onSnapshot,
                 homeListState = homeListState,
@@ -289,6 +291,7 @@ fun MainShellScreen(
                 onOpenEditor = onOpenEditor,
                 onOpenThemeSettings = onOpenThemeSettings,
                 onOpenOpenSource = onOpenOpenSource,
+                onOpenInjectionStatus = onOpenInjectionStatus,
                 homeSnapshot = homeSnapshot,
                 onSnapshot = onSnapshot,
                 homeListState = homeListState,
@@ -313,6 +316,7 @@ private fun MainShellTabBody(
     onOpenEditor: (EditorTarget) -> Unit,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     homeSnapshot: HomeSnapshot?,
     onSnapshot: (HomeSnapshot) -> Unit,
     homeListState: LazyListState,
@@ -358,7 +362,6 @@ private fun MainShellTabBody(
                 HomeScreen(
                     ctx = ctx,
                     onOpenEditor = onOpenEditor,
-                    onOpenAbout = { onSelectTab(1) },
                     initialSnapshot = homeSnapshot,
                     onSnapshot = onSnapshot,
                     listState = homeListState,
@@ -371,6 +374,7 @@ private fun MainShellTabBody(
                     ctx = ctx,
                     onOpenThemeSettings = onOpenThemeSettings,
                     onOpenOpenSource = onOpenOpenSource,
+                    onOpenInjectionStatus = onOpenInjectionStatus,
                     listState = aboutListState,
                     bottomContentPadding = bottomContentPadding,
                 )

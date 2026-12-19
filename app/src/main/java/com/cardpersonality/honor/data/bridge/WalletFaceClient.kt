@@ -1,8 +1,8 @@
 package com.cardpersonality.honor.data.bridge
 
-import android.util.Base64
 import android.util.Log
 import com.cardpersonality.honor.data.OpLog
+import com.cardpersonality.honor.hook.BridgeCodec
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -55,7 +55,7 @@ object WalletFaceClient {
     /** Push one rendered face keyed by the wallet's original face URL. */
     fun put(url: String, jpeg: ByteArray): Boolean {
         if (url.isBlank() || jpeg.isEmpty()) return false
-        val encoded = Base64.encodeToString(jpeg, Base64.NO_WRAP)
+        val encoded = BridgeCodec.encode(jpeg)
         return withConnection(false) { reader, writer ->
             writer.println("PUT $url")
             writer.println(encoded)

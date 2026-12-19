@@ -1,7 +1,10 @@
 package com.cardpersonality.honor.ui
+
+import com.cardpersonality.honor.ui.editor.EditorTarget
 import com.cardpersonality.honor.ui.miuix.MainShellScreen
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -19,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.cardpersonality.honor.EditorActivity
 import com.cardpersonality.honor.FaceTypefaces
+import com.cardpersonality.honor.InjectionStatusActivity
 import com.cardpersonality.honor.OpenSourceActivity
 import com.cardpersonality.honor.ThemeSettingsActivity
 import com.cardpersonality.honor.ui.coui.CouiMainShellScreen
@@ -114,17 +118,10 @@ fun CardPersonalityApp() {
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }
-        val openThemeSettings: () -> Unit = {
-            ctx.startActivity(
-                Intent(ctx, ThemeSettingsActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            )
-        }
-        val openOpenSource: () -> Unit = {
-            ctx.startActivity(
-                Intent(ctx, OpenSourceActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            )
+        val openThemeSettings: () -> Unit = { ctx.launchSubpage(ThemeSettingsActivity::class.java) }
+        val openOpenSource: () -> Unit = { ctx.launchSubpage(OpenSourceActivity::class.java) }
+        val openInjectionStatus: () -> Unit = {
+            ctx.launchSubpage(InjectionStatusActivity::class.java)
         }
 
         Box(
@@ -140,6 +137,7 @@ fun CardPersonalityApp() {
                     onOpenEditor = openEditor,
                     onOpenThemeSettings = openThemeSettings,
                     onOpenOpenSource = openOpenSource,
+                    onOpenInjectionStatus = openInjectionStatus,
                     homeSnapshot = homeSnapshot,
                     onSnapshot = { snapshot -> homeSnapshot = snapshot },
                     homeListState = couiHomeListState,
@@ -154,6 +152,7 @@ fun CardPersonalityApp() {
                     onOpenEditor = openEditor,
                     onOpenThemeSettings = openThemeSettings,
                     onOpenOpenSource = openOpenSource,
+                    onOpenInjectionStatus = openInjectionStatus,
                     homeSnapshot = homeSnapshot,
                     onSnapshot = { snapshot -> homeSnapshot = snapshot },
                     homeListState = miuixHomeListState,
@@ -163,4 +162,11 @@ fun CardPersonalityApp() {
             }
         }
     }
+}
+
+/** Launches a single-top subpage Activity so repeated taps reuse the existing instance. */
+private fun Context.launchSubpage(activityClass: Class<*>) {
+    startActivity(
+        Intent(this, activityClass).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    )
 }

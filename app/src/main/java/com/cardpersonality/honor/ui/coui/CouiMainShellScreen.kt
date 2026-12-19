@@ -40,7 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.editor.EditorTarget
 import com.cardpersonality.honor.ui.HomeSnapshot
 import com.cardpersonality.honor.ui.components.miuixTransitionBlur
 import com.itos.coui.effect.CouiFloatingRenderer
@@ -72,6 +72,7 @@ fun CouiMainShellScreen(
     onOpenEditor: (EditorTarget) -> Unit,
     onOpenThemeSettings: () -> Unit,
     onOpenOpenSource: () -> Unit,
+    onOpenInjectionStatus: () -> Unit,
     homeSnapshot: HomeSnapshot?,
     onSnapshot: (HomeSnapshot) -> Unit,
     homeListState: LazyListState,
@@ -159,7 +160,6 @@ fun CouiMainShellScreen(
                     CouiHomeScreen(
                         ctx = ctx,
                         onOpenEditor = onOpenEditor,
-                        onOpenAbout = { onSelectTab(1) },
                         initialSnapshot = homeSnapshot,
                         onSnapshot = onSnapshot,
                         listState = homeListState,
@@ -172,6 +172,7 @@ fun CouiMainShellScreen(
                         ctx = ctx,
                         onOpenThemeSettings = onOpenThemeSettings,
                         onOpenOpenSource = onOpenOpenSource,
+                        onOpenInjectionStatus = onOpenInjectionStatus,
                         listState = aboutListState,
                         bottomContentPadding = bottomPad,
                     )

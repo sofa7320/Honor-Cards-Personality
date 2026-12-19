@@ -1,5 +1,7 @@
 package com.cardpersonality.honor.hook.xiaomi
 
+import com.cardpersonality.honor.data.Hashing
+import com.cardpersonality.honor.hook.BridgeCodec
 import com.cardpersonality.honor.hook.CardIdentity
 import com.cardpersonality.honor.hook.HLog
 import com.cardpersonality.honor.data.CardKey
@@ -11,7 +13,6 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.InetAddress
 import java.net.Socket
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -201,14 +202,14 @@ internal object XiaomiBridge {
         when (parts[0]) {
             "CONFIG" -> if (parts.size >= 2) onConfig(parts[1])
             "PUT" -> if (parts.size >= 4) {
-                val faceUrl = if (parts.size >= 5) decode(parts[4])?.toString(Charsets.UTF_8) else null
-                onPut(parts[1], parts[2].toIntOrNull() ?: 0, decode(parts[3]), faceUrl)
+                val faceUrl = if (parts.size >= 5) BridgeCodec.decode(parts[4])?.toString(Charsets.UTF_8) else null
+                onPut(parts[1], parts[2].toIntOrNull() ?: 0, BridgeCodec.decode(parts[3]), faceUrl)
             }
             "DEL" -> if (parts.size >= 2) onDel(parts[1])
             "REQ_CARDS" -> sendLine("CARDS\t" + (cardSnapshotSupplier?.invoke() ?: "[]"))
             "REQ_ORIGINAL" -> if (parts.size >= 3) {
                 val bytes = readLocalOriginal(parts[1], parts[2])
-                if (bytes != null) sendLine("ORIGINAL\t${parts[1]}\t${parts[2]}\t${encode(bytes)}")
+                if (bytes != null) sendLine("ORIGINAL\t${parts[1]}\t${parts[2]}\t${BridgeCodec.encode(bytes)}")
             }
             "DEL_ORIGINAL" -> if (parts.size >= 3) {
                 try {
@@ -362,7 +363,7 @@ internal object XiaomiBridge {
     fun sendOriginal(type: String, id: String, jpeg: ByteArray) {
         try {
             writeLocalOriginal(type, id, jpeg)
-            sendLine("ORIGINAL\t$type\t$id\t${encode(jpeg)}")
+            sendLine("ORIGINAL\t$type\t$id\t${BridgeCodec.encode(jpeg)}")
         } catch (_: Throwable) {
         }
     }
@@ -798,21 +799,9 @@ internal object XiaomiBridge {
 
     fun configSnapshot(): String = configJson
 
-    private fun encode(bytes: ByteArray): String =
-        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-
-    private fun decode(text: String): ByteArray? = try {
-        android.util.Base64.decode(text, android.util.Base64.NO_WRAP)
+    private fun sha256Hex(text: String): String = try {
+        Hashing.sha256Hex(text)
     } catch (_: Throwable) {
-        null
-    }
-
-    private fun sha256Hex(text: String): String {
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
-            digest.joinToString("") { "%02x".format(it) }
-        } catch (_: Throwable) {
-            Integer.toHexString(text.hashCode())
-        }
+        Integer.toHexString(text.hashCode())
     }
 }

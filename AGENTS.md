@@ -40,20 +40,46 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ balance/               # 钱包侧余额提取器：WalletBalanceExtractor + WalletBalanceExtractors 注册表
 │  ├─ WalletFaceEngine.kt    # 各钱包引擎统一契约
 │  ├─ Xposed102Entry.kt      # 模块入口；XposedDispatch.kt 按包名分发到引擎
+│  ├─ BridgeCodec.kt         # 回环桥 Base64（NO_WRAP）编解码（Oppo/Xiaomi/Panel/Provider 共用）
 │  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
 │  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
+├─ CardPersonalityApplication.kt # Application 入口：注册 libxposed XposedService 监听（模块激活状态权威来源）
 ├─ data/                     # 配置模型（JSON）、持久化、Provider 契约、桥接服务
 │  ├─ CardModels.kt / CardBalance.kt / WalletScope.kt / FaceRepository.kt（Facade）
 │  ├─ CardAssetStore.kt / CardArchiveManager.kt / EngineProcessStore.kt / AtomicFiles.kt
 │  ├─ OpLog.kt / BuiltinTransitPresets.kt / StickerPresetStore.kt / bridge/
 ├─ ui/                       # Compose 编辑面板
-│  ├─ miuix/                 # Miuix 风格页面（Home/About/ThemeSettings/OpenSource/MainShell）
+│  ├─ miuix/                 # Miuix 风格页面（Home/About/ThemeSettings/OpenSource/InjectionStatus/MainShell）
+│  │  └─ MiuixSubpageScaffold.kt # Miuix 双主题子页骨架（顶栏返回/backdrop/滚动条/LazyColumn）
 │  ├─ coui/                  # COUI 风格页面（与 miuix 对称）
+│  │  ├─ CouiSubpageScaffold.kt  # COUI 子页骨架（LargeTopAppBar/返回/overscroll LazyColumn）
+│  │  ├─ CouiControls.kt         # CouiTopBarIconButton、couiItemPadding、开关/菜单/箭头行、CouiTrailingArrow
+│  │  ├─ CouiSheets.kt           # CouiMaterialBottomSheet、CouiMaterialDialog
+│  │  └─ CouiPullToRefresh.kt    # CouiPullToRefreshBox
 │  ├─ balance/               # UI 侧余额展示 adapter（CardBalanceAdapter / balanceDisplayText）
 │  ├─ components/            # 共用组件（预览、编辑器 UI、弹窗、预设面板、特效等）
+│  │  ├─ Expandable.kt       # 多键折叠状态 rememberExpandSetState 与折叠转场
+│  │  └─ MiuixChrome.kt      # MiuixChevron、MiuixSettingsGroup
 │  ├─ theme/AppTheme.kt      # 双主题与外观
-│  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载等
-│  └─ EditorScreen.kt / AppRoot.kt / HomeDataController.kt / 共享 UI 文件
+│  ├─ theme/UiScale.kt       # 缩放档位/吸附/百分比与预设文案（双主题主题设置共用）
+│  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载、XposedService 状态观察等
+│  ├─ editor/                # 卡面编辑器（包 com.cardpersonality.honor.ui.editor）
+│  │  ├─ EditorScreen.kt         # 入口：状态组装 + 预览/工作台/弹层挂载
+│  │  ├─ EditorModels.kt         # EditorTarget、ColorPickerRequest、EditorConsolePage
+│  │  ├─ EditorLogic.kt          # 颜色编解码、Sticker 列表 update/move、命名/字体摘要（纯函数）
+│  │  ├─ EditorState.kt          # EditorSessionState / EditorOverlayState / EditorPresetState
+│  │  ├─ EditorActions.kt        # 保存/导入导出/预设 CRUD/底图获取副作用与 picker 注册
+│  │  ├─ EditorPreview.kt        # PreviewWithSelection、EditorPreviewHeader
+│  │  ├─ EditorWorkbench.kt      # CanvasQuickBar、EditorModeTabStrip、EditorConsoleBody、EditorWorkbenchHost
+│  │  ├─ EditorTabs.kt           # 底图/贴纸/组件/输出四个工作台 Tab
+│  │  ├─ EditorStickerStudio.kt  # 贴纸编辑面板与变换卡
+│  │  ├─ EditorOverlays.kt       # 退出/恢复/预设确认弹窗与字体/颜色/图层/预设弹层宿主
+│  │  ├─ EditorBottomSheets.kt   # 字体/颜色/图层/重命名/新增文字等弹层实现
+│  │  └─ EditorRows.kt           # StickerRow、缩略图、色板、字体行、LabeledSlider
+│  ├─ EditorTargets.kt       # EditorTarget 工厂（卡片/按类型/示例）
+│  ├─ ExternalLinks.kt       # Context.openExternalUrl 外链打开
+│  ├─ AppRoot.kt / HomeDataController.kt / 共享 UI 文件
+│  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt / LogExportShared.kt
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
 ├─ FaceProvider.kt           # 只读 ContentProvider（authority: com.cardpersonality.honor.face）
@@ -79,7 +105,7 @@ app/src/test/                             # JVM 单元测试
 3. **Fail-open**：所有 hook、桥接、捕获、上报路径都必须 `try/catch` 兜底；任何异常只允许导致「不换卡面」，绝不能让钱包崩溃、卡死或 ANR。无配置 / 模块停用时必须严格 no-op，保留钱包原生卡面。
 4. **线程与 ANR 安全**：禁止在钱包主线程做跨进程 IPC、Socket、磁盘 / 网络 IO 或图片编解码；`ProviderClient` 的缓存读取可在调用线程，强制刷新和 IPC 必须走内部工作线程；after-hook 中不得反射重入被 hook 的 getter（使用 `param.getResult()`、`CardIdentityExtractor(..., includeFaceUrl = false)`、ThreadLocal 重入保护）。渲染、压缩、桥接推送同样不得阻塞主线程。
 5. **隐私与安全**：坚持本地处理，不上传任何用户数据；不引入带遥测 / 统计 / 广告的依赖；日志与 `OpLog` 中的卡号 identity、URL、token 必须掩码 / 脱敏；禁止提交真实用户数据、卡号、设备序列号、keystore、`local.properties`、`work/`、构建产物或未脱敏日志。
-6. **模块形态**：纯 libxposed API 102 模块（入口 `Xposed102Entry`，元数据在 `META-INF/xposed/`）。`app/libs/libxposed-api-102.jar` 仅 `compileOnly`，**不得打包进 APK**；不要重新引入 legacy Xposed 依赖或 `assets/xposed_init`。
+6. **模块形态**：纯 libxposed API 102 模块（入口 `Xposed102Entry`，元数据在 `META-INF/xposed/`）。从 Maven Central 解析 `io.github.libxposed:api:102.0.0`（仅 `compileOnly`，**不得打包进 APK**）；不要重新引入 legacy Xposed 依赖或 `assets/xposed_init`。`io.github.libxposed:service:102.0.0`（传递引入 `interface`）作为运行时依赖打包（合并出 `io.github.libxposed.service.XposedProvider`，authority `<applicationId>.XposedService`），用于接收 LSPosed 下发的 `XposedService` binder，**不得移除**。**仓库内不提交任何二进制依赖（禁止 `app/libs` 存 jar/aar）**，新增依赖一律走 Maven 坐标并在 `gradle/libs.versions.toml` 管理。
 7. **包可见性**：`AndroidManifest.xml` 中的 `<queries>` 是 targetSdk 36 下检测钱包与 Provider 通信的前提，禁止删除或改为 `QUERY_ALL_PACKAGES`。
 
 ## 5. 代码与架构规范
@@ -106,11 +132,28 @@ app/src/test/                             # JVM 单元测试
 - 图层语义：贴纸列表 `index 0` 为**最上层**（预览与导出按逆序绘制），命中测试取最靠上的贴纸；图片贴纸特效（底发光 / 描边）基于透明轮廓，与文字特效一样需预览 / 导出 / 缩略图一致。
 - 输出几何按钱包区分（`FaceGeometry.specFor(walletPackage)`），不要硬编码单一比例。
 - 双主题对等：任何用户可见的页面 / 功能 / 修复都需同时覆盖 `ui/miuix/` 与 `ui/coui/`，共享逻辑抽到共享层（`CardListShared.kt`、`OpenSourceShared.kt`、`SharedThumbnails.kt`、`HomeDataController.kt` 等），避免双份复制。
+- 缩略图（`SharedThumbnails.kt` 的 `CardFaceRowThumbnail` / `TypeDefaultThumbnail`）在 `produceState` 初始化时必须从 `ThumbnailBitmapCache` 同步取上次解码结果，避免切换 Tab / 从关于页返回时页面重建导致先闪默认图标再加载；缓存键需包含配置版本、`refreshToken`、`lastSeen`、`faceUrl` 与目标像素，保证编辑或刷新后自然失效。
 - UI 使用 Miuix（`0.9.5-rc06` 系列）与 COUI-Kit（`17.0.1`）组件与设计语言；交互改动需兼顾亮 / 暗主题与常见分辨率（如 1280×2800），避免首帧闪白、重组抖动与主线程 IO。
+
+### 共享层复用（优先复用现有实现，不要重复手写）
+
+- **子页 Activity**：主题设置、开源支持、注入状态统一继承 `DualThemeSubpageActivity`（`SubpageActivities.kt`），只需实现 `MiuixContent` / `CouiContent`；窗口背景、edge-to-edge、`SubpageHost` 与预测性返回由基类处理。`EditorActivity` 因需解析 Intent 与脏退出确认保持独立。
+- **子页跳转**：`AppRoot.kt` 统一用 `Context.launchSubpage(Class<*>)`（自动 `FLAG_ACTIVITY_SINGLE_TOP`）；编辑器用 `EditorActivity.createIntent(...)`。
+- **双主题子页骨架**：Miuix 用 `MiuixSubpageScaffold`（含 `MiuixSubpageState`、自适应顶栏返回、backdrop、滚动条、`LazyColumn` 与 overlay 插槽），COUI 用 `CouiSubpageScaffold`；新子页直接复用，不再自建 Scaffold。
+- **COUI 共用控件**：按文件分类放置——`CouiControls.kt` 放行内边距 `couiItemPadding`、顶栏按钮、开关/菜单/箭头行与 `CouiTrailingArrow`；`CouiSheets.kt` 放 `CouiMaterialBottomSheet` / `CouiMaterialDialog`；`CouiPullToRefresh.kt` 放 `CouiPullToRefreshBox`。不要重新引入混合大文件（旧 `CouiShared.kt` 已拆分为上述三个文件）。
+- **Miuix 共用控件**：`MiuixChrome.kt` 提供 `MiuixChevron` 与 `MiuixSettingsGroup`；COUI 箭头用 `CouiTrailingArrow`。
+- **首页 / 列表共享**：`EditorTarget` 构造统一走 `ui/EditorTargets.kt`（`CardInfo.toEditorTarget` / `typeDefaultEditorTarget` / `sampleEditorTarget`）；分组、空态文案与激活状态判定走 `ui/CardListShared.kt`（`groupCardsForDisplay` / `homeEmptyStateCopy` / `homeActivationState`），两端不各写一份；首页顶部状态卡统一用 `ui/components/HomeStatusCard.kt`（Miuix 卡片样式），COUI 首页复用时需在本地包一层与 `CouiTheme.isDark` 对应的 `MiuixTheme(colors = lightColorScheme()/darkColorScheme())`。
+- **注入状态页**：进程摘要/证据行用 `InjectionStatusShared.kt`；折叠状态与转场用 `Expandable.kt`（`rememberExpandSetState`、`collapseEnterTransition` / `collapseExitTransition`）。箭头表现保持现状：Miuix 用 `CollapseList` 并 `scale(1f, -1f)` 上下翻转，COUI 用 `CouiIcons.Filled.Next` 旋转 90°。
+- **主题设置缩放**：档位、吸附、百分比/预设文案与选中判断统一用 `ui/theme/UiScale.kt`。
+- **外链**：统一用 `Context.openExternalUrl(url)`（`ui/ExternalLinks.kt`）；`AboutShared.openExternalUrl` 仅作委托。
+- **诊断导出（导出日志）**：统一用 `ui/LogExportShared.kt` 的 `rememberLogExportController(ctx)` 与 `LogExportDialog(controller)`；点击「导出日志」先弹出 dialog，由用户选择「保存日志」（SAF `CreateDocument`，`DiagnosticExporter.saveToUri`）或「分享日志」（缓存文件 + `FileProvider` + `ACTION_SEND`，`DiagnosticExporter.share`）。分享依赖 `AndroidManifest.xml` 中 `${applicationId}.fileprovider` 与 `res/xml/file_paths.xml`，不要改回直接写 Downloads 或另起导出流程。
+- **哈希与编解码**：SHA-256 统一用 `Hashing.sha256Hex`（Bridge / Engine 保留原 `try/catch` 回退 `Integer.toHexString(text.hashCode())` 语义）；回环桥 Base64 统一用 `hook/BridgeCodec.kt`（`encode` / `decode`，`NO_WRAP`）。
+- **编辑器（`ui/editor/`）**：`EditorTarget` 与编辑器专属模型放 `EditorModels.kt`，不要搬回 `ui` 根包；纯计算放 `EditorLogic.kt` 并可单测。`EditorScreen` 只负责组装 `EditorSessionState` / `EditorOverlayState` / `EditorPresetState` 并挂载 `EditorPreviewHeader`、`EditorWorkbenchHost`、`EditorOverlaysHost`；状态必须随 `remember(target.key)` 重建。保存、图片/字体导入、ZIP/预设导入导出、底图获取等 IO 一律走 `EditorActions` / `EditorOriginalFaceEffects`，不要塞回 Composable；新增弹层挂到 `EditorOverlaysHost`，并保留 `retained*` 字段保证退出动画期间内容不消失。
 
 ### 诊断与日志
 - 日志 tag 使用 `CARD_PERSONALITY`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。
 - 模块版本上报与 `BuildConfig.VERSION_NAME` 保持一致。
+- 模块激活状态统一以 `CardPersonalityApplication.xposedService != null` 为准（LSPosed 通过 `XposedProvider` 下发 binder；`onServiceBind` / `onServiceDied` 驱动 UI，Compose 用 `rememberXposedService()` 观察）。不要用本应用 `FaceProvider` 的 `CALL_PING` 判断激活——该 Provider 与本应用同进程，即使模块从未注入钱包也会返回成功；Hook 是否真正上报由报告状态 / 钱包桥接心跳另行判断。
 
 ## 6. 验证要求
 

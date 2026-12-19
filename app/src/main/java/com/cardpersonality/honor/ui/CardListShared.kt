@@ -1,6 +1,7 @@
 package com.cardpersonality.honor.ui
 
 import com.cardpersonality.honor.data.CardInfo
+import com.cardpersonality.honor.data.CardTypes
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -31,4 +32,66 @@ internal fun formatTime(millis: Long): String {
     } catch (_: Throwable) {
         ""
     }
+}
+
+/** One card-family section as displayed on Home (known families first, unknown appended). */
+internal data class CardTypeGroup(
+    val type: String,
+    val cards: List<CardInfo>,
+)
+
+internal fun groupCardsForDisplay(cards: List<CardInfo>): List<CardTypeGroup> {
+    val grouped = cards.groupBy { it.type }
+    val orderedTypes = CardTypes.ALL + grouped.keys.filter { it !in CardTypes.ALL }
+    return orderedTypes.mapNotNull { type ->
+        grouped[type]?.takeIf { it.isNotEmpty() }?.let { CardTypeGroup(type, it) }
+    }
+}
+
+/** Home empty-state guidance shared by Miuix and COUI layouts. */
+internal data class HomeEmptyStateCopy(
+    val hint: String,
+    val showInstallHint: Boolean,
+)
+
+internal fun homeEmptyStateCopy(
+    oppoDetected: Boolean,
+    xiaomiDetected: Boolean,
+    walletPackagesText: String,
+): HomeEmptyStateCopy {
+    val hint = when {
+        oppoDetected -> "请打开“钱包”的“卡包”页后返回本页刷新"
+        xiaomiDetected -> "请打开“小米智能卡”后返回本页刷新"
+        else -> "请打开“荣耀钱包”后返回本页刷新"
+    }
+    return HomeEmptyStateCopy(
+        hint = hint,
+        showInstallHint = walletPackagesText.contains("未检测到"),
+    )
+}
+
+/** Activation / hook-report state shown by the Home status card. */
+internal enum class HomeActivationState {
+    /** No LSPosed XposedService bound: module disabled or wallet scope unchecked. */
+    INACTIVE,
+
+    /** Service connected but no hook report has been received yet. */
+    COMMUNICATION_ERROR,
+
+    /** Hook reported but no cards recognized yet. */
+    NO_CARDS,
+
+    /** Hook reported and cards recognized. */
+    READY,
+}
+
+internal fun homeActivationState(
+    moduleActivated: Boolean,
+    reportUpdatedAt: Long,
+    cardCount: Int,
+): HomeActivationState = when {
+    !moduleActivated -> HomeActivationState.INACTIVE
+    reportUpdatedAt <= 0L -> HomeActivationState.COMMUNICATION_ERROR
+    cardCount <= 0 -> HomeActivationState.NO_CARDS
+    else -> HomeActivationState.READY
 }

@@ -1,11 +1,11 @@
 package com.cardpersonality.honor.ui.util
 
-import android.content.ContentValues
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import com.cardpersonality.honor.hook.Wallets
 import com.cardpersonality.honor.ui.WalletProbe
 import java.io.File
@@ -14,6 +14,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -43,13 +44,11 @@ import org.json.JSONObject
  */
 object DiagnosticExporter {
 
-    data class Result(val path: String?, val error: String? = null) {
-        val ok: Boolean get() = path != null
-    }
+    /** Result of a log export action; [error] carries a short reason when [ok] is false. */
+    data class Outcome(val ok: Boolean, val error: String? = null)
 
     private const val MAX_FILE_BYTES = 2 * 1024 * 1024
     private const val SECTION_BYTES = 400 * 1024
-    private const val RELATIVE_DIR = "Download/honor_cards_personality/logs"
 
     private val PROP_KEYS = listOf(
         "ro.build.version.release",
@@ -70,27 +69,70 @@ object DiagnosticExporter {
         "persist.sys.timezone",
     )
 
-    /** Wallet packages probed for "is the card-face UI even present" (never hooked). */
     private const val MIPAY_WALLET = "com.mipay.wallet"
     private const val XIAOMI_WEB = "com.miui.nextpay"
-
-    /** OpLog sources that belong to exactly one wallet side. */
     private val HONOR_SOURCES = setOf("hook", "access")
     private val OPPO_SOURCES = setOf("oppo")
     private val XIAOMI_SOURCES = setOf("xiaomi")
-
-    /** Panel/shared sources that are not attributable to a single wallet. */
     private val SHARED_SOURCES = setOf(
         "bridge", "config", "wallet", "zip", "png", "font", "import", "render", "ui",
     )
 
-    suspend fun export(ctx: Context): Result = withContext(Dispatchers.IO) {
+    fun defaultFileName(): String =
+        "药做卡面_日志_" + SimpleDateFormat("yyyy-MM-dd_HH_mm", Locale.US).format(Date()) + ".txt"
+
+    /** Builds the diagnostic log and writes it to the user-chosen SAF document [uri]. */
+    suspend fun saveToUri(ctx: Context, uri: Uri): Outcome = withContext(Dispatchers.IO) {
         try {
             val text = buildReport(ctx)
-            writeReport(ctx, text)
+            val stream = ctx.contentResolver.openOutputStream(uri)
+                ?: return@withContext Outcome(false, "无法打开目标文件")
+            stream.use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            Outcome(true)
+        } catch (c: CancellationException) {
+            throw c
         } catch (t: Throwable) {
-            Result(null, t.message?.take(200) ?: t.javaClass.simpleName)
+            Outcome(false, t.message?.take(200) ?: t.javaClass.simpleName)
         }
+    }
+
+    /** Builds the diagnostic log, stores it in app cache, and opens the system share chooser. */
+    suspend fun share(ctx: Context): Outcome {
+        val file = try {
+            withContext(Dispatchers.IO) { writeCacheLog(ctx) }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            return Outcome(false, t.message?.take(200) ?: t.javaClass.simpleName)
+        }
+        return try {
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(send, "分享日志")
+            if (ctx !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(chooser)
+            Outcome(true)
+        } catch (t: Throwable) {
+            Outcome(false, t.message?.take(200) ?: t.javaClass.simpleName)
+        }
+    }
+
+    private fun writeCacheLog(ctx: Context): File {
+        val text = buildReport(ctx)
+        val dir = File(ctx.cacheDir, "logs").apply { mkdirs() }
+        val file = File(
+            dir,
+            "log_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt",
+        )
+        file.writeBytes(text.toByteArray(Charsets.UTF_8))
+        return file
     }
 
     // ------------------------------------------------------------------ report body
@@ -741,72 +783,6 @@ object DiagnosticExporter {
             text.ifEmpty { "（无输出，exit=${process.exitValue()}）" }
         } catch (t: Throwable) {
             "（执行失败：" + (t.message?.take(120) ?: t.javaClass.simpleName) + "）"
-        }
-    }
-
-    // ------------------------------------------------------------------ writing
-
-    private fun writeReport(ctx: Context, text: String): Result {
-        val bytes = text.toByteArray(Charsets.UTF_8)
-        if (bytes.size > MAX_FILE_BYTES) {
-            return Result(null, "报告超过 2MB 上限（${bytes.size} bytes）")
-        }
-        val fileName = "diagnostic_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val written = writeViaMediaStore(ctx, fileName, bytes)
-            if (written != null) return Result(written)
-        }
-        val legacy = writeToPublicDownload(fileName, bytes)
-        if (legacy != null) return Result(legacy)
-        return writeToAppFiles(ctx, fileName, bytes)
-    }
-
-    private fun writeViaMediaStore(ctx: Context, fileName: String, bytes: ByteArray): String? {
-        return try {
-            val resolver = ctx.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-                put(MediaStore.Downloads.RELATIVE_PATH, RELATIVE_DIR)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return null
-            try {
-                resolver.openOutputStream(uri)?.use { it.write(bytes); it.flush() } ?: return null
-                val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                resolver.update(uri, done, null, null)
-                "/sdcard/$RELATIVE_DIR/$fileName"
-            } catch (t: Throwable) {
-                runCatching { resolver.delete(uri, null, null) }
-                null
-            }
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun writeToPublicDownload(fileName: String, bytes: ByteArray): String? {
-        return try {
-            @Suppress("DEPRECATION")
-            val base = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val dir = File(base, "honor_cards_personality/logs").apply { mkdirs() }
-            val file = File(dir, fileName)
-            file.writeBytes(bytes)
-            file.absolutePath
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    private fun writeToAppFiles(ctx: Context, fileName: String, bytes: ByteArray): Result {
-        return try {
-            val dir = File(ctx.filesDir, "diagnostics").apply { mkdirs() }
-            val file = File(dir, fileName)
-            file.writeBytes(bytes)
-            Result(file.absolutePath, "已回退到应用私有目录")
-        } catch (t: Throwable) {
-            Result(null, "写入失败：" + (t.message?.take(120) ?: t.javaClass.simpleName))
         }
     }
 }

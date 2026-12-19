@@ -28,6 +28,7 @@
     </queries>
 
     <application
+        android:name=".CardPersonalityApplication"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
@@ -65,6 +66,13 @@
             android:theme="@style/Theme.HonorCards" />
 
         <activity
+            android:name=".InjectionStatusActivity"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density"
+            android:theme="@style/Theme.HonorCards" />
+
+        <activity
             android:name=".EditorActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"
@@ -81,6 +89,17 @@
             android:authorities="com.cardpersonality.honor.face"
             android:exported="true"
             android:grantUriPermissions="false" />
+
+        <!-- Shares the exported log cache file with the system chooser (ACTION_SEND). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

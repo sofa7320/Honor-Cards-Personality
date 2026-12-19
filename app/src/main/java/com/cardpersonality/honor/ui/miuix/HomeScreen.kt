@@ -2,10 +2,19 @@ package com.cardpersonality.honor.ui.miuix
 import com.cardpersonality.honor.ui.CardFaceRowThumbnail
 import com.cardpersonality.honor.ui.TypeDefaultThumbnail
 import com.cardpersonality.honor.ui.CardTypeUi
-import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.editor.EditorTarget
+import com.cardpersonality.honor.ui.HomeActivationState
+import com.cardpersonality.honor.ui.groupCardsForDisplay
+import com.cardpersonality.honor.ui.homeActivationState
+import com.cardpersonality.honor.ui.homeEmptyStateCopy
 import com.cardpersonality.honor.ui.HomeSnapshot
+import com.cardpersonality.honor.ui.LogExportDialog
 import com.cardpersonality.honor.ui.rememberHomeDataController
 import com.cardpersonality.honor.ui.isPlaceholderCard
+import com.cardpersonality.honor.ui.rememberLogExportController
+import com.cardpersonality.honor.ui.sampleEditorTarget
+import com.cardpersonality.honor.ui.toEditorTarget
+import com.cardpersonality.honor.ui.typeDefaultEditorTarget
 
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
@@ -13,14 +22,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,11 +35,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -54,11 +58,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -72,23 +71,20 @@ import com.cardpersonality.honor.FaceImageLoader
 import com.cardpersonality.honor.R
 import com.cardpersonality.honor.data.CardFaceConfig
 import com.cardpersonality.honor.data.CardInfo
-import com.cardpersonality.honor.data.CardKey
 import com.cardpersonality.honor.data.CardTypes
 import com.cardpersonality.honor.data.FaceRepository
+import com.cardpersonality.honor.ui.components.HomeStatusCard
 import com.cardpersonality.honor.ui.components.MiuixAdaptiveTopAppBar
+import com.cardpersonality.honor.ui.components.MiuixChevron
 import com.cardpersonality.honor.ui.balance.balanceDisplayText
 import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.theme.LocalAppAppearanceState
-import com.cardpersonality.honor.ui.util.OppoEngineStatus
+import com.cardpersonality.honor.ui.util.rememberXposedService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -104,8 +100,6 @@ import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.icon.symbol.Error1
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -121,7 +115,6 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun HomeScreen(
     ctx: Context,
     onOpenEditor: (EditorTarget) -> Unit,
-    onOpenAbout: () -> Unit = {},
     initialSnapshot: HomeSnapshot? = null,
     onSnapshot: (HomeSnapshot) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
@@ -136,18 +129,16 @@ fun HomeScreen(
         onSnapshot = onSnapshot,
         allowAutoRefresh = allowAutoRefresh,
     )
-    val scope = rememberCoroutineScope()
     val appearance = LocalAppAppearanceState.current
+    val logExport = rememberLogExportController(ctx)
 
     val cards = controller.cards
     val reloadKey = controller.reloadKey
     val reportUpdatedAt = controller.reportUpdatedAt
-    val loading = controller.loading
     val showPullIndicator = controller.showPullIndicator
-    val moduleConnected = controller.moduleConnected
+    val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
-    val oppoEngineStatus = controller.oppoEngineStatus
-    val exportingDiagnostics = controller.exportingDiagnostics
+    val exportingDiagnostics = logExport.busy
     val walletPackagesText = controller.walletPackagesText
     val activeWalletPackage = controller.activeWalletPackage
     val activeWalletLabel = controller.activeWalletLabel
@@ -155,13 +146,8 @@ fun HomeScreen(
     val customCardCount = controller.customCardCount
     val oppoDetected = controller.oppoDetected
     val xiaomiDetected = controller.xiaomiDetected
-    val oppoNotInjected = controller.oppoNotInjected
 
     fun triggerRefresh(fromPull: Boolean = false) = controller.triggerRefresh(fromPull)
-    fun openLsposed() = controller.openLsposed()
-    fun exportDiagnosticsNow() {
-        scope.launch { controller.exportDiagnosticsNow() }
-    }
 
     val pullToRefreshState = rememberPullToRefreshState()
     val shaderSupported = remember { isRuntimeShaderSupported() }
@@ -245,8 +231,8 @@ fun HomeScreen(
                     contentPadding = listContentPadding,
                 ) {
                     item(key = "status_card") {
-                        StatusCard(
-                            moduleConnected = moduleConnected,
+                        HomeStatusCard(
+                            moduleActivated = moduleActivated,
                             reportUpdatedAt = reportUpdatedAt,
                             cardCount = cards.size,
                             hostName = activeWalletLabel,
@@ -257,52 +243,38 @@ fun HomeScreen(
                     if (cards.isEmpty()) {
                         item(key = "empty_state") {
                             EmptyState(
-                                loading = loading,
+                                exportingDiagnostics = exportingDiagnostics,
                                 walletPackagesText = walletPackagesText,
                                 oppoDetected = oppoDetected,
                                 xiaomiDetected = xiaomiDetected,
-                                oppoNotInjected = oppoNotInjected,
-                                onOpenLsposed = { openLsposed() },
-                                onRefresh = { triggerRefresh(fromPull = false) },
-                                onOpenAbout = onOpenAbout,
-                                onOpenSample = {
-                                    onOpenEditor(
-                                        EditorTarget(
-                                            key = CardKey(CardTypes.TRANSIT, "sample"),
-                                            title = "示例卡片",
-                                            subtitle = "交通卡 · 用于预览编辑器效果",
-                                        ),
-                                    )
-                                },
+                                onExportDiagnostics = { logExport.openDialog() },
+                                onOpenSample = { onOpenEditor(sampleEditorTarget()) },
                             )
                         }
                     } else {
-                        val grouped = cards.groupBy { it.type }
-                        val orderedTypes = CardTypes.ALL + grouped.keys.filter { it !in CardTypes.ALL }
-                        orderedTypes.forEach { type ->
-                            val list = grouped[type].orEmpty()
-                            if (list.isNotEmpty()) {
-                                item(key = "type_header_$type") {
-                                    SmallTitle("${CardTypes.displayName(type)}  ${list.size}")
-                                }
-                                item(key = "type_group_$type") {
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                                        cornerRadius = 16.dp,
-                                        insideMargin = PaddingValues(0.dp),
-                                    ) {
-                                        list.forEach { card ->
-                                            DetectedCardRow(
-                                                ctx = ctx,
-                                                card = card,
-                                                cfg = controller.configFor(card),
-                                                refreshToken = reloadKey,
-                                                walletPackage = activeWalletPackage,
-                                                onOpenEditor = onOpenEditor,
-                                            )
-                                        }
+                        groupCardsForDisplay(cards).forEach { group ->
+                            val type = group.type
+                            val list = group.cards
+                            item(key = "type_header_$type") {
+                                SmallTitle("${CardTypes.displayName(type)}  ${list.size}")
+                            }
+                            item(key = "type_group_$type") {
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    cornerRadius = 16.dp,
+                                    insideMargin = PaddingValues(0.dp),
+                                ) {
+                                    list.forEach { card ->
+                                        DetectedCardRow(
+                                            ctx = ctx,
+                                            card = card,
+                                            cfg = controller.configFor(card),
+                                            refreshToken = reloadKey,
+                                            walletPackage = activeWalletPackage,
+                                            onOpenEditor = onOpenEditor,
+                                        )
                                     }
                                 }
                             }
@@ -344,186 +316,7 @@ fun HomeScreen(
             )
         }
     }
-}
-
-@Composable
-private fun StatusCard(
-    moduleConnected: Boolean?,
-    reportUpdatedAt: Long,
-    cardCount: Int,
-    hostName: String,
-    hostVersion: String?,
-) {
-    val isDynamic = MiuixTheme.isDynamicColor
-    val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val hookReported = reportUpdatedAt > 0L
-    when {
-        // 无法与 Xposed 模块通信 / 模块未激活。
-        moduleConnected != true -> {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                cornerRadius = 16.dp,
-            ) {
-                BasicComponent(
-                    title = "未激活",
-                    summary = if (moduleConnected == null) {
-                        "正在检查模块状态…"
-                    } else {
-                        "无法与 Xposed 模块通信，请确认模块已启用并勾选作用域"
-                    },
-                    startAction = {
-                        MiuixSymbolIcon(
-                            symbol = MiuixIcons.Symbol.Error1,
-                            contentDescription = "未激活",
-                            tint = MiuixTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(end = 10.dp).size(24.dp),
-                        )
-                    },
-                )
-            }
-        }
-
-        // 配置服务可连通，但尚未收到 Hook 上报。
-        !hookReported -> {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                cornerRadius = 16.dp,
-                colors = if (isDynamic) {
-                    CardDefaults.defaultColors(
-                        color = MiuixTheme.colorScheme.errorContainer,
-                        contentColor = MiuixTheme.colorScheme.onErrorContainer,
-                    )
-                } else {
-                    CardDefaults.defaultColors()
-                },
-            ) {
-                BasicComponent(
-                    title = "模块通信异常",
-                    titleColor = if (isDynamic) BasicComponentDefaults.titleColor(MiuixTheme.colorScheme.onErrorContainer)
-                    else BasicComponentDefaults.titleColor(),
-                    summary = "模块已连接，但尚未收到 Hook 上报，请打开钱包卡包页后下拉刷新",
-                    summaryColor = if (isDynamic) BasicComponentDefaults.summaryColor(MiuixTheme.colorScheme.onErrorContainer)
-                    else BasicComponentDefaults.summaryColor(),
-                    startAction = {
-                        MiuixSymbolIcon(
-                            symbol = MiuixIcons.Symbol.Error1,
-                            contentDescription = "模块通信异常",
-                            tint = if (isDynamic) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(end = 10.dp).size(24.dp),
-                        )
-                    },
-                )
-            }
-        }
-
-        // 模块已激活且 Hook 正常上报。
-        else -> {
-            val colorScheme = MiuixTheme.colorScheme
-            val contentColor = if (isDynamic) {
-                colorScheme.onSecondaryContainerVariant
-            } else {
-                colorScheme.onSurfaceContainer
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .height(IntrinsicSize.Min),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.defaultColors(
-                        color = when {
-                            isDynamic -> colorScheme.secondaryContainerVariant
-                            isDark -> Color(0xFF1A3825)
-                            else -> Color(0xFFDFFAE4)
-                        },
-                        contentColor = contentColor,
-                    ),
-                ) {
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .offset(27.dp, 31.dp),
-                            contentAlignment = Alignment.BottomEnd,
-                        ) {
-                            StatusCheckBadge(
-                                tint = if (isDynamic) colorScheme.primary.copy(alpha = 0.8f)
-                                else Color(0xFF36D167),
-                                modifier = Modifier.size(110.dp),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp, 10.dp),
-                            contentAlignment = Alignment.BottomStart,
-                        ) {
-                            Text(
-                                text = if (cardCount > 0) "识别到 $cardCount 张卡片" else "尚未识别到卡片",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp, 14.dp),
-                            contentAlignment = Alignment.TopStart,
-                        ) {
-                            Column {
-                                Text(
-                                    text = "已激活",
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.height(1.dp))
-                                Text(
-                                    text = if (hostVersion.isNullOrBlank()) hostName else "$hostName $hostVersion",
-                                    fontSize = 15.sp,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusCheckBadge(
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    androidx.compose.foundation.Canvas(modifier = modifier) {
-        val stroke = size.minDimension * 0.08f
-        val radius = (size.minDimension - stroke) / 2f
-        drawCircle(
-            color = tint,
-            radius = radius,
-            center = center,
-            style = Stroke(width = stroke),
-        )
-        val w = size.width
-        val h = size.height
-        val check = Path().apply {
-            moveTo(w * 0.29f, h * 0.51f)
-            lineTo(w * 0.43f, h * 0.655f)
-            lineTo(w * 0.72f, h * 0.355f)
-        }
-        drawPath(
-            path = check,
-            color = tint,
-            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-    }
+    LogExportDialog(logExport)
 }
 
 @Composable
@@ -535,23 +328,11 @@ private fun DetectedCardRow(
     walletPackage: String?,
     onOpenEditor: (EditorTarget) -> Unit,
 ) {
-    val cardWallet = card.walletPackage.takeIf { it.isNotBlank() } ?: walletPackage
     val displayName = card.name.ifBlank { CardTypes.displayName(card.type) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                onOpenEditor(
-                    EditorTarget(
-                        key = card.key,
-                        title = displayName,
-                        subtitle = card.subtitle.ifBlank { CardTypes.displayName(card.type) },
-                        appElementIds = card.appElementIds,
-                        walletPackage = cardWallet,
-                        faceUrl = card.faceUrl,
-                    ),
-                )
-            }
+            .clickable { onOpenEditor(card.toEditorTarget(walletPackage)) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -582,12 +363,7 @@ private fun DetectedCardRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        MiuixSymbolIcon(
-            symbol = MiuixIcons.Symbol.ChevronForward,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-            modifier = Modifier.size(18.dp),
-        )
+        MiuixChevron()
     }
 }
 
@@ -600,21 +376,11 @@ private fun TypeDefaultRow(
     walletPackage: String?,
     onOpenEditor: (EditorTarget) -> Unit,
 ) {
-    val key = remember(type) { CardKey.typeDefault(type) }
     val displayName = CardTypes.displayName(type)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                onOpenEditor(
-                    EditorTarget(
-                        key = key,
-                        title = "$displayName",
-                        subtitle = "默认卡面",
-                        walletPackage = walletPackage,
-                    ),
-                )
-            }
+            .clickable { onOpenEditor(typeDefaultEditorTarget(type, walletPackage)) }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -644,12 +410,7 @@ private fun TypeDefaultRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        MiuixSymbolIcon(
-            symbol = MiuixIcons.Symbol.ChevronForward,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-            modifier = Modifier.size(18.dp),
-        )
+        MiuixChevron()
     }
 }
 
@@ -675,14 +436,11 @@ private fun CustomBadge() {
 
 @Composable
 private fun EmptyState(
-    loading: Boolean,
+    exportingDiagnostics: Boolean,
     walletPackagesText: String,
     oppoDetected: Boolean,
     xiaomiDetected: Boolean,
-    oppoNotInjected: Boolean,
-    onOpenLsposed: () -> Unit,
-    onRefresh: () -> Unit,
-    onOpenAbout: () -> Unit,
+    onExportDiagnostics: () -> Unit,
     onOpenSample: () -> Unit,
 ) {
     Card(
@@ -699,11 +457,7 @@ private fun EmptyState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .squircleBackground(
-                        color = MiuixTheme.colorScheme.secondaryContainer,
-                        cornerRadius = 18.dp,
-                    ),
+                    .size(40.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 MiuixSymbolIcon(
@@ -713,55 +467,33 @@ private fun EmptyState(
                     modifier = Modifier.size(32.dp),
                 )
             }
+            val copy = homeEmptyStateCopy(oppoDetected, xiaomiDetected, walletPackagesText)
             Text("尚未识别到卡片", style = MiuixTheme.textStyles.title4)
             Text(
-                text = when {
-                    oppoDetected ->
-                        "打开一次欧加钱包的卡包页/详情页后返回本页刷新；也可以先按卡类型设置默认卡面。"
-                    xiaomiDetected ->
-                        "打开一次小米智能卡后返回本页刷新；也可以先按卡类型设置默认卡面。"
-                    else ->
-                        "打开一次荣耀钱包后返回本页刷新；也可以先按卡类型设置默认卡面。"
-                },
-                style = MiuixTheme.textStyles.footnote1,
+                text = copy.hint,
+                style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
-            Text(
-                text = walletPackagesText,
-                style = MiuixTheme.textStyles.footnote2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-            )
-            if (walletPackagesText.contains("未检测到")) {
+            if (copy.showInstallHint) {
                 Text(
-                    text = "请安装荣耀钱包或欧加钱包，并先打开一次本应用；若已安装仍显示未检测到，请确认系统钱包包名是否在已支持列表中。",
+                    text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中。",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
             Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = onRefresh,
-                enabled = !loading,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-                modifier = Modifier.widthIn(min = 180.dp),
-            ) { Text(if (loading) "刷新中…" else "刷新") }
-            if (oppoNotInjected) {
-                TextButton(
-                    text = "打开 LSPosed",
-                    onClick = onOpenLsposed,
-                )
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                TextButton(
-                    text = "查看支持的钱包",
-                    onClick = onOpenAbout,
+                Button(
+                    onClick = { if (!exportingDiagnostics) onExportDiagnostics() },
+                    enabled = !exportingDiagnostics,
+                    colors = ButtonDefaults.buttonColorsPrimary(),
                     modifier = Modifier.weight(1f),
-                )
+                ) { Text(if (exportingDiagnostics) "正在生成…" else "导出日志") }
                 TextButton(
-                    text = "打开示例编辑器",
+                    text = "示例编辑器",
                     onClick = onOpenSample,
                     modifier = Modifier.weight(1f),
                 )
