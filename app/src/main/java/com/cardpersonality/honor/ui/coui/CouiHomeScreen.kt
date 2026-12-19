@@ -59,7 +59,7 @@ import com.cardpersonality.honor.ui.LogExportDialog
 import com.cardpersonality.honor.ui.rememberLogExportController
 import com.cardpersonality.honor.ui.CardFaceRowThumbnail
 import com.cardpersonality.honor.ui.CardTypeUi
-import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.editor.EditorTarget
 import com.cardpersonality.honor.ui.HomeActivationState
 import com.cardpersonality.honor.ui.groupCardsForDisplay
 import com.cardpersonality.honor.ui.homeActivationState

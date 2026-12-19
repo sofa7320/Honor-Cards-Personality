@@ -620,7 +620,7 @@ fun EditorButton(
 @Composable
 fun EditorSwitchRow(
     title: String,
-    summary: String,
+    summary: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     isFirst: Boolean = false,
@@ -650,7 +650,7 @@ fun EditorSwitchRow(
 @Composable
 fun EditorArrowRow(
     title: String,
-    summary: String,
+    summary: String? = null,
     enabled: Boolean = true,
     isFirst: Boolean = false,
     isLast: Boolean = false,

@@ -1,5 +1,5 @@
 package com.cardpersonality.honor.ui.miuix
-import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.editor.EditorTarget
 import com.cardpersonality.honor.ui.HomeSnapshot
 
 import android.content.Context

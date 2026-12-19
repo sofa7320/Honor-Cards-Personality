@@ -19,8 +19,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.cardpersonality.honor.data.CardKey
-import com.cardpersonality.honor.ui.EditorScreen
-import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.editor.EditorScreen
+import com.cardpersonality.honor.ui.editor.EditorTarget
 import com.cardpersonality.honor.ui.coui.CouiOpenSourceScreen
 import com.cardpersonality.honor.ui.coui.CouiInjectionStatusScreen
 import com.cardpersonality.honor.ui.coui.CouiThemeSettingsScreen

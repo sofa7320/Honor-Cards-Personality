@@ -63,9 +63,22 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ theme/AppTheme.kt      # 双主题与外观
 │  ├─ theme/UiScale.kt       # 缩放档位/吸附/百分比与预设文案（双主题主题设置共用）
 │  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载、XposedService 状态观察等
+│  ├─ editor/                # 卡面编辑器（包 com.cardpersonality.honor.ui.editor）
+│  │  ├─ EditorScreen.kt         # 入口：状态组装 + 预览/工作台/弹层挂载
+│  │  ├─ EditorModels.kt         # EditorTarget、ColorPickerRequest、EditorConsolePage
+│  │  ├─ EditorLogic.kt          # 颜色编解码、Sticker 列表 update/move、命名/字体摘要（纯函数）
+│  │  ├─ EditorState.kt          # EditorSessionState / EditorOverlayState / EditorPresetState
+│  │  ├─ EditorActions.kt        # 保存/导入导出/预设 CRUD/底图获取副作用与 picker 注册
+│  │  ├─ EditorPreview.kt        # PreviewWithSelection、EditorPreviewHeader
+│  │  ├─ EditorWorkbench.kt      # CanvasQuickBar、EditorModeTabStrip、EditorConsoleBody、EditorWorkbenchHost
+│  │  ├─ EditorTabs.kt           # 底图/贴纸/组件/输出四个工作台 Tab
+│  │  ├─ EditorStickerStudio.kt  # 贴纸编辑面板与变换卡
+│  │  ├─ EditorOverlays.kt       # 退出/恢复/预设确认弹窗与字体/颜色/图层/预设弹层宿主
+│  │  ├─ EditorBottomSheets.kt   # 字体/颜色/图层/重命名/新增文字等弹层实现
+│  │  └─ EditorRows.kt           # StickerRow、缩略图、色板、字体行、LabeledSlider
 │  ├─ EditorTargets.kt       # EditorTarget 工厂（卡片/按类型/示例）
 │  ├─ ExternalLinks.kt       # Context.openExternalUrl 外链打开
-│  ├─ EditorScreen.kt / AppRoot.kt / HomeDataController.kt / 共享 UI 文件
+│  ├─ AppRoot.kt / HomeDataController.kt / 共享 UI 文件
 │  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt / LogExportShared.kt
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
@@ -135,6 +148,7 @@ app/src/test/                             # JVM 单元测试
 - **外链**：统一用 `Context.openExternalUrl(url)`（`ui/ExternalLinks.kt`）；`AboutShared.openExternalUrl` 仅作委托。
 - **诊断导出（导出日志）**：统一用 `ui/LogExportShared.kt` 的 `rememberLogExportController(ctx)` 与 `LogExportDialog(controller)`；点击「导出日志」先弹出 dialog，由用户选择「保存日志」（SAF `CreateDocument`，`DiagnosticExporter.saveToUri`）或「分享日志」（缓存文件 + `FileProvider` + `ACTION_SEND`，`DiagnosticExporter.share`）。分享依赖 `AndroidManifest.xml` 中 `${applicationId}.fileprovider` 与 `res/xml/file_paths.xml`，不要改回直接写 Downloads 或另起导出流程。
 - **哈希与编解码**：SHA-256 统一用 `Hashing.sha256Hex`（Bridge / Engine 保留原 `try/catch` 回退 `Integer.toHexString(text.hashCode())` 语义）；回环桥 Base64 统一用 `hook/BridgeCodec.kt`（`encode` / `decode`，`NO_WRAP`）。
+- **编辑器（`ui/editor/`）**：`EditorTarget` 与编辑器专属模型放 `EditorModels.kt`，不要搬回 `ui` 根包；纯计算放 `EditorLogic.kt` 并可单测。`EditorScreen` 只负责组装 `EditorSessionState` / `EditorOverlayState` / `EditorPresetState` 并挂载 `EditorPreviewHeader`、`EditorWorkbenchHost`、`EditorOverlaysHost`；状态必须随 `remember(target.key)` 重建。保存、图片/字体导入、ZIP/预设导入导出、底图获取等 IO 一律走 `EditorActions` / `EditorOriginalFaceEffects`，不要塞回 Composable；新增弹层挂到 `EditorOverlaysHost`，并保留 `retained*` 字段保证退出动画期间内容不消失。
 
 ### 诊断与日志
 - 日志 tag 使用 `CARD_PERSONALITY`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。

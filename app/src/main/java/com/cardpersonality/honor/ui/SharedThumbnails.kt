@@ -88,7 +88,7 @@ import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.cardpersonality.honor.ui.CardTypeUi
-import com.cardpersonality.honor.ui.EditorTarget
+import com.cardpersonality.honor.ui.editor.EditorTarget
 import com.cardpersonality.honor.ui.HomeSnapshot
 import com.cardpersonality.honor.ui.rememberHomeDataController
 import com.cardpersonality.honor.ui.formatTime
