@@ -205,13 +205,14 @@ fun MiuixTopBarActionButton(
 
 private val transitionBlurCache = ConcurrentHashMap<Int, BlurEffect>()
 
-private fun cachedBlurEffect(radiusPx: Float): BlurEffect {
+private fun cachedBlurEffect(radiusPx: Float, decal: Boolean): BlurEffect {
     // Quantize to 2px buckets so RenderEffect / Skia blur pipelines are reused across animation frames
     // instead of reallocating shaders on every sub-pixel tick.
     val quantized = ((radiusPx / 2f).roundToInt() * 2).coerceIn(2, 48)
-    return transitionBlurCache.getOrPut(quantized) {
+    val key = if (decal) -quantized else quantized
+    return transitionBlurCache.getOrPut(key) {
         val r = quantized.toFloat()
-        BlurEffect(r, r, TileMode.Clamp)
+        BlurEffect(r, r, if (decal) TileMode.Decal else TileMode.Clamp)
     }
 }
 
@@ -219,13 +220,20 @@ private fun cachedBlurEffect(radiusPx: Float): BlurEffect {
  * Draw-phase API 31+ hardware [BlurEffect] for short tab/page transitions.
  * Reads [blurRadiusDp] strictly inside [graphicsLayer] (zero recomposition per frame), keeps the
  * modifier node stable across active/idle states, and reuses quantized [BlurEffect] instances.
+ *
+ * Pass [clipToBounds] = true for bounded inner panels (such as bottom-sheet tab bodies) so bright
+ * edge controls do not smear or bulge past the container edge during the blur peak.
  */
-fun Modifier.miuixTransitionBlur(blurRadiusDp: () -> Float): Modifier {
+fun Modifier.miuixTransitionBlur(
+    clipToBounds: Boolean = false,
+    blurRadiusDp: () -> Float,
+): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
     return graphicsLayer {
         val dpVal = blurRadiusDp()
+        clip = clipToBounds
         renderEffect = if (dpVal > 0.3f) {
-            cachedBlurEffect(dpVal * density)
+            cachedBlurEffect(dpVal * density, decal = clipToBounds)
         } else {
             null
         }

@@ -66,7 +66,11 @@ class FaceProvider : ContentProvider() {
                 CALL_REPORT -> {
                     val json = extras?.getString(EXTRA_JSON)
                     extras?.getString(EXTRA_ENGINE)?.takeIf { it.isNotBlank() }?.let { engineJson ->
-                        saveEngineState(ctx, engineJson)
+                        if (engineJson.contains("\"processName\"")) {
+                            EngineProcessStore.recordHeartbeat(ctx, engineJson, updateLegacy = true)
+                        } else {
+                            saveEngineState(ctx, engineJson)
+                        }
                     }
                     val ok = FaceRepository.reportCards(ctx, json)
                     // Round-10: remember which wallet package reported cards (active wallet).
