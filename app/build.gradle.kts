@@ -66,8 +66,12 @@ android {
             isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
@@ -77,6 +81,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            excludes += "**/libandroidx.graphics.path.so"
+        }
         resources.excludes += setOf(
             "META-INF/AL2.0",
             "META-INF/LGPL2.1",
