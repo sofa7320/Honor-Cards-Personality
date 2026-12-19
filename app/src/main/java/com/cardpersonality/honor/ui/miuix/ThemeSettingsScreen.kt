@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +66,30 @@ import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+
+private val MIUIX_KEY_COLOR_LABELS = listOf(
+    "默认（跟随系统）", "红色", "粉色", "紫色", "深紫", "靛蓝", "蓝色", "青色",
+    "蓝绿", "绿色", "黄色", "琥珀", "橙色", "棕色", "蓝灰", "樱花",
+)
+
+private val MIUIX_KEY_COLOR_VALUES = listOf(
+    0,
+    0xFFF44336.toInt(),
+    0xFFE91E63.toInt(),
+    0xFF9C27B0.toInt(),
+    0xFF673AB7.toInt(),
+    0xFF3F51B5.toInt(),
+    0xFF2196F3.toInt(),
+    0xFF00BCD4.toInt(),
+    0xFF009688.toInt(),
+    0xFF4FAF50.toInt(),
+    0xFFFFEB3B.toInt(),
+    0xFFFFC107.toInt(),
+    0xFFFF9800.toInt(),
+    0xFF795548.toInt(),
+    0xFF607D8F.toInt(),
+    0xFFFF9CA8.toInt(),
+)
 
 private val MIUIX_KEY_COLOR_LABELS = listOf(
     "默认（跟随系统）", "红色", "粉色", "紫色", "深紫", "靛蓝", "蓝色", "青色",
@@ -262,6 +287,34 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                                 onCheckedChange = { appearance.updateMiuixPureBlack(it) },
                             )
                         }
+                        item(key = "miuix_interaction_group") {
+                            ThemeSettingsGroup(title = "交互") {
+                                ThemeDropdown(
+                                    title = "底栏设置",
+                                    summary = if (appearance.bottomBarStyle == AppBottomBarStyle.LIQUID_GLASS && !shaderSupported) {
+                                        "当前系统版本不支持液态玻璃折射（需 Android 13+）"
+                                    } else {
+                                        null
+                                    },
+                                    items = AppBottomBarStyle.entries.map { it.label },
+                                    selectedIndex = appearance.bottomBarStyle.ordinal,
+                                    onSelectedIndexChange = { idx ->
+                                        appearance.updateBottomBarStyle(AppBottomBarStyle.entries[idx])
+                                    },
+                                )
+                                SwitchPreference(
+                                    title = "预测性返回手势",
+                                    checked = appearance.predictiveBackEnabled,
+                                    onCheckedChange = { appearance.updatePredictiveBackEnabled(it) },
+                                )
+                                SwitchPreference(
+                                    title = "横移返回手势",
+                                    summary = "从屏幕边缘横移返回上一页",
+                                    checked = appearance.swipeBackEnabled,
+                                    onCheckedChange = { appearance.updateSwipeBackEnabled(it) },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -405,6 +458,139 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ThemeModePreviews(appearance: AppAppearanceState, isDarkTheme: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 4.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ThemeModePreview(
+            title = "浅色",
+            dark = false,
+            colors = previewMiuixColors(appearance, dark = false),
+            selected = !isDarkTheme,
+            onClick = { appearance.updateThemeMode(AppThemeMode.LIGHT) },
+            modifier = Modifier.weight(1f),
+        )
+        ThemeModePreview(
+            title = "深色",
+            dark = true,
+            colors = previewMiuixColors(appearance, dark = true),
+            selected = isDarkTheme,
+            onClick = { appearance.updateThemeMode(AppThemeMode.DARK) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun previewMiuixColors(appearance: AppAppearanceState, dark: Boolean): Colors? {
+    val controller = rememberAppMiuixController(appearance, dark = dark)
+    if (!appearance.miuixMonetEnabled) return null
+    val colors = controller.currentColors()
+    return if (dark && appearance.miuixPureBlack) {
+        colors.withPureBlackBackground()
+    } else {
+        colors
+    }
+}
+
+@Composable
+private fun ThemeModePreview(
+    title: String,
+    dark: Boolean,
+    colors: Colors?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = MiuixTheme.colorScheme.primary
+    Card(
+        modifier = modifier.selectable(
+            selected = selected,
+            interactionSource = null,
+            indication = null,
+            role = Role.RadioButton,
+            onClick = onClick,
+        ),
+        cornerRadius = 26.dp,
+        insideMargin = PaddingValues(bottom = 6.dp),
+        colors = CardDefaults.defaultColors(color = Color.Transparent),
+    ) {
+        ThemeModeIllustration(
+            dark = dark,
+            colors = colors,
+            modifier = Modifier
+                .fillMaxWidth()
+                .squircleBorder(3.dp, if (selected) accent else Color.Transparent, 26.dp)
+                .padding(6.dp),
+        )
+        Text(
+            text = title,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            color = if (selected) accent else MiuixTheme.colorScheme.onSurfaceSecondary,
+            style = MiuixTheme.textStyles.body2,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun ThemeModeIllustration(dark: Boolean, colors: Colors?, modifier: Modifier = Modifier) {
+    val gradient = remember { Brush.verticalGradient(listOf(Color(0xFF406EFF), Color(0xFF55B9FA))) }
+    val panelColor = if (dark) Color.Black.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.2f)
+    val lineColor = if (dark) Color.White.copy(alpha = 0.35f) else Color(0xFF285ABC).copy(alpha = 0.6f)
+    Canvas(
+        modifier = modifier
+            .aspectRatio(1f)
+            .squircleClip(20.dp),
+    ) {
+        if (colors == null) drawRect(brush = gradient) else drawRect(color = colors.background)
+        val unitX = size.width / 680f
+        val unitY = size.height / 680f
+        val cornerUnit = minOf(unitX, unitY)
+        repeat(2) { panel ->
+            val top = 148f + 208f * panel
+            val containerColor = if (panel == 0) colors?.secondaryContainerVariant else colors?.surfaceContainer
+            val contentColor = if (panel == 0) colors?.onSecondaryContainerVariant else colors?.onSurfaceContainer
+            drawRoundRect(
+                color = containerColor ?: panelColor,
+                topLeft = Offset(48f * unitX, top * unitY),
+                size = Size(584f * unitX, 176f * unitY),
+                cornerRadius = CornerRadius(44f * cornerUnit),
+            )
+            repeat(2) { line ->
+                drawRoundRect(
+                    color = contentColor ?: lineColor,
+                    topLeft = Offset(112f * unitX, (top + 52f + 48f * line) * unitY),
+                    size = Size((if (line == 0) 460f else 312f) * unitX, 24f * unitY),
+                    cornerRadius = CornerRadius(12f * cornerUnit),
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ThemeSettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        SmallTitle(title)
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            cornerRadius = 16.dp,
+            insideMargin = PaddingValues(0.dp),
+            content = content,
+        )
     }
 }
 
