@@ -59,12 +59,12 @@ pwsh -File scripts/build.ps1
 ## 项目结构
 
 ```
-app/src/main/java/com/cardpersonality/honor/
+app/src/main/java/io/github/ohmynfccard/
 ├─ hook/             # Xposed 显示层 hook、Provider 客户端（跨进程异步）
 ├─ ui/               # Miuix 编辑面板（预览、滑杆、贴纸、字体、ZIP 入口）
 ├─ data/             # 配置模型（JSON）、FaceRepository、ZIP 导入导出
 ├─ FaceRenderer.kt   # 卡面合成（预览与导出共用同一渲染管线）
-└─ FaceProvider.kt   # 只读 ContentProvider（content://com.cardpersonality.honor.face）
+└─ FaceProvider.kt   # 只读 ContentProvider（content://io.github.ohmynfccard.face）
 ```
 
 架构、hook 清单、Provider 契约、线程/版本策略详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -135,7 +135,7 @@ chore: 构建/依赖/杂项
 - 推送 `v*` 标签后，Actions 的 `release` job 会：
   - 使用仓库 secrets 解码 keystore，执行 `:app:assembleRelease`（**release 签名**）；
   - 从 `CHANGELOG.md` 提取该版本小节生成 **Release 正文**（本次更新内容 + 安装说明 + 资产列表）；
-  - 发布 `CardPersonality-vX.Y.Z.apk`、`.sha256`、`NOTICE.md`。
+  - 发布 `OhMyNfcCard-vX.Y.Z.apk`、`.sha256`、`NOTICE.md`。
 - 签名密钥与 secrets 配置见 [docs/RELEASE.md](docs/RELEASE.md)。
 - 发版后核对 Release 正文与 APK 版本号（面板首页显示 `vX.Y.Z`）。
 

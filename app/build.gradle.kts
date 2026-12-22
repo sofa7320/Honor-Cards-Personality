@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.cardpersonality.honor"
+    namespace = "io.github.ohmynfccard"
     buildToolsVersion = "37.0.0"
     compileSdk {
         version = release(37) {
@@ -14,7 +14,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.cardpersonality.honor"
+        applicationId = "io.github.ohmynfccard"
         minSdk = 28
         targetSdk = 36
         ndk {

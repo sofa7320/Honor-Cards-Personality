@@ -1,15 +1,13 @@
 # 药做卡面
 
-给手机钱包里的卡换一张喜欢的卡面。LSPosed 模块，Miuix（HyperOS）风格界面，本地处理、不上传图片。
-
-> 前身 / 曾被称作「荣耀卡面工坊」。包名 `com.cardpersonality.honor` 保持不变。
+给手机钱包里的 NFC 卡片换一张喜欢的卡面吧！
 
 ## 支持的钱包
 
 | 钱包 | 包名 | 状态 |
 |---|---|---|
 | 荣耀钱包 | `com.hihonor.wallet` | ✅ 卡面读取、替换、原图同步 |
-| 欧加钱包（OPPO / ColorOS / 一加） | `com.finshell.wallet` | ✅ 卡面读取（loopback bridge），保存链路持续修复中 |
+| 欧加钱包（OPPO / ColorOS / 一加） | `com.finshell.wallet` | ✅ 卡面读取、替换 |
 | 小米智能卡 | `com.miui.tsmclient` | 🚧 适配中 |
 
 ## 功能

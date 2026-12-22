@@ -5,11 +5,11 @@
 
 ## 1. 项目概览
 
-- **是什么**：单 APK 的 LSPosed 模块 + 应用内 Compose 编辑面板，用于替换手机钱包里的卡片卡面（「药做卡面」，前身「荣耀卡面工坊」）。
-- **包名 / 命名空间**：`com.cardpersonality.honor`（历史原因保留，**不要改名**，否则已发布版本无法覆盖升级，且 hook / Provider authority / 配置路径全部绑定该包名）。
+- **是什么**：单 APK 的 LSPosed 模块 + 应用内 Compose 编辑面板，用于替换手机钱包里的卡片卡面。
+- **包名 / 命名空间**：`io.github.ohmynfccard`（hook 入口 `java_init.list`、Provider authority `io.github.ohmynfccard.face`、配置广播 action 等均绑定该包名，改名需同步迁移）。
 - **支持的受支持钱包**（`hook/Wallets.kt`、`data/WalletScope.kt`）：
   - 荣耀钱包 `com.hihonor.wallet` —— 走只读 ContentProvider（`FaceProvider` + `ProviderClient`）。
-  - 欧加 / OPPO 系 `com.finshell.wallet` 及同族候选包 —— 走本机回环 Socket 桥（`PanelBridgeServer`，`127.0.0.1:47131..47135`）。
+  - OPPO / 一加 / 真我系 `com.finshell.wallet` 及同族候选包 —— 走本机回环 Socket 桥（`PanelBridgeServer`，`127.0.0.1:47131..47135`）。
   - 小米智能卡 `com.miui.tsmclient` —— 同样走回环桥。
 - **许可证**：GPL-3.0；第三方组件声明见 `NOTICE.md`，提交贡献即默认以同一许可证发布。
 
@@ -31,7 +31,7 @@ Gradle 9.9.3、JDK 21、AGP 9.5.3、Kotlin 2.5.0、compileSdk 37.2 / targetSdk 3
 ## 3. 目录结构与职责
 
 ```
-app/src/main/java/com/cardpersonality/honor/
+app/src/main/java/io/github/ohmynfccard/
 ├─ hook/                     # 运行在钱包进程内的 hook（仅 api-102）
 │  ├─ api/HookApi.kt         # 基于 libxposed API 102 的内部 hook 封装（HookBridge/HookHelpers 等）
 │  ├─ honor/                 # 荣耀引擎：FaceHookEngine、HonorClassDiscovery、FaceEnforcer
@@ -43,7 +43,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ BridgeCodec.kt         # 回环桥 Base64（NO_WRAP）编解码（Oppo/Xiaomi/Panel/Provider 共用）
 │  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
 │  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
-├─ CardPersonalityApplication.kt # Application 入口：注册 libxposed XposedService 监听（模块激活状态权威来源）
+├─ OhMyNfcCardApplication.kt # Application 入口：注册 libxposed XposedService 监听（模块激活状态权威来源）
 ├─ data/                     # 配置模型（JSON）、持久化、Provider 契约、桥接服务
 │  ├─ CardModels.kt / CardBalance.kt / WalletScope.kt / FaceRepository.kt（Facade）
 │  ├─ CardAssetStore.kt / CardArchiveManager.kt / EngineProcessStore.kt / AtomicFiles.kt
@@ -63,7 +63,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ theme/AppTheme.kt      # 双主题与外观
 │  ├─ theme/UiScale.kt       # 缩放档位/吸附/百分比与预设文案（双主题主题设置共用）
 │  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载、XposedService 状态观察等
-│  ├─ editor/                # 卡面编辑器（包 com.cardpersonality.honor.ui.editor）
+│  ├─ editor/                # 卡面编辑器（包 io.github.ohmynfccard.ui.editor）
 │  │  ├─ EditorScreen.kt         # 入口：状态组装 + 预览/工作台/弹层挂载
 │  │  ├─ EditorModels.kt         # EditorTarget、ColorPickerRequest、EditorConsolePage
 │  │  ├─ EditorLogic.kt          # 颜色编解码、Sticker 列表 update/move、命名/字体摘要（纯函数）
@@ -82,7 +82,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt / LogExportShared.kt
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
-├─ FaceProvider.kt           # 只读 ContentProvider（authority: com.cardpersonality.honor.face）
+├─ FaceProvider.kt           # 只读 ContentProvider（authority: io.github.ohmynfccard.face）
 ├─ MainActivity.kt / SubpageActivities.kt
 app/src/main/resources/META-INF/xposed/   # API 102 模块元数据（module.prop / java_init.list / scope.list）
 app/src/main/assets/transit_logos/        # 交通联合贴纸预设官方标志
@@ -151,9 +151,9 @@ app/src/test/                             # JVM 单元测试
 - **编辑器（`ui/editor/`）**：`EditorTarget` 与编辑器专属模型放 `EditorModels.kt`，不要搬回 `ui` 根包；纯计算放 `EditorLogic.kt` 并可单测。`EditorScreen` 只负责组装 `EditorSessionState` / `EditorOverlayState` / `EditorPresetState` 并挂载 `EditorPreviewHeader`、`EditorWorkbenchHost`、`EditorOverlaysHost`；状态必须随 `remember(target.key)` 重建。保存、图片/字体导入、ZIP/预设导入导出、底图获取等 IO 一律走 `EditorActions` / `EditorOriginalFaceEffects`，不要塞回 Composable；新增弹层挂到 `EditorOverlaysHost`，并保留 `retained*` 字段保证退出动画期间内容不消失。
 
 ### 诊断与日志
-- 日志 tag 使用 `CARD_PERSONALITY`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。
+- 日志 tag 使用 `OH_MY_NFC_CARD`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。
 - 模块版本上报与 `BuildConfig.VERSION_NAME` 保持一致。
-- 模块激活状态统一以 `CardPersonalityApplication.xposedService != null` 为准（LSPosed 通过 `XposedProvider` 下发 binder；`onServiceBind` / `onServiceDied` 驱动 UI，Compose 用 `rememberXposedService()` 观察）。不要用本应用 `FaceProvider` 的 `CALL_PING` 判断激活——该 Provider 与本应用同进程，即使模块从未注入钱包也会返回成功；Hook 是否真正上报由报告状态 / 钱包桥接心跳另行判断。
+- 模块激活状态统一以 `OhMyNfcCardApplication.xposedService != null` 为准（LSPosed 通过 `XposedProvider` 下发 binder；`onServiceBind` / `onServiceDied` 驱动 UI，Compose 用 `rememberXposedService()` 观察）。不要用本应用 `FaceProvider` 的 `CALL_PING` 判断激活——该 Provider 与本应用同进程，即使模块从未注入钱包也会返回成功；Hook 是否真正上报由报告状态 / 钱包桥接心跳另行判断。
 
 ## 6. 验证要求
 

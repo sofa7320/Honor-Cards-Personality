@@ -1,4 +1,4 @@
-﻿# 荣耀卡面工坊 — Windows 构建脚本（PowerShell 7 / Windows PowerShell 5.1）
+﻿# 药做卡面 Windows 构建脚本
 #
 # 用法：
 #   $env:JAVA_HOME    = "C:\path\to\jdk-21"

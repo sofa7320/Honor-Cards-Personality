@@ -1,6 +1,6 @@
 # Changelog / 更新日志
 
-本文件记录「荣耀卡面工坊」的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+本文件记录“药做卡面”的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循语义化版本（`versionCode` 固定为 1，不随版本递增）。
 
 ## 0.3.0 预发布系列汇总（0.2.6 – 0.2.35，自 0.2.5 以来的变更）
@@ -10,7 +10,7 @@
 ### 新增与多钱包适配
 - **多钱包支持**：从仅支持荣耀钱包扩展为支持 **荣耀钱包**（`com.hihonor.wallet`，最新支持版本 `11.0.4.300`，含混淆类名别名映射）、**OPPO/欧加钱包**（`com.finshell.wallet` `5.52.0` / `5.53.0`，独立进程内 loopback ServerSocket + URL/identity 双表匹配 + 静态移植）、**小米智能卡**（`com.miui.tsmclient` `26.10.09.4.f`，内置纯 JVM 零依赖 `DexClassIndex` 混淆鲁棒类发现、`File` 模型卡面替换、适配器/详情页绑定上下文追踪、`XiaomiFacePolicy` 严格卡面门禁、`XiaomiCardClassifier` 门禁/银行/交通/车钥匙精确分类、`XiaomiCardNaming` 银行卡真实银行名解析与旧数据自动迁移）；按钱包维度隔离配置键与卡面圆角/比例几何。
 - **全新纯 Miuix / Liquid Glass 导航体系与「关于 / 主题设置」页**：主页新增底部导航栏，并在「主题设置」整合 **底栏设置** 三选一下拉项（**普通底栏** / **悬浮底栏** / 基于 `Kyant0/AndroidLiquidGlass` 的实时光学折射与可拖动 **液态玻璃底栏**）；启用「液态玻璃底栏」时，底部导航栏与编辑页四栏标签均采用三层架构清透无灰雾 **Glass Slider** 晶莹液滴滑块（点击/拖动中心 1:1 紧跟手指、左右对称拉伸形变、溢框折射、边缘霓虹色散与快速消散点击涟漪）；开启模糊且未启用液态玻璃时「关于」页底栏与「卡面」页底栏半透模糊一致；分离「卡面」编辑与「关于 / 主题设置」页，将「开源支持」迁至独立二级页面，并在关于页「主题设置」上方新增 **作者卡片（SOFA沙发 / GitHub 主页跳转）**；首页放大「药做卡面」大标题并精简顶栏、移除状态卡多余提示块与中文化下拉刷新。
-- **编辑页上下文工作台、全国真实官标交通联合贴纸预设、图片轮廓特效、液态玻璃四栏与背景高斯模糊**：预览下方新增画布快捷条（常驻一键「吸附」开关与选中重命名/完成）及顶栏全局「图层管理」抽屉；四栏切换条与 Miuix 编辑页全部导航分段条支持拖动时实时跟随切换页面（同步 COUI 体验，并在液态玻璃模式使用 `SizeTransform(clip = false)` 防止溢框裁切）；未选中态重排为「底图 / 贴纸 / 组件 / 输出」四栏，新增 **全国交通联合与贴纸预设**（内置 55 套基于真实官方透明 PNG 标志的全国及港澳各地交通联合卡纯贴纸版面，统一采用官方白边「交通联合」标、不含底图、支持地区筛选/搜索/交联角位切换，以及自定义预设实时渲染缩略图、保存、重命名、删除与 `.zip` 预设包导入/导出）、**底图高斯模糊** 开关与模糊半径滑杆（`1–30`）、同时提供 **导出可编辑卡面（ZIP）** 与 **导出纯图片卡面（PNG）**（均保存至 `/sdcard/Download/honor_cards_personality`）；选中任意贴纸自动进入无长滚动的专属属性台（文字分「内容 / 排版 / 特效 / 变换」、图片分「尺寸 / 特效 / 变换」，图片同样支持沿透明轮廓渲染的 **底发光** 与 **图片描边** 并在预览/导出/缩略图 1:1 保持一致，修复旋转按钮换行与小按键直角波纹）；颜色选择器改用正圆点，保留 1 排 7 色彩虹预设（红橙黄绿青蓝紫）+ 2 排 14 格持久化「存色盘」。
+- **编辑页上下文工作台、全国真实官标交通联合贴纸预设、图片轮廓特效、液态玻璃四栏与背景高斯模糊**：预览下方新增画布快捷条（常驻一键「吸附」开关与选中重命名/完成）及顶栏全局「图层管理」抽屉；四栏切换条与 Miuix 编辑页全部导航分段条支持拖动时实时跟随切换页面（同步 COUI 体验，并在液态玻璃模式使用 `SizeTransform(clip = false)` 防止溢框裁切）；未选中态重排为「底图 / 贴纸 / 组件 / 输出」四栏，新增 **全国交通联合与贴纸预设**（内置 55 套基于真实官方透明 PNG 标志的全国及港澳各地交通联合卡纯贴纸版面，统一采用官方白边「交通联合」标、不含底图、支持地区筛选/搜索/交联角位切换，以及自定义预设实时渲染缩略图、保存、重命名、删除与 `.zip` 预设包导入/导出）、**底图高斯模糊** 开关与模糊半径滑杆（`1–30`）、同时提供 **导出可编辑卡面（ZIP）** 与 **导出纯图片卡面（PNG）**（均保存至 `/sdcard/Download/ohmynfccard`）；选中任意贴纸自动进入无长滚动的专属属性台（文字分「内容 / 排版 / 特效 / 变换」、图片分「尺寸 / 特效 / 变换」，图片同样支持沿透明轮廓渲染的 **底发光** 与 **图片描边** 并在预览/导出/缩略图 1:1 保持一致，修复旋转按钮换行与小按键直角波纹）；颜色选择器改用正圆点，保留 1 排 7 色彩虹预设（红橙黄绿青蓝紫）+ 2 排 14 格持久化「存色盘」。
 - **三侧分栏诊断报告 & 脱敏 OpLog**：关于页一键导出按「公共信息 / Root 与 LSPosed / 荣耀侧 / OPPO 侧 / 小米侧 / 共享通道与面板 / 卡片与开关 / 异常摘要」分段的完整诊断报告，并对卡号 identity 与签名 URL 全面掩码脱敏。
 
 ### 界面与交互
@@ -91,8 +91,8 @@
   - 为「全国交通联合 ↔ 我的预设」切换补齐方向滑动 + 动效模糊与平滑弹簧高度过渡动画，消除弹窗陡降/陡升；
   - 修复 COUI 浅色/深色模式下预设列表与空态卡片因 `secondaryContainer.copy(alpha = ...)` 覆写透明度导致的黑/白错色问题；
   - 「我的预设」缩略图改由 `FaceRenderer.renderStickersThumbnail` 异步渲染真实贴纸排版（带内存 `LruCache`），彻底替换原有的示意矩形块；
-  - 支持保存当前贴纸、重命名、删除、导出便携 `.zip` 至 `Download/honor_cards_personality/` 与带路径/体积守卫的 `.zip` 导入。
-- **主题设置界面风格切换过渡动画**（`AppTheme.kt`）：在 `CardPersonalityTheme` 根节点对 `resolvedUiStyle`（Miuix ↔ COUI）加入平滑 `AnimatedContent` 淡入淡出、微缩放、底色渐变与瞬时柔焦过渡动效，消除切换风格时的瞬间割裂感，并守护系统栏对比度同步。
+  - 支持保存当前贴纸、重命名、删除、导出便携 `.zip` 至 `Download/ohmynfccard/` 与带路径/体积守卫的 `.zip` 导入。
+- **主题设置界面风格切换过渡动画**（`AppTheme.kt`）：在 `OhMyNfcCardTheme` 根节点对 `resolvedUiStyle`（Miuix ↔ COUI）加入平滑 `AnimatedContent` 淡入淡出、微缩放、底色渐变与瞬时柔焦过渡动效，消除切换风格时的瞬间割裂感，并守护系统栏对比度同步。
 - **Miuix 编辑页导航条拖动实时切换页面**（`LiquidGlassBottomBar.kt`、`AdaptiveEditorUi.kt`）：同步 COUI 同款跟手体验，为 Miuix 液态玻璃四栏（`LiquidGlassEditorTabs`）、原生玻璃分段条（`GlassSegmentedTabRow`）与标准分段条（`TabRowWithContour`）统一接入拖动跨项即时切页与触觉反馈。
 
 ### 修复
@@ -180,7 +180,7 @@
 > 版本号更新至 `0.2.28`（`versionCode = 1`），汇总自上次 GitHub `v0.2.27` 发布以来连续两轮本地界面重构（纯 Miuix 大规模重构、视频校准打磨）及本轮全部 15 项新增与修复。
 
 ### 新增与优化（0.2.28）
-- **卡面双格式导出**：编辑页「输出」保留 **导出可编辑卡面（ZIP）** 并新增 **导出纯图片卡面（PNG）**，两者统一保存至 `/sdcard/Download/honor_cards_personality`。
+- **卡面双格式导出**：编辑页「输出」保留 **导出可编辑卡面（ZIP）** 并新增 **导出纯图片卡面（PNG）**，两者统一保存至 `/sdcard/Download/ohmynfccard`。
 - **卡面背景高斯模糊**：编辑页「底图」新增「背景高斯模糊」开关与平滑展开的模糊半径滑杆（`1–30`，默认 `10`），预览（API 31+ 原生 `Modifier.blur` 仅模糊底图层、保持贴纸清晰）与导出（`FaceRenderer` 3 趟可分离边缘钳位箱式模糊）完全一致。
 - **AndroidLiquidGlass 液态玻璃底栏**：引入 `Kyant0/AndroidLiquidGlass`（`io.github.kyant0:backdrop:2.0.2` & `shapes:1.2.1`），在「外观设置」新增 **液态玻璃底栏** 开关，开启后主页底栏切换为胶囊形态实时采样 + 光学透镜折射底栏，并在启用时互斥禁用普通「悬浮底栏」。
 - **关于页升级与「开源支持」二级页**：
@@ -362,7 +362,7 @@
 
 
 ### 变更
-- **API 全量迁移到 libxposed API 102**：删除 legacy 入口（`assets/xposed_init`、manifest legacy meta-data）与 `xposed-stub`/`de.robv.android.xposed` 包；hook 兼容层改为内部 `com.cardpersonality.honor.hook.api` 包（内部使用 libxposed API 102）；仅保留 `META-INF/xposed/{module.prop,java_init.list,scope.list}` 现代元数据。
+- **API 全量迁移到 libxposed API 102**：删除 legacy 入口（`assets/xposed_init`、manifest legacy meta-data）与 `xposed-stub`/`de.robv.android.xposed` 包；hook 兼容层改为内部 `io.github.ohmynfccard.hook.api` 包（内部使用 libxposed API 102）；仅保留 `META-INF/xposed/{module.prop,java_init.list,scope.list}` 现代元数据。
 
 ### 修复
 - **OPPO 卡面保存不生效**：面板保存时 wallet 作用域误用荣耀钱包（诊断日志 `wallet=com.hihonor.wallet`）；现按卡片所属钱包（`com.finshell.wallet`）保存，并通过 bridge `CONFIG/PUT/DEL` 推送，钱包侧本地配置命中后以 `file://` 本地卡面替换。
@@ -379,7 +379,7 @@
   - `CircleNetworkImageView` 14 个卡面入口方法全部覆盖（setImageUrl/setImageBitmap/e1/g1/j1/k1/d1/f1/h1/i1/a1/b1/setImageUrlByTemp/A0）。
   - 覆盖 `FinBigCardFaceView`、`FinCustomCardView`、`FinSmallCardFaceView`、`FinUINfcCardFaceView` 容器方法；"是卡面"判定含 View 向上 8 层 parent 匹配容器。
   - 11 个卡数据模型 getter 只读观测，记录 url→(aid/appCode/cardType/cardNo/name/balance)，按 getCardType() 与 appCode/aid 规则判定卡类型并上报（面板卡片显示名称/类型）。
-  - 替换采用朋友已验证的 `file://` 钱包私有目录方案：按长边≤1600、JPEG q88 递减≤700KB 落盘到钱包 `filesDir/oppo_faces/`，将参数替换为 file:// 路径交钱包 Glide 加载（保留圆角/缩放/缓存）；维护钱包侧 `cardpersonality_oppo_map.json` 缓存，provider 不可用时仍可替换。
+  - 替换采用朋友已验证的 `file://` 钱包私有目录方案：按长边≤1600、JPEG q88 递减≤700KB 落盘到钱包 `filesDir/oppo_faces/`，将参数替换为 file:// 路径交钱包 Glide 加载（保留圆角/缩放/缓存）；维护钱包侧 `ohmynfccard_oppo_map.json` 缓存，provider 不可用时仍可替换。
   - 诊断增加 widgetHits / fileReplacements / recordedModels；配置变更后通过 WeakReference 视图注册表重新加载。
 - **关于页「开源支持」**新增 `oplus-card-customizer` 行（白字标题 + 灰字说明，点击打开仓库）。
 
@@ -421,7 +421,7 @@
 
 
 ### 新增
-- **关于页「导出诊断报告」**：一键收集设备信息、root 环境（su 路径/`su -c id`/getprop/SELinux）、LSPosed 与模块状态（lspctl）、钱包与开关状态（已安装钱包/激活钱包/卡片配置摘要，卡号仅保留后 4 位）、模块操作记录（最近 300 条）、异常摘要，写入 `/sdcard/Download/honor_cards_personality/logs/diagnostic_yyyyMMdd-HHmmss.txt`；无 root 时明确标注且不崩溃。
+- **关于页「导出诊断报告」**：一键收集设备信息、root 环境（su 路径/`su -c id`/getprop/SELinux）、LSPosed 与模块状态（lspctl）、钱包与开关状态（已安装钱包/激活钱包/卡片配置摘要，卡号仅保留后 4 位）、模块操作记录（最近 300 条）、异常摘要，写入 `/sdcard/Download/ohmynfccard/logs/diagnostic_yyyyMMdd-HHmmss.txt`；无 root 时明确标注且不崩溃。
 - **OpLog 操作日志**：面板与钱包进程关键操作（保存/应用/ZIP 导入导出/字体导入/刷新/钱包检测/hook 失败等）环形记录，供诊断报告读取。
 - **`scan_wallets`**：枚举 label 含「钱包/Wallet」的已安装应用，用于展示「检测到但未适配的钱包」（不自动 hook）。
 
@@ -524,29 +524,29 @@
 - 首个可用版本：荣耀钱包卡面替换（显示层 hook）、图片导入、文字/图片贴纸、Miuix 编辑面板、
   卡面预览与实时保存。
 
-[Unreleased]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.27...HEAD
-[0.2.27]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.25...v0.2.27
-[0.2.25]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.24...v0.2.25
-[0.2.24]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.23...v0.2.24
-[0.2.23]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.22...v0.2.23
-[0.2.22]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.21...v0.2.22
-[0.2.21]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.18...v0.2.21
-[0.2.18]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.17...v0.2.18
-[0.2.17]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.16...v0.2.17
-[0.2.16]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.15...v0.2.16
-[0.2.15]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.14...v0.2.15
-[0.2.14]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.13...v0.2.14
-[0.2.13]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.12...v0.2.13
-[0.2.12]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.11...v0.2.12
-[0.2.11]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.10...v0.2.11
-[0.2.10]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.9...v0.2.10
-[0.2.9]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.8...v0.2.9
-[0.2.8]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.7...v0.2.8
-[0.2.7]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.6...v0.2.7
-[0.2.6]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.5...v0.2.6
-[0.2.5]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.4...v0.2.5
-[0.2.4]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.3...v0.2.4
-[0.2.3]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.2...v0.2.3
-[0.2.2]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.1...v0.2.2
-[0.2.1]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/sofa7320/Honor-Cards-Personality/compare/v0.1.0...v0.2.0
+[Unreleased]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.27...HEAD
+[0.2.27]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.25...v0.2.27
+[0.2.25]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.24...v0.2.25
+[0.2.24]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.23...v0.2.24
+[0.2.23]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.22...v0.2.23
+[0.2.22]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.21...v0.2.22
+[0.2.21]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.18...v0.2.21
+[0.2.18]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.17...v0.2.18
+[0.2.17]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.16...v0.2.17
+[0.2.16]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.15...v0.2.16
+[0.2.15]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.14...v0.2.15
+[0.2.14]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.13...v0.2.14
+[0.2.13]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.12...v0.2.13
+[0.2.12]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.11...v0.2.12
+[0.2.11]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.10...v0.2.11
+[0.2.10]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.9...v0.2.10
+[0.2.9]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.8...v0.2.9
+[0.2.8]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.7...v0.2.8
+[0.2.7]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.6...v0.2.7
+[0.2.6]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.5...v0.2.6
+[0.2.5]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.4...v0.2.5
+[0.2.4]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.3...v0.2.4
+[0.2.3]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.2...v0.2.3
+[0.2.2]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.1...v0.2.2
+[0.2.1]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/sofa7320/oh-my-nfc-card/compare/v0.1.0...v0.2.0

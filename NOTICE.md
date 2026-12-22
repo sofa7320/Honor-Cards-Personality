@@ -1,4 +1,4 @@
-Copyright 2026 The CardPersonality Project contributors
+Copyright 2026 The OhMyNfcCard Project contributors
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -15,7 +15,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 # 第三方组件与许可声明（Third-Party Notices）
 
-药做卡面（Card Personality）在构建与运行时使用/参考了以下第三方组件。
+药做卡面（Oh My NFC Card）在构建与运行时使用/参考了以下第三方组件。
 分发本项目的 APK 或源码时，请保留本文件及相应许可证声明。
 
 ## 运行时依赖

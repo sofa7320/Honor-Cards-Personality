@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 荣耀卡面工坊 — Linux / macOS 构建脚本
+# 药做卡面 Linux / macOS 构建脚本
 #
 # 用法：
 #   export JAVA_HOME=/path/to/jdk-17

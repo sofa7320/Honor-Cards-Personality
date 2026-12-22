@@ -28,7 +28,7 @@
     </queries>
 
     <application
-        android:name=".CardPersonalityApplication"
+        android:name=".OhMyNfcCardApplication"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
@@ -40,7 +40,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:label="卡面工坊"
+            android:label="药做卡面"
             android:launchMode="singleTop"
             android:enableOnBackInvokedCallback="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode|density"
@@ -81,12 +81,12 @@
 
         <!--
           Read-only FaceProvider:
-            content://com.cardpersonality.honor.face/card/<sha256hex(fileKey)>?v=<version> -> JPEG
+            content://io.github.ohmynfccard.face/card/<sha256hex(fileKey)>?v=<version> -> JPEG
             ContentResolver.call(): config / report / getReport / ping / getFaceConfig / getAllConfigs
         -->
         <provider
             android:name=".FaceProvider"
-            android:authorities="com.cardpersonality.honor.face"
+            android:authorities="io.github.ohmynfccard.face"
             android:exported="true"
             android:grantUriPermissions="false" />
 
