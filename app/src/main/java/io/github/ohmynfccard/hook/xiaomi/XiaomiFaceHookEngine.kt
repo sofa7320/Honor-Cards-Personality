@@ -12,6 +12,7 @@ import io.github.ohmynfccard.hook.ProviderClient
 import io.github.ohmynfccard.hook.Wallets
 import io.github.ohmynfccard.hook.api.HookBridge
 import io.github.ohmynfccard.hook.api.MethodHook
+import io.github.ohmynfccard.hook.balance.WalletBalanceExtractors
 import io.github.ohmynfccard.hook.hookLogged
 import org.json.JSONArray
 import org.json.JSONObject
@@ -912,7 +913,7 @@ object XiaomiFaceHookEngine {
         // was available. When the same URL now yields a real `m_<id>` of the same family, drop just
         // that provisional record. Other real `m_…` cards sharing the URL are preserved.
         pruneProvisionalForRealCard(url, identity)
-        recordCard(identity, url, name, identity.type)
+        recordCard(identity, url, name, identity.type, model = card)
         aliasUrl(url, identity)
         if (!id.isNullOrBlank() && name.isNotBlank()) {
             val meta = CardMeta(name, type)
@@ -1103,6 +1104,16 @@ object XiaomiFaceHookEngine {
         }
     }
 
+    /** Unified balance probing (read-only, fail-open); null keeps the previous reported balance. */
+    private fun balanceOfModel(model: Any?): io.github.ohmynfccard.data.CardBalance? {
+        model ?: return null
+        return try {
+            WalletBalanceExtractors.forWalletPackage(walletPackage)?.extract(model)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     private fun noteReplacement(source: String, url: String, face: XiaomiBridge.Face) {
         val n = replacedUrls.incrementAndGet()
         try {
@@ -1123,13 +1134,20 @@ object XiaomiFaceHookEngine {
         }
     }
 
-    private fun recordCard(identity: CardIdentity, faceUrl: String, name: String, type: String?) {
+    private fun recordCard(
+        identity: CardIdentity,
+        faceUrl: String,
+        name: String,
+        type: String?,
+        model: Any? = null,
+    ) {
         val finalType = type ?: identity.type
         val finalIdentity = identity.copy(type = finalType, name = name.ifBlank { identity.name })
         if (isPlaceholder(finalIdentity, name)) return
         val key = Wallets.configKey(walletPackage, finalIdentity.fileKey)
         try {
             val previous = detected[key]
+            val balanceJson = balanceOfModel(model)?.toJson() ?: previous?.optJSONObject("balance")
             val prevName = previous?.optString("name").orEmpty()
             val displayName = name.ifBlank {
                 finalIdentity.name.ifBlank {
@@ -1151,6 +1169,7 @@ object XiaomiFaceHookEngine {
                 .put("walletKind", Wallets.kindOf(walletPackage))
                 .put("walletLabel", Wallets.labelOf(walletPackage))
                 .put("faceUrl", faceUrl)
+            if (balanceJson != null) o.put("balance", balanceJson)
             detected[key] = o
             aliasUrl(faceUrl, finalIdentity)
             if (previous == null) {

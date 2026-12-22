@@ -189,6 +189,8 @@ fun StickerPresetBottomSheet(
     val appearance = LocalAppAppearanceState.current
     val isCoui = LocalResolvedUiStyle.current == ResolvedUiStyle.COUI
     val motionBlurEnabled = if (isCoui) Build.VERSION.SDK_INT >= Build.VERSION_CODES.S else appearance.miuixBlurEnabled
+    val shaderSupported = remember { isRuntimeShaderSupported() }
+    val useSheetGlassTabBackdrop = !isCoui && appearance.miuixGlassEnabled && shaderSupported
 
     val tabTransitionBlur = remember { Animatable(0f) }
     var lastAnimatedTab by remember { mutableIntStateOf(activeTab) }
@@ -223,23 +225,6 @@ fun StickerPresetBottomSheet(
     // never drops/raises the entire bottom sheet or shifts the segmented tab bar away from the finger.
     val sheetBodyHeight = (screenHeightDp * 0.56f).dp.coerceIn(360.dp, 540.dp)
     val cardBg = presetSheetCardColor(editorColors)
-    val shaderSupported = remember { isRuntimeShaderSupported() }
-    val useSheetBoardGlass = !isCoui && appearance.miuixGlassEnabled && shaderSupported
-    val sheetBoardColor = if (useSheetBoardGlass) {
-        MiuixTheme.colorScheme.surface
-    } else {
-        Color.Transparent
-    }
-    val sheetTabBackdrop = if (useSheetBoardGlass) {
-        // Use onDrawUnderlay (blur-only offscreen fill) instead of backgroundColor so the
-        // recorded backdrop holds the sheet board tone without painting a visible rectangle
-        // behind the capsule pill corners.
-        rememberLayerBackdrop(
-            onDrawUnderlay = { drawRect(sheetBoardColor) },
-        )
-    } else {
-        null
-    }
 
     PanelBottomSheet(
         show = show,
@@ -247,6 +232,14 @@ fun StickerPresetBottomSheet(
         scrollableContent = false,
         onDismissRequest = onDismiss,
     ) {
+        // Sample the sheet's own surface board (not the underlying page's card backdrop) so
+        // Miuix GlassSegmentedTabRow refracts the clean sheet board with zero card X-ray and
+        // zero rectangular corner artifacts.
+        val sheetBoardColor = if (isCoui) editorColors.surface else MiuixTheme.colorScheme.surface
+        val sheetTabBackdrop = rememberLayerBackdrop(
+            onDrawUnderlay = { drawRect(sheetBoardColor) },
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -255,7 +248,7 @@ fun StickerPresetBottomSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                if (sheetTabBackdrop != null) {
+                if (useSheetGlassTabBackdrop) {
                     Box(
                         modifier = Modifier
                             .matchParentSize()
@@ -270,7 +263,7 @@ fun StickerPresetBottomSheet(
                     ),
                     selectedIndex = activeTab,
                     onSelect = { activeTab = it },
-                    backdropOverride = sheetTabBackdrop,
+                    backdropOverride = if (useSheetGlassTabBackdrop) sheetTabBackdrop else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

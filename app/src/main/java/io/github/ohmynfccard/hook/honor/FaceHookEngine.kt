@@ -11,6 +11,7 @@ import io.github.ohmynfccard.hook.safeAfter
 import io.github.ohmynfccard.hook.api.HookBridge
 import io.github.ohmynfccard.hook.api.HookHelpers
 import io.github.ohmynfccard.hook.api.MethodHook
+import io.github.ohmynfccard.hook.balance.WalletBalanceExtractors
 
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -28,8 +29,10 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import io.github.ohmynfccard.BuildConfig
 import io.github.ohmynfccard.data.CardInfo
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -111,7 +114,12 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
 
     private val handles = CopyOnWriteArrayList<MethodHook.Unhook>()
     @Volatile private var installed = false
+    @Volatile private var armed = false
     @Volatile private var walletClassLoader: ClassLoader? = null
+    @Volatile private var walletPackage: String = WALLET_PACKAGE
+    @Volatile private var processName: String = ""
+    @Volatile private var isMainProcess: Boolean = false
+    @Volatile private var lastHookReportAt: Long = 0L
 
     private val detected = ConcurrentHashMap<String, CardInfo>()
     /** Round-25: last AccessCard object per card (for model-field recapture). */
@@ -121,9 +129,18 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
     /** Round-32: panel asked for a fresh ACCESS original; capture on the next render too. */
     private val accessPendingCapture = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val lastReportAt = AtomicLong(0L)
+    private val lastHeartbeatAt = AtomicLong(0L)
     private val bindCount = AtomicLong(0L)
     private val nn0Count = AtomicLong(0L)
     private val replacedCount = AtomicLong(0L)
+    private val attemptedHooks = AtomicLong(0L)
+    private val installedHooks = AtomicLong(0L)
+    private val observedModels = AtomicLong(0L)
+    private val reportedCards = AtomicLong(0L)
+    private val missedTargets = CopyOnWriteArrayList<String>()
+    private val installedProbeKeys = ConcurrentHashMap.newKeySet<String>()
+
+    private const val HEARTBEAT_INTERVAL_MS = 30_000L
 
     /** H1: identity of the card currently being bound on this thread (resets per bind). */
     private val currentCard = ThreadLocal<CardIdentity?>()
@@ -171,7 +188,11 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
     @Volatile private var stackAdapterRef: WeakReference<Any>? = null
     @Volatile private var pagerRefs = CopyOnWriteArrayList<Pair<WeakReference<Any>, WeakReference<Any>>>()
 
-    fun install(classLoader: ClassLoader) {
+    fun install(
+        classLoader: ClassLoader,
+        processName: String? = null,
+        walletPackage: String = WALLET_PACKAGE,
+    ) {
         synchronized(this) {
             if (installed) {
                 HLog.i("hooks already installed")
@@ -179,55 +200,157 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             }
             installed = true
             walletClassLoader = classLoader
+            this.walletPackage = walletPackage.ifBlank { WALLET_PACKAGE }
+            val resolvedProc = processName?.takeIf { it.isNotBlank() }
+                ?: runCatching { android.app.Application.getProcessName() }.getOrNull().orEmpty()
+            this.processName = resolvedProc.ifBlank { this.walletPackage }
+            this.isMainProcess = this.processName == this.walletPackage ||
+                this.processName == "${this.walletPackage}:main"
         }
-        HLog.i("installing wallet hooks (display-layer replacement)")
+        ProviderClient.walletPackage = this.walletPackage
+        ProviderClient.engineStateProvider = { engineStateJson() }
+        HLog.i("installing wallet hooks (display-layer replacement) proc=${this.processName}")
 
-        hookLogged("face source getters (diagnostic + URL->face registry)") { hookFaceSourceGetters(classLoader) }
-        hookLogged("$CLASS_NN0#p (H1 record)") { hookFaceChokePoint(classLoader) }
-        hookLogged("$CLASS_NH5#c (H2 replace face source)") { hookGlideWrapper(classLoader) }
-        hookLogged("$CLASS_MV1#a (H3 card image source)") { hookCardImageSource(classLoader) }
-        hookLogged("$CLASS_HV1#a (preload cache safety net)") { hookPreloadCache(classLoader) }
-        hookLogged("$CLASS_Z79#d (swipe adapter bind)") { hookAdapterBind(classLoader) }
-        hookLogged("$CLASS_Z79#f (swipe adapter data set)") { hookAdapterDataSet(classLoader) }
-        hookLogged("$CLASS_LA8#a (home card entry builder)") { hookHomeCardBuilder(classLoader) }
-        hookLogged("$CLASS_IA8#setNewData (home card entry list)") { hookHomeCardEntryData(classLoader) }
-        hookLogged("$CLASS_TO6#B (卡包 my-cards list)") { hookMyCardsList(classLoader) }
-        hookLogged("$CLASS_MV1#c (list thumbnails)") { hookListThumbnails(classLoader) }
-        hookLogged("$CLASS_XI#j (H5 access card face)") { hookAccessFace(classLoader) }
-        hookLogged("$CLASS_PI3#c (H6 ebike card face)") { hookEbikeFace(classLoader) }
-        hookLogged("$CLASS_STACK#setAdapter (H13 capture)") { hookStackAdapter(classLoader) }
-        hookLogged("$CLASS_PAGER#setAdapter (H14 capture)") { hookPagerAdapter(classLoader) }
-        hookLogged("android.widget.ImageView#setImageDrawable (guard)") { hookImageViewGuard() }
+        trackHook("face source getters (diagnostic + URL->face registry)", "FaceSourceGetters") {
+            hookFaceSourceGetters(classLoader)
+        }
+        trackHook("TransitCard#setBalance (transit balance write-back)", "TransitBalance") {
+            hookTransitBalanceSetter(classLoader)
+        }
+        trackHook("$CLASS_NN0#p (H1 record)", "nn0#p") { hookFaceChokePoint(classLoader) }
+        trackHook("$CLASS_NH5#c (H2 replace face source)", "nh5#c") { hookGlideWrapper(classLoader) }
+        trackHook("$CLASS_MV1#a (H3 card image source)", "mv1#a") { hookCardImageSource(classLoader) }
+        trackHook("$CLASS_HV1#a (preload cache safety net)") { hookPreloadCache(classLoader) }
+        trackHook("$CLASS_Z79#d (swipe adapter bind)", "SwipeAdapter") { hookAdapterBind(classLoader) }
+        trackHook("$CLASS_Z79#f (swipe adapter data set)") { hookAdapterDataSet(classLoader) }
+        trackHook("$CLASS_LA8#a (home card entry builder)") { hookHomeCardBuilder(classLoader) }
+        trackHook("$CLASS_IA8#setNewData (home card entry list)") { hookHomeCardEntryData(classLoader) }
+        trackHook("$CLASS_TO6#B (卡包 my-cards list)") { hookMyCardsList(classLoader) }
+        trackHook("$CLASS_MV1#c (list thumbnails)") { hookListThumbnails(classLoader) }
+        trackHook("$CLASS_XI#j (H5 access card face)", "AccessFace") { hookAccessFace(classLoader) }
+        trackHook("$CLASS_PI3#c (H6 ebike card face)") { hookEbikeFace(classLoader) }
+        trackHook("$CLASS_STACK#setAdapter (H13 capture)", "SwipeStack") { hookStackAdapter(classLoader) }
+        trackHook("$CLASS_PAGER#setAdapter (H14 capture)") { hookPagerAdapter(classLoader) }
+        trackHook("android.widget.ImageView#setImageDrawable (guard)", "ImageViewGuard") {
+            hookImageViewGuard()
+        }
         for ((className, methodName) in DETAIL_ADAPTERS) {
-            hookLogged("$className#$methodName (detail adapter)") {
+            trackHook("$className#$methodName (detail adapter)", "DetailAdapters") {
                 hookDetailAdapter(classLoader, className, methodName)
             }
         }
+        armed = installedHooks.get() > 0L
 
         try {
             val ctx = ProviderClient.appContext()
             if (ctx != null) {
                 HLog.i("provider probe at install: ctx=${ctx.packageName}")
                 ProviderClient.prefetchAsync() // background IPC only (ANR fix v14)
+                sendHeartbeat(force = true)
                 // Cold-start: when config finally arrives, finish any pending face applications.
                 ProviderClient.addConfigListener {
-            // Round-23: after a reset / native custom-face change the cached original snapshot must
-            // be refreshed so the panel preview shows the wallet's current face.
-            try {
-                FaceCapture.invalidateAll()
-            } catch (_: Throwable) {
-            }
+                    // Round-23: after a reset / native custom-face change the cached original snapshot must
+                    // be refreshed so the panel preview shows the wallet's current face.
+                    try {
+                        FaceCapture.invalidateAll()
+                    } catch (_: Throwable) {
+                    }
                     try {
                         retryPendingFaces()
                     } catch (_: Throwable) {
                     }
+                    sendHeartbeat(force = false)
                 }
                 ensureRefreshHooks(ctx)
             } else {
                 HLog.i("provider probe deferred until first card bind (no app context yet)")
+                // Retry once after Application attaches so Injection Status works even before browsing cards.
+                try {
+                    mainHandler.postDelayed({ sendHeartbeat(force = true) }, 2_500L)
+                } catch (_: Throwable) {
+                }
             }
         } catch (t: Throwable) {
             HLog.e("provider probe at install failed", t)
+        }
+    }
+
+    private fun trackHook(
+        label: String,
+        probeKey: String? = null,
+        block: () -> MethodHook.Unhook?,
+    ): MethodHook.Unhook? {
+        attemptedHooks.incrementAndGet()
+        val unhook = hookLogged(label, block)
+        if (unhook != null) {
+            handles.add(unhook)
+            installedHooks.incrementAndGet()
+            if (!probeKey.isNullOrBlank()) installedProbeKeys.add(probeKey)
+        } else {
+            missedTargets.add(label)
+        }
+        return unhook
+    }
+
+    private fun sendHeartbeat(force: Boolean) {
+        try {
+            val now = System.currentTimeMillis()
+            val prev = lastHeartbeatAt.get()
+            if (!force && now - prev < HEARTBEAT_INTERVAL_MS) return
+            if (!lastHeartbeatAt.compareAndSet(prev, now)) return
+            ProviderClient.engineHeartbeat(engineStateJson())
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * Unified process diagnostics payload consumed by `EngineProcessStore` and the About -> 注入状态
+     * subpage (matching the same schema as OPPO/Xiaomi while tagging `transport = "provider"`).
+     */
+    private fun engineStateJson(): String {
+        return try {
+            val probes = JSONObject().apply {
+                put("nn0#p", installedProbeKeys.contains("nn0#p"))
+                put("nh5#c", installedProbeKeys.contains("nh5#c"))
+                put("mv1#a", installedProbeKeys.contains("mv1#a"))
+                put("FaceSourceGetters", installedProbeKeys.contains("FaceSourceGetters"))
+                put("TransitBalance", installedProbeKeys.contains("TransitBalance"))
+                put("SwipeStack", installedProbeKeys.contains("SwipeStack"))
+                put("DetailAdapters", installedProbeKeys.contains("DetailAdapters"))
+                put("ImageViewGuard", installedProbeKeys.contains("ImageViewGuard"))
+            }
+            val missedArr = JSONArray()
+            missedTargets.take(24).forEach { missedArr.put(it) }
+            val hooksCount = installedHooks.get().toInt()
+            val attemptedCount = attemptedHooks.get().toInt()
+            val cardsSize = detected.size
+            JSONObject().apply {
+                put("walletPackage", walletPackage)
+                put("walletKind", Wallets.KIND_HONOR)
+                put("transport", "provider")
+                put("moduleVersion", BuildConfig.VERSION_NAME)
+                put("processName", processName.ifBlank { walletPackage })
+                put("isMainProcess", isMainProcess)
+                put("isDefaultProcess", isMainProcess)
+                put("installed", installed)
+                put("armed", armed)
+                put("hooks", hooksCount)
+                put("installedCount", hooksCount)
+                put("attemptedCount", attemptedCount)
+                put("missedCount", missedTargets.size)
+                put("missed", missedArr)
+                put("classProbes", probes)
+                put("cardCount", cardsSize)
+                put("reportedCards", maxOf(reportedCards.get().toInt(), cardsSize))
+                put("observedModels", observedModels.get().toInt())
+                put("replacedCount", replacedCount.get().toInt())
+                put("lastHookReportAt", lastHookReportAt)
+                ProviderClient.lastFailure()?.takeIf { it.isNotBlank() }?.let {
+                    put("providerLastFailure", it)
+                }
+            }.toString()
+        } catch (_: Throwable) {
+            "{}"
         }
     }
 
@@ -278,7 +401,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             return
         }
         currentCard.set(identity)
-        recordCard(identity)
+        recordCard(identity, model = args.getOrNull(2))
         val resolved = ProviderClient.resolve(identity.type, identity.id)
         if (source != null && resolved != null) {
             sourceToFace[source] = resolved
@@ -496,7 +619,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             val identities = ArrayList<CardIdentity>()
             for (item in list) {
                 CardIdentityExtractor.of(item)?.let {
-                    recordCard(it)
+                    recordCard(it, model = item)
                     identities.add(it)
                 }
             }
@@ -525,7 +648,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             val root = args.getOrNull(2) as? View ?: return@safeAfter
             if (isExcludedContext(root.context)) return@safeAfter
             val identity = CardIdentityExtractor.of(args.getOrNull(1)) ?: return@safeAfter
-            recordCard(identity)
+            recordCard(identity, model = args.getOrNull(1))
             afterBind(root, identity)
             reportIfDue()
         })
@@ -545,7 +668,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             var count = 0
             for (item in list) {
                 val identity = CardIdentityExtractor.of(item) ?: continue
-                recordCard(identity)
+                recordCard(identity, model = item)
                 count++
             }
             HLog.limWithSummary("ia8_data", 8) { "ia8#setNewData size=${list.size} cards=$count" }
@@ -921,7 +1044,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             val ctx = (args.getOrNull(2) as? Context) ?: imageView.context
             if (isExcludedContext(ctx)) return@safeAfter
             val identity = CardIdentityExtractor.of(args.getOrNull(1)) ?: return@safeAfter
-            recordCard(identity)
+            recordCard(identity, model = args.getOrNull(1))
             val resolved = ProviderClient.resolve(identity.type, identity.id)
             if (resolved == null) {
                 FaceCapture.schedule(imageView, identity)
@@ -997,7 +1120,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 ?: cardObjectInHolder(holder)?.let { CardIdentityExtractor.of(it) }
                 ?: root?.let { identityFromViewRoot(it) }
                 ?: return@safeAfter
-            recordCard(identity)
+            recordCard(identity, model = card)
             HLog.limWithSummary("to6_B", 8) {
                 "to6#B card=${identity.fileKey} configured=${ProviderClient.resolve(identity.type, identity.id) != null}"
             }
@@ -1021,7 +1144,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             val imageView = args.getOrNull(0) as? ImageView ?: return@safeAfter
             val card = args.getOrNull(1)
             val identity = CardIdentityExtractor.of(card) ?: return@safeAfter
-            recordCard(identity)
+            recordCard(identity, model = card)
             val resolved = ProviderClient.resolve(identity.type, identity.id) ?: return@safeAfter
             FaceEnforcer.register(imageView, resolved)
             FaceImageLoader.load(imageView.context, resolved) { bitmap ->
@@ -1060,7 +1183,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 }
                 return@safeAfter
             }
-            recordCard(identity)
+            recordCard(identity, model = modelFromAdapter(adapter, position))
             val resolved = ProviderClient.resolve(identity.type, identity.id)
             HLog.limWithSummary("detail_$className", 8) {
                 "$className#$methodName pos=$position card=${identity.fileKey} configured=${resolved != null}"
@@ -1701,7 +1824,11 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         return null
     }
 
-    private fun identityFromAdapter(adapter: Any?, position: Int): CardIdentity? {
+    private fun identityFromAdapter(adapter: Any?, position: Int): CardIdentity? =
+        CardIdentityExtractor.of(modelFromAdapter(adapter, position))
+
+    /** The wallet model at [position] of the adapter's first card list (for balance probing). */
+    private fun modelFromAdapter(adapter: Any?, position: Int): Any? {
         adapter ?: return null
         var clazz: Class<*>? = adapter.javaClass
         var depth = 0
@@ -1713,7 +1840,8 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                     field.isAccessible = true
                     val list = field.get(adapter) as? List<*> ?: continue
                     if (position < 0 || position >= list.size) continue
-                    CardIdentityExtractor.of(list[position])?.let { return it }
+                    val item = list[position]
+                    if (CardIdentityExtractor.of(item) != null) return item
                 } catch (_: Throwable) {
                 }
             }
@@ -1752,7 +1880,13 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
      * Records a detected card. [faceUrl] is only ever supplied by the face-source getter hook
      * (from param.getResult()); bind paths pass null and never invoke face getters.
      */
-    private fun recordCard(identity: CardIdentity, faceUrl: String? = null, nativeFaceKey: String? = null) {
+    private fun recordCard(
+        identity: CardIdentity,
+        faceUrl: String? = null,
+        nativeFaceKey: String? = null,
+        model: Any? = null,
+    ) {
+        observedModels.incrementAndGet()
         val previous = detected[identity.fileKey]
         detected[identity.fileKey] = CardInfo(
             key = io.github.ohmynfccard.data.CardKey(identity.type, identity.id),
@@ -1762,7 +1896,50 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             appElementIds = emptyList(),
             faceUrl = faceUrl ?: previous?.faceUrl,
             nativeFaceKey = nativeFaceKey ?: previous?.nativeFaceKey,
+            balance = balanceOfModel(model) ?: previous?.balance,
         )
+        sendHeartbeat(force = false)
+    }
+
+    /**
+     * Transit balance probing (unified extractor layer): read-only reflection on the wallet model
+     * at bind/face-getter time; null for card families without a balance concept. Never invokes
+     * hooked getters, so no reentrancy; failures fail-open to null (keep previous balance).
+     */
+    private fun balanceOfModel(model: Any?): io.github.ohmynfccard.data.CardBalance? {
+        model ?: return null
+        return try {
+            val balance = WalletBalanceExtractors.forWalletPackage(ProviderClient.walletPackage)?.extract(model)
+            if (balance != null) {
+                HLog.limWithSummary("balance_probe", 8) {
+                    "balance ${model.javaClass.simpleName} cents=${balance.amountCents}"
+                }
+            }
+            balance
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * The wallet syncs the cloud balance into the model via TransitCard#setBalance(I) AFTER the
+     * first bind (UI refreshes through LiveData, no rebind), so bind-time probing alone can miss
+     * it (-9999 placeholder before sync). Observe the write-back read-only and re-report.
+     */
+    private fun hookTransitBalanceSetter(cl: ClassLoader): MethodHook.Unhook? {
+        val method = findWalletMethod(cl, "com.hihonor.wallet.serviceinterface.trafficcard.TransitCard") { m ->
+            m.name == "setBalance" && m.parameterTypes.size == 1 &&
+                m.parameterTypes[0] == Int::class.javaPrimitiveType
+        } ?: return null
+        return HookBridge.hookMethod(method, safeAfter("TransitCard#setBalance") { param ->
+            try {
+                val card = param.thisObject ?: return@safeAfter
+                val identity = CardIdentityExtractor.of(card, includeFaceUrl = false) ?: return@safeAfter
+                recordCard(identity, model = card)
+                reportIfDue()
+            } catch (_: Throwable) {
+            }
+        })
     }
 
     /**
@@ -1804,6 +1981,8 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             } catch (_: Throwable) {
             }
         }
+        reportedCards.set(detected.size.toLong())
+        lastHookReportAt = now
         ProviderClient.reportAsync(arr.toString()) // never block the wallet main thread
         HLog.limWithSummary("report", 5) { "report queued for ${detected.size} cards" }
     }
@@ -1852,7 +2031,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                         if (identity != null && !original.isNullOrEmpty()) {
                             sourceToIdentity[original] = identity
                             val faceUrl = normalizeFaceUrlFromResult(identity.type, receiver, original)
-                            if (faceUrl != null) recordCard(identity, faceUrl)
+                            if (faceUrl != null) recordCard(identity, faceUrl, model = receiver)
                         }
                         // Cached-only resolve: never performs provider IPC on this (main) thread.
                         val resolved = identity?.let { ProviderClient.resolve(it.type, it.id) }

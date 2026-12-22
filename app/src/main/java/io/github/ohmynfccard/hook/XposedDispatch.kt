@@ -20,7 +20,7 @@ internal object XposedDispatch {
     private val ENGINES: Map<String, WalletFaceEngine> = mapOf(
         Wallets.KIND_HONOR to object : WalletFaceEngine {
             override fun install(classLoader: ClassLoader, processName: String?, walletPackage: String) {
-                FaceHookEngine.install(classLoader)
+                FaceHookEngine.install(classLoader, processName, walletPackage)
             }
         },
         Wallets.KIND_XIAOMI to object : WalletFaceEngine {
