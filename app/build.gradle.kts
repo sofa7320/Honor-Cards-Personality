@@ -30,12 +30,12 @@ android {
     defaultConfig {
         applicationId = "io.github.ohmynfccard"
         minSdk = 32
-        targetSdk = 36
+        targetSdk = 37
         ndk {
             abiFilters += "arm64-v8a"
         }
         versionCode = gitCommitCount()
-        versionName = "0.2.35"
+        versionName = "1.0.0-beta.0"
 
         val miuixVersion = libs.versions.miuix.get()
         val couiVersion = libs.versions.coui.get()

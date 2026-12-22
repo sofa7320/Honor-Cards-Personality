@@ -21,7 +21,7 @@
 
 ## 环境要求
 
-- Android 8.0+（minSdk 28），已 root 并启用 **LSPosed**（libxposed API 101+，本项目仅使用 API 102 现代模块）。
+- Android 12+，已 root 并启用 **LSPosed**（需 libxposed API 101+）。
 - 荣耀钱包 / 欧加钱包 / 小米智能卡 对应安装在作用域内。
 
 ## 使用
@@ -43,7 +43,7 @@ scripts/build.ps1
 ## 版本与发布
 
 - 版本号规则：`versionCode` 自动跟随 Git 提交数，`versionName` 语义化递增。
-- `0.2.6` ~ `0.3.0` 之前均为 **0.3.0 预发布系列**，正式 0.3.0 发布时将统一汇总为「自 0.2.5 以来的变更」。
+- 0.x 均为测试版本。
 - 发布走 GitHub **Pre-release**；代码通过 **Pull Request** 合并，不直接推 `main`。
 
 ## 开源支持
