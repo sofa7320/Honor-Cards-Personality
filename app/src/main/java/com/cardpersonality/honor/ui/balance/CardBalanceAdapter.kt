@@ -30,7 +30,7 @@ internal object NormalizedCardBalanceAdapter : CardBalanceAdapter {
             CardBalance.CURRENCY_CNY -> "元"
             else -> balance.currencyCode
         }
-        return "余额：$amount $unit"
+        return "当前余额：$amount $unit"
     }
 }
 
@@ -38,6 +38,8 @@ object CardBalanceAdapters {
     /** 钱包种类 -> 展示 adapter */
     private val adapters: Map<String, CardBalanceAdapter> = mapOf(
         WalletScope.kindOf(WalletScope.OPPO) to NormalizedCardBalanceAdapter,
+        WalletScope.kindOf(WalletScope.HONOR) to NormalizedCardBalanceAdapter,
+        WalletScope.kindOf(WalletScope.XIAOMI) to NormalizedCardBalanceAdapter,
     )
 
     fun of(walletKind: String?): CardBalanceAdapter? = walletKind?.let { adapters[it] }

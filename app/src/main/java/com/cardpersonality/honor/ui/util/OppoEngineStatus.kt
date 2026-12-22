@@ -21,6 +21,14 @@ data class EngineProcess(
     /** Class simple name -> found by the engine's probe. */
     val classProbes: Map<String, Boolean>,
     val heartbeatAgeMs: Long?,
+    val walletKind: String = "",
+    val walletPackage: String = "",
+    val transport: String = "",
+    val moduleVersion: String = "",
+    val cardCount: Int = 0,
+    val reportedCards: Int = 0,
+    val observedModels: Int = 0,
+    val replacedCount: Int = 0,
 ) {
     val heartbeatFresh: Boolean
         get() = heartbeatAgeMs != null && heartbeatAgeMs <= OppoEngineStatus.FRESH_MS
@@ -68,6 +76,11 @@ data class OppoEngineStatus(
     val lastHelloAt: Long = 0L,
     val lastHelloProcess: String? = null,
     val lastHeartbeatProcess: String? = null,
+    val walletKind: String = "",
+    val walletPackage: String = "",
+    val transport: String = "",
+    val moduleVersion: String = "",
+    val replacedCount: Int = 0,
 ) {
     /** Fresh heartbeat for any process / bridge HELLO. */
     val hasAnyHeartbeat: Boolean
@@ -166,6 +179,11 @@ object OppoEngineProbe {
                 .lastHelloProcess().takeIf { it.isNotBlank() },
             lastHeartbeatProcess = obj.optString("lastHeartbeatProcess")
                 .takeIf { it.isNotBlank() },
+            walletKind = obj.optString("walletKind").ifBlank { processes.firstOrNull()?.walletKind.orEmpty() },
+            walletPackage = obj.optString("walletPackage").ifBlank { processes.firstOrNull()?.walletPackage.orEmpty() },
+            transport = obj.optString("transport").ifBlank { processes.firstOrNull()?.transport.orEmpty() },
+            moduleVersion = obj.optString("moduleVersion").ifBlank { processes.firstOrNull()?.moduleVersion.orEmpty() },
+            replacedCount = obj.optInt("replacedCount", processes.firstOrNull()?.replacedCount ?: 0),
         )
     }
 
@@ -188,6 +206,11 @@ object OppoEngineProbe {
             processName = obj.optString("processName").takeIf { it.isNotBlank() },
             armed = obj.optBoolean("armed", false),
             processes = processes,
+            walletKind = obj.optString("walletKind").ifBlank { processes.firstOrNull()?.walletKind.orEmpty() },
+            walletPackage = obj.optString("walletPackage").ifBlank { processes.firstOrNull()?.walletPackage.orEmpty() },
+            transport = obj.optString("transport").ifBlank { processes.firstOrNull()?.transport.orEmpty() },
+            moduleVersion = obj.optString("moduleVersion").ifBlank { processes.firstOrNull()?.moduleVersion.orEmpty() },
+            replacedCount = obj.optInt("replacedCount", processes.firstOrNull()?.replacedCount ?: 0),
         )
     }
 
@@ -239,6 +262,18 @@ object OppoEngineProbe {
                     missed = parseMissed(item),
                     classProbes = parseClassProbes(item),
                     heartbeatAgeMs = ageOf(heartbeatAt),
+                    walletKind = item.optString("walletKind").ifBlank {
+                        item.optString("walletPackage").takeIf { it.isNotBlank() }?.let { pkg ->
+                            com.cardpersonality.honor.data.WalletScope.kindOf(pkg)
+                        }.orEmpty()
+                    },
+                    walletPackage = item.optString("walletPackage").ifBlank { walletPkg },
+                    transport = item.optString("transport"),
+                    moduleVersion = item.optString("moduleVersion"),
+                    cardCount = item.optInt("cardCount", 0),
+                    reportedCards = item.optInt("reportedCards", item.optInt("cardCount", 0)),
+                    observedModels = item.optInt("observedModels", item.optInt("observedUrls", 0)),
+                    replacedCount = item.optInt("replacedCount", 0),
                 ),
             )
         }

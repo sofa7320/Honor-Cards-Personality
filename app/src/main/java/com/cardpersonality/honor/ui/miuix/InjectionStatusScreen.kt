@@ -12,11 +12,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -28,7 +33,6 @@ import com.cardpersonality.honor.ui.components.MiuixSymbolIcon
 import com.cardpersonality.honor.ui.components.collapseEnterTransition
 import com.cardpersonality.honor.ui.components.collapseExitTransition
 import com.cardpersonality.honor.ui.components.rememberExpandSetState
-import com.cardpersonality.honor.ui.util.OppoEngineStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
@@ -42,16 +46,26 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 fun InjectionStatusScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val expandedProcesses = rememberExpandSetState()
-    var status by remember { mutableStateOf<OppoEngineStatus?>(null) }
-    var loaded by remember { mutableStateOf(false) }
+    var snapshot by remember { mutableStateOf<InjectionStatusShared.InjectionStatusSnapshot?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(Unit) {
-        status = withContext(Dispatchers.IO) { InjectionStatusShared.load(ctx) }
-        loaded = true
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                reloadKey++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val report = remember(status, loaded) {
-        if (loaded) InjectionStatusShared.describe(status) else null
+
+    LaunchedEffect(reloadKey) {
+        snapshot = withContext(Dispatchers.IO) { InjectionStatusShared.loadSnapshot(ctx) }
+    }
+    val report = remember(snapshot) {
+        snapshot?.let { InjectionStatusShared.describeSnapshot(it) }
     }
 
     MiuixSubpageScaffold(title = "注入状态", onBack = onBack) {
@@ -105,7 +119,7 @@ fun InjectionStatusScreen(onBack: () -> Unit) {
             }
         }
 
-        val processes = status?.processes.orEmpty()
+        val processes = snapshot?.processes.orEmpty()
         if (processes.isNotEmpty()) {
             item(key = "process_header") {
                 SmallTitle("进程 ${processes.size}")
