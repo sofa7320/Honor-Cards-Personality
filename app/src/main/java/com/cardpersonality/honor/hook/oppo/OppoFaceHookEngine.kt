@@ -22,6 +22,7 @@ import com.cardpersonality.honor.data.Hashing
 import com.cardpersonality.honor.hook.CardIdentity
 import com.cardpersonality.honor.hook.FaceCapture
 import com.cardpersonality.honor.hook.HLog
+import com.cardpersonality.honor.hook.LspLogCollector
 import com.cardpersonality.honor.hook.ProviderClient
 import com.cardpersonality.honor.hook.Wallets
 import com.cardpersonality.honor.hook.balance.WalletBalanceExtractors
@@ -30,6 +31,9 @@ import com.cardpersonality.honor.hook.safeAfter
 import com.cardpersonality.honor.data.CardBalance
 import org.json.JSONArray
 import org.json.JSONObject
+import org.luckypray.dexkit.DexKitBridge
+import org.luckypray.dexkit.query.FindMethod
+import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URLDecoder
@@ -85,6 +89,22 @@ object OppoFaceHookEngine {
     /** friend module metadata per face URL: name/type/balance (read-only observation). */
     private val urlMeta = ConcurrentHashMap<String, FaceMeta>()
 
+    /**
+     * r18: the door-card authority is EntranceCard (cardName / localImgPath / localImgSelPath),
+     * while the card-pack list binds NfcCard (displayName / cardImg only). Joining by aid lets a
+     * NfcCard observation see the native custom cover and the user-renamed title it cannot read.
+     */
+    private data class EntranceMeta(
+        val cardName: String,
+        val cardImgUrl: String,
+        val localImgPath: String,
+        val localImgSelPath: String,
+        val appCode: String,
+    )
+
+    private val entranceMeta = ConcurrentHashMap<String, EntranceMeta>()
+    private val aidType = ConcurrentHashMap<String, String>()
+
     private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
     private val hiddenViews = Collections.synchronizedMap(WeakHashMap<View, String>())
 
@@ -124,10 +144,11 @@ object OppoFaceHookEngine {
 
     private const val CONFIG_CHANGED_ACTION = "com.cardpersonality.honor.CONFIG_CHANGED"
 
-    private const val MODULE_VERSION = "0.2.34"
+    private const val MODULE_VERSION = "0.2.35"
     private const val MAX_URL_LOGS = 20
+    private const val MAX_DEOPTIMIZE = 400
+    private val lspLogTick = AtomicLong(0L)
     private const val MAX_LOCAL_BYTES = 3 * 1024 * 1024
-    private const val MAX_LOCAL_LONG_SIDE = 2560
     private const val MAX_FACE_BYTES = 700 * 1024
     private const val MAX_FACE_LONG_SIDE = 1600
     private const val OPPO_FACES_DIR = "oppo_faces"
@@ -149,6 +170,8 @@ object OppoFaceHookEngine {
     private val CNIV_NAMES = setOf(
         "setImageUrl", "setImageBitmap", "setImageUrlByTemp", "setSvgUrl",
         "A0", "x0", "y0", "d1", "e1", "g1", "h1", "i1", "j1", "k1",
+        // r19: deep loaders from the reference module (large bodies, resist ART inlining).
+        "a1", "b1",
     )
 
     /**
@@ -216,6 +239,14 @@ object OppoFaceHookEngine {
     private val NAME_GETTERS = listOf(
         "getCardName", "getDisplayName", "getName", "getNickName", "getCardNickName",
     )
+
+    /** r18: EntranceCard members observed for the aid join (url getters/setters hook elsewhere). */
+    private val ENTRANCE_META_METHODS = setOf(
+        "getCardName", "getCardThumbUrl", "getLocalImgSelPath",
+        "setCardName", "setLocalImgSelPath",
+    )
+
+    private val BALANCE_GETTERS = listOf("getAcctAmount", "getBalance")
 
     /** DAO elements are plain Room entities; try every known face-url getter (or its field).
      *  localImgPath precedes the remote URLs, mirroring the wallet's own display precedence. */
@@ -331,6 +362,7 @@ object OppoFaceHookEngine {
         try {
             hookModelGetters(classLoader)          // model observation (all processes)
             hookLocalImgSetters(classLoader)       // native theme set/reset observation
+            hookEntranceMeta(classLoader)          // r18 door name/cover authority join
             hookNetworkImageViews(classLoader)     // CNIV String loaders (shape-discovered)
             hookContainers(classLoader)            // Fin* containers
             hookBrightnessLoader(classLoader)      // H-E brightness
@@ -338,7 +370,7 @@ object OppoFaceHookEngine {
             hookDaoQueries(classLoader, "install") // DAO enumeration fallback (all processes)
             ensureRefreshReceiver()
             armed = handles.isNotEmpty()
-            HLog.i("OPPO engine r17h3: armed=$armed hooks=${handles.size} proc=$processName default=$isMainProcess")
+            HLog.i("OPPO engine r19: armed=$armed hooks=${handles.size} proc=$processName default=$isMainProcess")
             OppoBridge.oplog(
                 "oppo",
                 "armed",
@@ -350,6 +382,8 @@ object OppoFaceHookEngine {
             HLog.e("OPPO engine install failed (fail-open)", t)
             OppoBridge.oplog("oppo", "init-fail", t.javaClass.simpleName + ": " + t.message)
         }
+        // r19: break ART inlining of the hooked one-line getters/loaders (async, capped).
+        deoptimizeHookCallers(classLoader)
         // Heartbeat retries (also covers the case where the context is unavailable right now).
         startHeartbeatLoop()
         // DAO classes may not be loaded at install time: retry once after 3 s.
@@ -419,14 +453,34 @@ object OppoFaceHookEngine {
 
     /** After-hook body: identity + metadata + report; never modifies the getter value. */
     private fun recordModelInner(card: Any?, url: String, className: String, getterName: String) {
+        if (card != null && className.contains("EntranceCard")) updateEntranceMeta(card)
         val meta = metaOf(card, className)
         urlMeta[url] = meta
         observedModels.incrementAndGet()
         val direct = identityOf(card, className)
         if (direct == null) skippedNoIdentity.incrementAndGet()
-        val identity = direct ?: fallbackIdentity(url, className, getterName)
+        var identity = direct ?: fallbackIdentity(url, className, getterName)
+        // r18: the door authority row has no cardType; keep the family the NfcCard observation
+        // established for this aid (e.g. ebike) instead of splitting one card into two entries.
+        if (className.contains("EntranceCard")) {
+            aidType[identity.id]?.let { known ->
+                if (known != identity.type) identity = identity.copy(type = known)
+            }
+        }
+        aidType[identity.id] = identity.type
         aliasUrl(url, identity)
-        val effective = syncLocalCustomFace(identity, card, url)
+        var effective = syncLocalCustomFace(identity, card, url)
+        // r18: a stale localImgPath (file deleted) must fall back to the remote default exactly
+        // like the wallet does; reporting the dead path sanitized to null left the card faceless.
+        if (!isHttpUrl(effective) && !fileExists(effective)) {
+            val remote = (card?.let { fieldByName(it, "cardImgUrl")?.get(it) } as? String)
+                ?: entranceMeta[identity.id]?.cardImgUrl
+            if (remote != null && isHttpUrl(remote)) {
+                effective = remote
+                urlMeta[effective] = meta
+                aliasUrl(effective, identity)
+            }
+        }
         if (effective != url) {
             urlMeta[effective] = meta
             aliasUrl(effective, identity)
@@ -480,7 +534,21 @@ object OppoFaceHookEngine {
             return url
         }
         // Entities without a localImgPath member (e.g. NfcCard) cannot speak for the custom face:
-        // an active local custom keeps precedence over their remote default URL.
+        // the EntranceCard join speaks for them; without a join an active local custom keeps
+        // precedence over their remote default URL.
+        val aid = firstGetter(card, "getAid")
+        val joinedLocal = aid?.let { entranceLocalOf(it) }
+        if (joinedLocal != null) {
+            localCustomFace[identity.fileKey] = joinedLocal
+            return joinedLocal
+        }
+        if (aid != null && entranceMeta.containsKey(aid)) {
+            if (localCustomFace.remove(identity.fileKey) != null) {
+                OppoBridge.invalidateOriginal(identity.type, identity.id)
+                FaceCapture.invalidate(identity.type, identity.id)
+            }
+            return url
+        }
         return localCustomFace[identity.fileKey] ?: url
     }
 
@@ -510,6 +578,184 @@ object OppoFaceHookEngine {
         }
     }
 
+    /** r18: two-wheeler keys ride the door applet (appCode looks like door) but carry ebike marks. */
+    private fun ebikeMarker(card: Any?): Boolean {
+        if (card == null) return false
+        val aid = firstGetter(card, "getAid")
+        return listOf(
+            firstGetter(card, "getSceneType"),
+            firstGetter(card, "getSubType"),
+            firstGetter(card, "getSubCardType"),
+            firstGetter(card, "getAppCode"),
+            extMapValue(card, "subCardType"),
+            aid?.let { entranceMeta[it]?.appCode },
+        ).any { ebikeText(it) }
+    }
+
+    private fun ebikeText(value: String?): Boolean {
+        val s = value?.lowercase().orEmpty()
+        return s.contains("ebike") || s.contains("scooter") ||
+            s.contains("two_wheel") || s.contains("twowheel")
+    }
+
+    private fun extMapValue(card: Any, key: String): String? = try {
+        val map = card.javaClass.methods
+            .firstOrNull { it.name == "getCardExtDataMap" && it.parameterCount == 0 }
+            ?.invoke(card) as? Map<*, *>
+        map?.get(key)?.toString()
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun fileExists(path: String): Boolean = try {
+        File(path).isFile
+    } catch (_: Throwable) {
+        false
+    }
+
+    /** Wallet precedence: localImgPath first, then the selected/cropped localImgSelPath. */
+    private fun entranceLocalOf(aid: String): String? {
+        val meta = entranceMeta[aid] ?: return null
+        for (path in listOf(meta.localImgPath, meta.localImgSelPath)) {
+            if (path.isNotBlank() && !isHttpUrl(path) && fileExists(path)) return path
+        }
+        return null
+    }
+
+    /** Field-only read (never invokes hooked getters) of the door authority row. */
+    private fun updateEntranceMeta(card: Any): String? {
+        val aid = (fieldByName(card, "aid")?.get(card) as? String)?.trim().orEmpty()
+        if (aid.isEmpty()) return null
+        fun str(name: String): String =
+            (fieldByName(card, name)?.get(card) as? String)?.trim().orEmpty()
+        entranceMeta[aid] = EntranceMeta(
+            cardName = str("cardName"),
+            cardImgUrl = str("cardImgUrl"),
+            localImgPath = str("localImgPath"),
+            localImgSelPath = str("localImgSelPath"),
+            appCode = str("appCode"),
+        )
+        return aid
+    }
+
+    /** Re-report a door card from the joined authority (name/cover reset or rename included). */
+    private fun reportEntrance(aid: String) {
+        val meta = entranceMeta[aid] ?: return
+        val type = aidType[aid] ?: if (ebikeText(meta.appCode)) "ebike" else "access"
+        val identity = CardIdentity(type, aid, meta.cardName.ifBlank { aid })
+        val face = entranceLocalOf(aid) ?: meta.cardImgUrl.takeIf { isHttpUrl(it) }
+        if (face != null) {
+            urlMeta[face] = FaceMeta(meta.cardName, type, null)
+            aliasUrl(face, identity)
+        }
+        recordCard(identity, face, meta.cardName)
+        if (face != null) handleFaceSource(identity, face)
+    }
+
+    /**
+     * r18: observe the EntranceCard members the card-pack list never calls (name / selected local
+     * cover / thumb). After-hook reads fields only and re-reports; guarded like recordModel so a
+     * nested getter observation cannot recurse.
+     */
+    private fun hookEntranceMeta(cl: ClassLoader) {
+        for (className in listOf(
+            "com.nearme.wallet.db.EntranceCard",
+            "com.nearme.wallet.entrance.bean.EntranceCard",
+        )) {
+            try {
+                val cls = Class.forName(className, false, cl)
+                for (method in cls.declaredMethods) {
+                    if (method.name !in ENTRANCE_META_METHODS) continue
+                    if (method.parameterCount > 1) continue
+                    val unhook = attemptHook("entrance:${className.substringAfterLast('.')}#${method.name}") {
+                        method.isAccessible = true
+                        HookBridge.hookMethod(method, safeAfter("OPPO-entrance-$className-${method.name}") { param ->
+                            if (recording.get()) return@safeAfter
+                            recording.set(true)
+                            try {
+                                val card = param.thisObject ?: return@safeAfter
+                                val aid = updateEntranceMeta(card) ?: return@safeAfter
+                                reportEntrance(aid)
+                            } catch (_: Throwable) {
+                            } finally {
+                                recording.set(false)
+                            }
+                        })
+                    }
+                    if (unhook != null) handles.add(unhook)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * r19, ported from oplus-card-customizer (GPL-3.0, attributed in-app): ART inlines one-line
+     * method bodies (model getters, CNIV entry points) into their callers, so a hook on the
+     * callee is never invoked from compiled callers. Deoptimizing the callers forces real calls.
+     * Without this, per-card observation is partial and unstable (some cards never observed).
+     * Data-layer getters first (they feed the card list), then view loaders; capped like the
+     * reference module to keep wallet startup fast. Runs on the worker, never blocks install.
+     */
+    private fun deoptimizeHookCallers(cl: ClassLoader) {
+        worker.execute {
+            var bridge: DexKitBridge? = null
+            try {
+                val module = HookBridge.module ?: return@execute
+                val apk = Regex("zip file \"([^\"]+)\"").find(classLoaderName)?.groupValues?.get(1)
+                    ?: return@execute
+                System.loadLibrary("dexkit")
+                bridge = DexKitBridge.create(apk)
+                var count = 0
+                var failed = 0
+                val members = HookBridge.hookedExecutables.sortedBy { deoptPriority(it.declaringClass.name) }
+                for (member in members) {
+                    if (count >= MAX_DEOPTIMIZE) break
+                    val data = try {
+                        bridge.findMethod(
+                            FindMethod.create().matcher(
+                                MethodMatcher.create()
+                                    .declaredClass(member.declaringClass.name)
+                                    .name(member.name)
+                                    .paramTypes(*member.parameterTypes.map { it.name }.toTypedArray()),
+                            ),
+                        ).singleOrNull()
+                    } catch (_: Throwable) {
+                        null
+                    } ?: continue
+                    for (caller in data.callers) {
+                        if (count >= MAX_DEOPTIMIZE) break
+                        try {
+                            if (module.deoptimize(caller.getMethodInstance(cl))) count++ else failed++
+                        } catch (_: Throwable) {
+                            failed++
+                        }
+                    }
+                }
+                HLog.i("OPPO deoptimize callers: ok=$count failed=$failed cap=$MAX_DEOPTIMIZE")
+                OppoBridge.oplog("oppo", "deopt", "callers=$count failed=$failed")
+            } catch (t: Throwable) {
+                OppoBridge.oplog("oppo", "deopt-fail", t.javaClass.simpleName)
+            } finally {
+                try {
+                    bridge?.close()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun deoptPriority(className: String): Int = when {
+        className.contains("NfcCard") || className.contains("EntranceCard") ||
+            className.contains("PayCardInfo") || className.contains("CardDetailRsp") ||
+            className.contains("CardTheme") || className.contains("CarInfo") ||
+            className.contains("CardInfo") || className.contains("VerifyIssuer") ||
+            className.contains("BackupCard") -> 0
+        className.contains("CircleNetworkImageView") -> 1
+        className.contains("Fin") -> 2
+        else -> 3
+    }
+
     /**
      * Observe EntranceCard#setLocalImgPath (after, read-only): native theme set/reset takes effect
      * immediately, without waiting for the next getter observation.
@@ -531,6 +777,7 @@ object OppoFaceHookEngine {
                             recording.set(true)
                             try {
                                 val card = param.thisObject ?: return@safeAfter
+                                updateEntranceMeta(card)
                                 val identity = identityOf(card, className) ?: return@safeAfter
                                 val value = param.args.getOrNull(0) as? String
                                 val local = value?.takeIf { it.isNotBlank() && !isHttpUrl(it) }
@@ -563,25 +810,34 @@ object OppoFaceHookEngine {
     }
 
     private fun metaOf(card: Any?, className: String): FaceMeta {
-        val name = NAME_GETTERS.firstNotNullOfOrNull { g -> firstGetter(card, g) } ?: ""
+        // r18: door renames live in EntranceCard.cardName; NfcCard.displayName keeps the default
+        // ("门禁卡5"), so the joined authority name wins whenever it is present.
+        val joinedName = firstGetter(card, "getAid")?.let { entranceMeta[it]?.cardName }?.ifBlank { null }
+        val name = joinedName ?: NAME_GETTERS.firstNotNullOfOrNull { g -> firstGetter(card, g) } ?: ""
         val type = cardTypeOf(card, className)
         val balance = WalletBalanceExtractors.forWalletPackage(walletPackage)?.extract(card)
         return FaceMeta(name, type, balance)
     }
 
     /**
-     * Friend module cardTypeOf rules mapped to our 6 supported types:
-     * cardType "1"=bank, "5"=transit, "6"=access(door), "33"=transit(qr);
-     * fallback: appCode door -> access; aid A000000632/D156 or appCode kw_/tft_/_bus -> transit;
-     * else other -> transit (NFC cards) so the panel can still list/configure them.
+     * r18: cardType map mirrors the wallet's own NfcCardPageFactory routing (5.53.0 dex):
+     * 1/10/12/15=bank, 5/33=transit, 6=door, 21=ebike, 14=campus, 9=carkey. Door-family rows
+     * carrying ebike marks (sceneType/subType/subCardType/appCode, e.g. sceneType "ebike") are
+     * two-wheeler keys, not access cards. Fallback: appCode door -> access; aid A000000632/D156
+     * or appCode kw_/tft_/_bus -> transit; else class hint / typeHint.
      */
     private fun cardTypeOf(card: Any?, className: String, typeHint: String? = null): String? {
+        // r18: cardType map mirrors NfcCardPageFactory.createPageBy (5.53.0 disassembly):
+        // 21=EBikeCardPage, 14=SchoolCardPage, 9=CarKeyCardPage, 10/12/15=bank/dcep pages.
         when (firstGetter(card, "getCardType")) {
-            "1" -> return "bank"
-            "5" -> return "transit"
-            "6" -> return "access"
-            "33" -> return "transit"
+            "1", "10", "12", "15" -> return "bank"
+            "5", "33" -> return "transit"
+            "6" -> return if (ebikeMarker(card)) "ebike" else "access"
+            "21" -> return "ebike"
+            "14" -> return "campus"
+            "9" -> return "carkey"
         }
+        if (ebikeMarker(card)) return "ebike"
         val appCode = firstGetter(card, "getAppCode")?.lowercase().orEmpty()
         if (appCode.startsWith("oppodoor") || appCode.contains("door")) return "access"
         val aid = firstGetter(card, "getAid")?.uppercase().orEmpty()
@@ -869,33 +1125,25 @@ object OppoFaceHookEngine {
                 bumpSource("none")
                 return
             }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            val raw = file.readBytes()
+            if (raw.isEmpty() || raw.size > MAX_LOCAL_BYTES) {
                 bumpSource("none")
                 return
             }
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_LOCAL_LONG_SIDE) {
-                sample *= 2
-            }
-            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-            var bitmap = BitmapFactory.decodeFile(path, opts) ?: run {
-                bumpSource("none")
-                return
-            }
-            var bytes = encodeJpeg(bitmap, 95)
-            if (bytes == null || bytes.size > MAX_LOCAL_BYTES) {
+            // r18: same cap as replacement faces (<=1600 long side, <=700KB): the old 2560/q95
+            // encode produced base64 lines beyond the bridge limit and the panel dropped them.
+            val bytes = shrink(raw) ?: run {
+                val bitmap = BitmapFactory.decodeFile(path) ?: return
+                val out = encodeJpeg(bitmap, 85)
                 bitmap.recycle()
-                bitmap = BitmapFactory.decodeFile(path) ?: return
-                bytes = encodeJpeg(bitmap, 85)
+                out
             }
-            bitmap.recycle()
             if (bytes == null || bytes.isEmpty()) {
                 bumpSource("none")
                 return
             }
             if (OppoBridge.saveOriginal(identity.type, identity.id, bytes)) {
+                captureCount.incrementAndGet()
                 bumpSource("file")
                 OppoBridge.sendOriginal(identity.type, identity.id, bytes)
                 OppoBridge.oplog("oppo", "local-file-captured", "${identity.id} ${bytes.size}B")
@@ -1486,7 +1734,7 @@ object OppoFaceHookEngine {
                 .put("daoHooksInstalled", daoHooksInstalled)
                 .put("missedCount", missedTargets.size)
                 .put("classProbes", probeClasses(null))
-                .put("engineVersion", "r17h3")
+                .put("engineVersion", "r19")
                 .put("moduleVersion", MODULE_VERSION)
                 .put("faceSource", sources)
                 .put("missed", JSONArray(missedTargets.toList()))
@@ -1497,9 +1745,24 @@ object OppoFaceHookEngine {
     }
 
     private fun recordCard(identity: CardIdentity, faceUrl: String?, name: String = "", balance: CardBalance? = null) {
+        // r19 (reference module rule): only the main process may report cards. :temp/:plugin
+        // snapshots are stale (their EntranceCard join is empty) and the panel merge overwrites
+        // name/faceUrl unconditionally — sub-process reports flipped names back to defaults and
+        // replaced local custom paths with remote defaults.
+        if (!isMainProcess) return
         if (isPlaceholderCard(identity, faceUrl, name)) {
             skipPlaceholder.incrementAndGet()
             return
+        }
+        // r18: one physical card must not appear under two families (NfcCard vs EntranceCard view).
+        for ((k, v) in detected) {
+            if (v.optString("identity") == identity.id && v.optString("type") != identity.type) {
+                detected.remove(k)
+                OppoBridge.oplog(
+                    "oppo", "dedupe-type",
+                    "keep=${identity.type} drop=${v.optString("type")} id=${identity.id}",
+                )
+            }
         }
         if (pairCount.get() == 0L) pairCount.incrementAndGet()
         val key = Wallets.configKey(walletPackage, identity.fileKey)
@@ -1596,6 +1859,7 @@ object OppoFaceHookEngine {
 
     /** Sends the complete detected snapshot and tracks which keys were actually emitted. */
     private fun sendAllDetected() {
+        if (!isMainProcess) return
         val arr = JSONArray()
         for (o in detected.values) arr.put(o)
         OppoBridge.sendCards(arr.toString())
@@ -1654,6 +1918,7 @@ object OppoFaceHookEngine {
         probes.put("NfcCardRoomDao_Impl", daoHooksInstalled || installedLabels.any { it.startsWith("dao:") })
         probes.put("FinBigCardFaceView", installedLabels.any { it.startsWith("container:") })
         probes.put("CardCoverSettingUtil", installedLabels.any { it.startsWith("he:") || it.startsWith("he2:") })
+        probes.put("EntranceCard", installedLabels.any { it.startsWith("entrance:") || it.startsWith("localimg:") })
         probes.put("probesSource", "hooks")
         return probes.toString()
     }
@@ -1664,6 +1929,16 @@ object OppoFaceHookEngine {
                 override fun run() {
                     try {
                         sendHeartbeat("periodic")
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        // r20: push self-collected LSPosed/module logs every 4th tick (~60s).
+                        if (lspLogTick.incrementAndGet() % 4L == 1L) {
+                            worker.execute {
+                                val text = LspLogCollector.collect()
+                                if (text.isNotBlank()) OppoBridge.sendLspLog(processName, text)
+                            }
+                        }
                     } catch (_: Throwable) {
                     }
                     try {

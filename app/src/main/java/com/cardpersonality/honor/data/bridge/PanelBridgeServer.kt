@@ -245,6 +245,17 @@ object PanelBridgeServer {
                     writeOriginal(ctx, parts[1], parts[2], bytes)
                 }
             }
+            "LSPLOG" -> {
+                if (parts.size >= 3) {
+                    val bytes = BridgeCodec.decode(parts[2]) ?: return
+                    val text = String(bytes, Charsets.UTF_8)
+                    LspLogStore.save(ctx, parts[1], text)
+                    OpLog.record(
+                        ctx, "bridge", "lsp-log",
+                        "proc=${parts[1]} lines=${text.lineSequence().count { it.isNotBlank() }}",
+                    )
+                }
+            }
             "ORIGINAL_INVALID" -> {
                 if (parts.size >= 3) {
                     try {

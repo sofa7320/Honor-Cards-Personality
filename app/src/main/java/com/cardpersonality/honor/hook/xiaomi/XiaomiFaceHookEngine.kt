@@ -7,6 +7,7 @@ import com.cardpersonality.honor.data.CardTypes
 import com.cardpersonality.honor.data.Hashing
 import com.cardpersonality.honor.hook.CardIdentity
 import com.cardpersonality.honor.hook.HLog
+import com.cardpersonality.honor.hook.LspLogCollector
 import com.cardpersonality.honor.hook.ProviderClient
 import com.cardpersonality.honor.hook.Wallets
 import com.cardpersonality.honor.hook.api.HookBridge
@@ -78,7 +79,7 @@ import java.util.concurrent.atomic.AtomicLong
 object XiaomiFaceHookEngine {
     const val WALLET_PACKAGE = "com.miui.tsmclient"
 
-    private const val MODULE_VERSION = "0.2.34"
+    private const val MODULE_VERSION = "0.2.35"
     private const val MAX_LOG_LINES = 24
     private const val MAX_HOOK_LABELS = 30
     private const val MAX_URL_SAMPLES = 20
@@ -186,6 +187,7 @@ object XiaomiFaceHookEngine {
     @Volatile private var lastReplacement: JSONObject? = null
 
     @Volatile private var processName: String = ""
+    private val lspLogTick = AtomicLong(0L)
     @Volatile private var isMainProcess: Boolean = false
     @Volatile private var classLoaderName: String = ""
     @Volatile private var lastHookReportAt: Long = 0L
@@ -1555,6 +1557,16 @@ object XiaomiFaceHookEngine {
                 override fun run() {
                     try {
                         sendHeartbeat("periodic")
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        // r20: push self-collected LSPosed/module logs every 4th tick (~60s).
+                        if (lspLogTick.incrementAndGet() % 4L == 1L) {
+                            worker.execute {
+                                val text = LspLogCollector.collect()
+                                if (text.isNotBlank()) XiaomiBridge.sendLspLog(processName, text)
+                            }
+                        }
                     } catch (_: Throwable) {
                     }
                     try {

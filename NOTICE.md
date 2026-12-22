@@ -26,6 +26,13 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 | [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（`io.github.kyant0:backdrop:2.0.2`、`io.github.kyant0:shapes:1.2.1`） | 液态玻璃实时采样与光学折射底栏渲染 | Apache License 2.0 |
 | [AndroidX / Jetpack Compose](https://developer.android.com/jetpack)（core-ktx、activity-compose、lifecycle、compose-ui/foundation/runtime） | Android/Compose 基础库 | Apache License 2.0 |
 | [Kotlin Standard Library / kotlinx.serialization](https://kotlinlang.org/) | Kotlin 运行时与路由序列化 | Apache License 2.0 |
+| [DexKit](https://github.com/LuckyPray/DexKit)（`org.luckypray:dexkit:2.3.0`） | OPPO 引擎 hook 调用方反优化（破 ART 内联） | Apache License 2.0 |
+
+## 实现参考（含代码移植）
+
+| 组件 | 用途 | 许可证 |
+|---|---|---|
+| [oplus-card-customizer](https://github.com/crrashh1542/oplus-card-customizer) | OPPO 钱包卡面 hook 的已验证实现参考：r19 移植其「调用方反优化破 ART 内联」与「主进程独占卡片上报」机制（`hook/oppo/OppoFaceHookEngine.kt`），并经用户授权在本项目 GPL-3.0 下使用 | GPL-3.0 |
 
 ## 构建期依赖（不随 APK 分发）
 

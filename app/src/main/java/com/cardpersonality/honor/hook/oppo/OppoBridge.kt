@@ -46,7 +46,10 @@ object OppoBridge {
     /** Diagnostics literal: the complete loopback port list (visible in logs/HELLO). */
     private const val PORTS_LABEL = "47131,47132,47133,47134,47135"
     private const val RECONNECT_MS = 2_000L
-    private const val MAX_LINE = 512 * 1024
+    // r18: 512KB truncated ORIGINAL snapshots (base64 of a <=700KB jpeg is ~933KB) and large PUT
+    // faces mid-line, so the panel silently dropped them (decode fail). Readers use readLine()
+    // with no limit on both sides; 2MB covers the capped face/original payloads with headroom.
+    private const val MAX_LINE = 2 * 1024 * 1024
 
     private val STARTED = AtomicBoolean(false)
     private val worker = Executors.newSingleThreadExecutor { r ->
@@ -422,6 +425,14 @@ object OppoBridge {
             "$wallet|$type:$identity"
         } catch (_: Throwable) {
             Integer.toHexString(cardJson.hashCode())
+        }
+    }
+
+    /** r20: self-collected LSPosed/module log snapshot (wallet process logcat self-read). */
+    fun sendLspLog(process: String, text: String) {
+        try {
+            sendLine("LSPLOG\t$process\t${BridgeCodec.encode(text.toByteArray(Charsets.UTF_8))}")
+        } catch (_: Throwable) {
         }
     }
 

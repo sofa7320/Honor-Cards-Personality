@@ -17,8 +17,11 @@ android {
         applicationId = "com.cardpersonality.honor"
         minSdk = 28
         targetSdk = 36
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
         versionCode = 1
-        versionName = "0.2.34"
+        versionName = "0.2.35"
 
         val miuixVersion = libs.versions.miuix.get()
         val couiVersion = libs.versions.coui.get()
@@ -127,6 +130,9 @@ dependencies {
     implementation(libs.coui)
     implementation(libs.coui.icons)
     implementation(libs.kotlinx.serialization.json)
+    // r19: caller deoptimization (breaks ART inlining of one-line getters/loaders), ported from
+    // oplus-card-customizer (GPL-3.0, attributed in-app); without it those hooks never fire.
+    implementation(libs.dexkit)
 
     testImplementation(libs.junit)
 }

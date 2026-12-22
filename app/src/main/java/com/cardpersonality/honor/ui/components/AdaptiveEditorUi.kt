@@ -908,6 +908,7 @@ fun EditorInlineSegmented(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    backdropOverride: Backdrop? = null,
 ) {
     if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
         CouiSegmentedControl(
@@ -919,15 +920,15 @@ fun EditorInlineSegmented(
         )
     } else {
         val appearance = LocalAppAppearanceState.current
-        val overlayBackdrop = LocalMiuixOverlayBackdrop.current
+        val activeBackdrop = backdropOverride ?: LocalMiuixOverlayBackdrop.current
         val shaderSupported = remember { isRuntimeShaderSupported() }
-        val useGlass = appearance.miuixGlassEnabled && shaderSupported && overlayBackdrop != null
+        val useGlass = appearance.miuixGlassEnabled && shaderSupported && activeBackdrop != null
         if (useGlass) {
             GlassSegmentedTabRow(
                 tabs = options,
                 selectedIndex = selectedIndex.coerceIn(0, options.lastIndex),
                 onSelect = onSelect,
-                backdrop = overlayBackdrop!!,
+                backdrop = activeBackdrop,
                 surfaceAlpha = if (appearance.miuixBlurEnabled) 1f else 0f,
                 modifier = modifier.miuixTabDragSwitch(
                     tabCount = options.size,

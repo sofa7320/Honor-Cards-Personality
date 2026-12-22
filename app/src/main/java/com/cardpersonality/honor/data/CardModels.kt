@@ -28,7 +28,7 @@ object CardTypes {
         ACCESS -> "门禁卡"
         CAMPUS -> "校园卡"
         CARKEY -> "车钥匙"
-        EBIKE -> "电动车钥匙"
+        EBIKE -> "两轮车钥匙"
         else -> "其他"
     }
 }

@@ -25,6 +25,9 @@ object HookBridge {
     var processName: String = ""
         private set
 
+    /** r19: successfully hooked executables, for caller deoptimization (ART inlining). */
+    val hookedExecutables = java.util.concurrent.CopyOnWriteArrayList<Executable>()
+
     fun attach(value: XposedModule) {
         module = value
     }
@@ -41,6 +44,7 @@ object HookBridge {
         if (member !is Executable) return null
         return try {
             val handle = m.hook(member).intercept { chain -> intercept(callback, chain) }
+            hookedExecutables.add(member)
             callback.createUnhook(member, handle)
         } catch (t: Throwable) {
             log("hookMethod failed $member :: $t")
