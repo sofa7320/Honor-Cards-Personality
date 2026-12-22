@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v5
@@ -175,7 +177,7 @@ jobs:
               "- 需要 **root + LSPosed（Zygisk）**，作用域勾选 **荣耀钱包**（`com.hihonor.wallet`）。\n"
               "- 安装后：LSPosed 启用模块 → 先打开一次「药做卡面」面板（初始化跨进程通道）→ 重启对应钱包。\n"
               "- 本 Release 的 APK 为 **release 签名构建**；从旧版（debug 签名）升级前请先卸载旧版，之后同签名可直接覆盖升级。\n"
-              "- 版本号：`versionName` 见标题；`versionCode` 固定为 1。\n\n"
+              "- 版本号：`versionName` 见标题；`versionCode` 自动跟随 Git 提交数。\n\n"
               "## 资产\n\n"
               f"- `OhMyNfcCard-v{version}.apk`（release 签名）\n"
               f"- `OhMyNfcCard-v{version}.apk.sha256`（校验用）\n"

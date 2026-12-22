@@ -1,7 +1,7 @@
 # Changelog / 更新日志
 
 本文件记录“药做卡面”的所有重要变更，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
-版本号遵循语义化版本（`versionCode` 固定为 1，不随版本递增）。
+版本号遵循语义化版本（`versionName` 语义化递增；`versionCode` 自动跟随 Git 提交数）。
 
 ## 0.3.0 预发布系列汇总（0.2.6 – 0.2.35，自 0.2.5 以来的变更）
 

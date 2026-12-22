@@ -4,6 +4,20 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// versionCode 跟随 Git 提交数自动递增
+fun gitCommitCount(): Int {
+    return try {
+        val process = ProcessBuilder("git", "rev-list", "--count", "HEAD")
+            .directory(rootDir)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+        if (process.waitFor() == 0) output.toIntOrNull()?.coerceAtLeast(1) ?: 1 else 1
+    } catch (_: Exception) {
+        1
+    }
+}
+
 android {
     namespace = "io.github.ohmynfccard"
     buildToolsVersion = "37.0.0"
@@ -15,12 +29,12 @@ android {
 
     defaultConfig {
         applicationId = "io.github.ohmynfccard"
-        minSdk = 28
+        minSdk = 32
         targetSdk = 36
         ndk {
             abiFilters += "arm64-v8a"
         }
-        versionCode = 1
+        versionCode = gitCommitCount()
         versionName = "0.2.35"
 
         val miuixVersion = libs.versions.miuix.get()

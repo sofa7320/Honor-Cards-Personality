@@ -100,7 +100,7 @@ app/src/test/                             # JVM 单元测试
 
 ## 4. 硬性约束（违反即不可接受）
 
-1. **版本策略**：`versionCode` **永久固定为 1**，任何脚本、Gradle、CI、hook 都不得修改或自增；`versionName` 语义化递增，由维护者在发布时更新（应用内与引擎上报读取同一版本）。不要硬编码版本号到新的用户可见文案。
+1. **版本策略**：`versionCode` 由 `app/build.gradle.kts` 自动取 Git 提交数（`git rev-list --count HEAD`）生成；`versionName` 语义化递增，由维护者在发布时更新。
 2. **只做显示层替换**：禁止修改钱包 APK、数据目录中的业务数据、数据库、NFC/SE/支付数据或系统分区；OPPO / 小米路径仅允许在钱包自身私有目录下写入模块自己的缓存文件（见现有 `OppoBridge` / `XiaomiBridge` 约定）。不得改变支付、刷卡、乘车行为。
 3. **Fail-open**：所有 hook、桥接、捕获、上报路径都必须 `try/catch` 兜底；任何异常只允许导致「不换卡面」，绝不能让钱包崩溃、卡死或 ANR。无配置 / 模块停用时必须严格 no-op，保留钱包原生卡面。
 4. **线程与 ANR 安全**：禁止在钱包主线程做跨进程 IPC、Socket、磁盘 / 网络 IO 或图片编解码；`ProviderClient` 的缓存读取可在调用线程，强制刷新和 IPC 必须走内部工作线程；after-hook 中不得反射重入被 hook 的 getter（使用 `param.getResult()`、`CardIdentityExtractor(..., includeFaceUrl = false)`、ThreadLocal 重入保护）。渲染、压缩、桥接推送同样不得阻塞主线程。
@@ -170,7 +170,7 @@ app/src/test/                             # JVM 单元测试
 - 提交信息遵循 Conventional Commits（`feat:` / `fix:` / `refactor:` / `perf:` / `chore:`），一次提交只做一件事，说明「为什么」。
 - 代码通过 **Pull Request** 合并到 `main`，**不要直接推送 `main`**；PR 描述写清改动、动机、测试方式（设备 / 系统 / 钱包版本）与截图或日志证据。
 - 不要提交：`build/`、APK、签名文件（`*.keystore` / `*.jks`）、`local.properties`、`work/`、`.idea/`、个人 Agent 配置目录（`.workbuddy/` 等已在 `.gitignore` 忽略，不要强制加入）。
-- 每次版本发布时：更新 `CHANGELOG.md`（Keep a Changelog 风格，按「新增 / 修复 / 优化」分类，当前处于 0.3.0 预发布系列时遵守文件头部的汇总约定）→ 更新 `app/build.gradle.kts` 的 `versionName`（`versionCode` 保持 1）→ 由维护者打 tag `vX.Y.Z` 触发 CI 生成 **Pre-release**。非维护者不要自行打 tag 或发布。
+- 每次版本发布时：更新 `CHANGELOG.md`（Keep a Changelog 风格，按「新增 / 修复 / 优化」分类，当前处于 0.3.0 预发布系列时遵守文件头部的汇总约定）→ 更新 `app/build.gradle.kts` 的 `versionName`（`versionCode` 自动跟随 Git 提交数）→ 由维护者打 tag `vX.Y.Z` 触发 CI 生成 **Pre-release**。非维护者不要自行打 tag 或发布。
 
 ## 8. 文档地图与已知提示
 
