@@ -318,6 +318,11 @@ fun EditorSymbolIcon(
     }
 }
 
+/**
+ * Miuix 标题左对齐
+ */
+private val ForceStartAlignedTitle = 10_000.dp
+
 @Composable
 fun EditorScaffold(
     title: String,
@@ -425,6 +430,7 @@ fun EditorScaffold(
                                 progressiveBlur = false,
                                 backdrop = null,
                                 titleBlurRadius = if (miuixBlurEnabled) GlassTopAppBarDefaults.TitleBlurRadius else 0.dp,
+                                centerObstructionStart = ForceStartAlignedTitle,
                                 modifier = Modifier.background(surfaceColor),
                                 contentModifier = Modifier.padding(top = 12.dp),
                                 navigationIcon = {
@@ -466,6 +472,7 @@ fun EditorScaffold(
                                 title = title,
                                 subtitle = subtitle,
                                 color = surfaceColor,
+                                centerObstructionStart = ForceStartAlignedTitle,
                                 modifier = Modifier
                                     .background(surfaceColor)
                                     .padding(top = 12.dp),
