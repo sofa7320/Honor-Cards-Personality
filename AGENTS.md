@@ -5,11 +5,11 @@
 
 ## 1. 项目概览
 
-- **是什么**：单 APK 的 LSPosed 模块 + 应用内 Compose 编辑面板，用于替换手机钱包里的卡片卡面（「药做卡面」，前身「荣耀卡面工坊」）。
-- **包名 / 命名空间**：`com.cardpersonality.honor`（历史原因保留，**不要改名**，否则已发布版本无法覆盖升级，且 hook / Provider authority / 配置路径全部绑定该包名）。
+- **是什么**：单 APK 的 LSPosed 模块 + 应用内 Compose 编辑面板，用于替换手机钱包里的卡片卡面。
+- **包名 / 命名空间**：`io.github.ohmynfccard`（hook 入口 `java_init.list`、Provider authority `io.github.ohmynfccard.face`、配置广播 action 等均绑定该包名，改名需同步迁移）。
 - **支持的受支持钱包**（`hook/Wallets.kt`、`data/WalletScope.kt`）：
   - 荣耀钱包 `com.hihonor.wallet` —— 走只读 ContentProvider（`FaceProvider` + `ProviderClient`）。
-  - 欧加 / OPPO 系 `com.finshell.wallet` 及同族候选包 —— 走本机回环 Socket 桥（`PanelBridgeServer`，`127.0.0.1:47131..47135`）。
+  - OPPO / 一加 / 真我系 `com.finshell.wallet` 及同族候选包 —— 走本机回环 Socket 桥（`PanelBridgeServer`，`127.0.0.1:47131..47135`）。
   - 小米智能卡 `com.miui.tsmclient` —— 同样走回环桥。
 - **许可证**：GPL-3.0；第三方组件声明见 `NOTICE.md`，提交贡献即默认以同一许可证发布。
 
@@ -31,7 +31,7 @@ Gradle 9.9.3、JDK 21、AGP 9.5.3、Kotlin 2.5.0、compileSdk 37.2 / targetSdk 3
 ## 3. 目录结构与职责
 
 ```
-app/src/main/java/com/cardpersonality/honor/
+app/src/main/java/io/github/ohmynfccard/
 ├─ hook/                     # 运行在钱包进程内的 hook（仅 api-102）
 │  ├─ api/HookApi.kt         # 基于 libxposed API 102 的内部 hook 封装（HookBridge/HookHelpers 等）
 │  ├─ honor/                 # 荣耀引擎：FaceHookEngine、HonorClassDiscovery、FaceEnforcer
@@ -43,7 +43,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ BridgeCodec.kt         # 回环桥 Base64（NO_WRAP）编解码（Oppo/Xiaomi/Panel/Provider 共用）
 │  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
 │  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
-├─ CardPersonalityApplication.kt # Application 入口：注册 libxposed XposedService 监听（模块激活状态权威来源）
+├─ OhMyNfcCardApplication.kt # Application 入口：注册 libxposed XposedService 监听（模块激活状态权威来源）
 ├─ data/                     # 配置模型（JSON）、持久化、Provider 契约、桥接服务
 │  ├─ CardModels.kt / CardBalance.kt / WalletScope.kt / FaceRepository.kt（Facade）
 │  ├─ CardAssetStore.kt / CardArchiveManager.kt / EngineProcessStore.kt / AtomicFiles.kt
@@ -63,7 +63,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  ├─ theme/AppTheme.kt      # 双主题与外观
 │  ├─ theme/UiScale.kt       # 缩放档位/吸附/百分比与预设文案（双主题主题设置共用）
 │  ├─ util/                  # EditorPrefs、诊断导出、缩略图/图片加载、XposedService 状态观察等
-│  ├─ editor/                # 卡面编辑器（包 com.cardpersonality.honor.ui.editor）
+│  ├─ editor/                # 卡面编辑器（包 io.github.ohmynfccard.ui.editor）
 │  │  ├─ EditorScreen.kt         # 入口：状态组装 + 预览/工作台/弹层挂载
 │  │  ├─ EditorModels.kt         # EditorTarget、ColorPickerRequest、EditorConsolePage
 │  │  ├─ EditorLogic.kt          # 颜色编解码、Sticker 列表 update/move、命名/字体摘要（纯函数）
@@ -82,7 +82,7 @@ app/src/main/java/com/cardpersonality/honor/
 │  └─ CardListShared.kt / AboutShared.kt / OpenSourceShared.kt / SharedThumbnails.kt / InjectionStatusShared.kt / LogExportShared.kt
 ├─ FaceRenderer.kt           # 卡面合成（预览 / 导出 / 钱包共用渲染管线）
 ├─ ImageProcessing.kt        # Lanczos3、背景模糊、缩放缓存等图像算法
-├─ FaceProvider.kt           # 只读 ContentProvider（authority: com.cardpersonality.honor.face）
+├─ FaceProvider.kt           # 只读 ContentProvider（authority: io.github.ohmynfccard.face）
 ├─ MainActivity.kt / SubpageActivities.kt
 app/src/main/resources/META-INF/xposed/   # API 102 模块元数据（module.prop / java_init.list / scope.list）
 app/src/main/assets/transit_logos/        # 交通联合贴纸预设官方标志
@@ -100,7 +100,7 @@ app/src/test/                             # JVM 单元测试
 
 ## 4. 硬性约束（违反即不可接受）
 
-1. **版本策略**：`versionCode` **永久固定为 1**，任何脚本、Gradle、CI、hook 都不得修改或自增；`versionName` 语义化递增，由维护者在发布时更新（应用内与引擎上报读取同一版本）。不要硬编码版本号到新的用户可见文案。
+1. **版本策略**：`versionCode` 由 `app/build.gradle.kts` 自动取 Git 提交数（`git rev-list --count HEAD`）生成；`versionName` 语义化递增，由维护者在发布时更新。
 2. **只做显示层替换**：禁止修改钱包 APK、数据目录中的业务数据、数据库、NFC/SE/支付数据或系统分区；OPPO / 小米路径仅允许在钱包自身私有目录下写入模块自己的缓存文件（见现有 `OppoBridge` / `XiaomiBridge` 约定）。不得改变支付、刷卡、乘车行为。
 3. **Fail-open**：所有 hook、桥接、捕获、上报路径都必须 `try/catch` 兜底；任何异常只允许导致「不换卡面」，绝不能让钱包崩溃、卡死或 ANR。无配置 / 模块停用时必须严格 no-op，保留钱包原生卡面。
 4. **线程与 ANR 安全**：禁止在钱包主线程做跨进程 IPC、Socket、磁盘 / 网络 IO 或图片编解码；`ProviderClient` 的缓存读取可在调用线程，强制刷新和 IPC 必须走内部工作线程；after-hook 中不得反射重入被 hook 的 getter（使用 `param.getResult()`、`CardIdentityExtractor(..., includeFaceUrl = false)`、ThreadLocal 重入保护）。渲染、压缩、桥接推送同样不得阻塞主线程。
@@ -151,9 +151,9 @@ app/src/test/                             # JVM 单元测试
 - **编辑器（`ui/editor/`）**：`EditorTarget` 与编辑器专属模型放 `EditorModels.kt`，不要搬回 `ui` 根包；纯计算放 `EditorLogic.kt` 并可单测。`EditorScreen` 只负责组装 `EditorSessionState` / `EditorOverlayState` / `EditorPresetState` 并挂载 `EditorPreviewHeader`、`EditorWorkbenchHost`、`EditorOverlaysHost`；状态必须随 `remember(target.key)` 重建。保存、图片/字体导入、ZIP/预设导入导出、底图获取等 IO 一律走 `EditorActions` / `EditorOriginalFaceEffects`，不要塞回 Composable；新增弹层挂到 `EditorOverlaysHost`，并保留 `retained*` 字段保证退出动画期间内容不消失。
 
 ### 诊断与日志
-- 日志 tag 使用 `CARD_PERSONALITY`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。
+- 日志 tag 使用 `OH_MY_NFC_CARD`（`HLog`）；诊断事件通过 `OpLog.record` 写入，保持 `时间|来源|操作|详情` 格式，内容必须脱敏。
 - 模块版本上报与 `BuildConfig.VERSION_NAME` 保持一致。
-- 模块激活状态统一以 `CardPersonalityApplication.xposedService != null` 为准（LSPosed 通过 `XposedProvider` 下发 binder；`onServiceBind` / `onServiceDied` 驱动 UI，Compose 用 `rememberXposedService()` 观察）。不要用本应用 `FaceProvider` 的 `CALL_PING` 判断激活——该 Provider 与本应用同进程，即使模块从未注入钱包也会返回成功；Hook 是否真正上报由报告状态 / 钱包桥接心跳另行判断。
+- 模块激活状态统一以 `OhMyNfcCardApplication.xposedService != null` 为准（LSPosed 通过 `XposedProvider` 下发 binder；`onServiceBind` / `onServiceDied` 驱动 UI，Compose 用 `rememberXposedService()` 观察）。不要用本应用 `FaceProvider` 的 `CALL_PING` 判断激活——该 Provider 与本应用同进程，即使模块从未注入钱包也会返回成功；Hook 是否真正上报由报告状态 / 钱包桥接心跳另行判断。
 
 ## 6. 验证要求
 
@@ -170,7 +170,7 @@ app/src/test/                             # JVM 单元测试
 - 提交信息遵循 Conventional Commits（`feat:` / `fix:` / `refactor:` / `perf:` / `chore:`），一次提交只做一件事，说明「为什么」。
 - 代码通过 **Pull Request** 合并到 `main`，**不要直接推送 `main`**；PR 描述写清改动、动机、测试方式（设备 / 系统 / 钱包版本）与截图或日志证据。
 - 不要提交：`build/`、APK、签名文件（`*.keystore` / `*.jks`）、`local.properties`、`work/`、`.idea/`、个人 Agent 配置目录（`.workbuddy/` 等已在 `.gitignore` 忽略，不要强制加入）。
-- 每次版本发布时：更新 `CHANGELOG.md`（Keep a Changelog 风格，按「新增 / 修复 / 优化」分类，当前处于 0.3.0 预发布系列时遵守文件头部的汇总约定）→ 更新 `app/build.gradle.kts` 的 `versionName`（`versionCode` 保持 1）→ 由维护者打 tag `vX.Y.Z` 触发 CI 生成 **Pre-release**。非维护者不要自行打 tag 或发布。
+- 每次版本发布时：更新 `CHANGELOG.md`（Keep a Changelog 风格，按「新增 / 修复 / 优化」分类，当前处于 0.3.0 预发布系列时遵守文件头部的汇总约定）→ 更新 `app/build.gradle.kts` 的 `versionName`（`versionCode` 自动跟随 Git 提交数）→ 由维护者打 tag `vX.Y.Z` 触发 CI 生成 **Pre-release**。非维护者不要自行打 tag 或发布。
 
 ## 8. 文档地图与已知提示
 

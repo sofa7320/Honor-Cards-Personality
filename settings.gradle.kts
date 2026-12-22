@@ -20,6 +20,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CardPersonality"
+rootProject.name = "OhMyNfcCard"
 include(":app")
 

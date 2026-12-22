@@ -44,7 +44,7 @@ pwsh -File scripts/build.ps1
 - 产物：`app/build/outputs/apk/debug/app-debug.apk`
 - 请勿在仓库中提交 `local.properties`、`build/`、`.gradle/`、APK、签名文件（已在 `.gitignore` 中忽略）。
 - 修改 `hook/` 或 `FaceProvider` 后，务必做一次真机验证或至少确认钱包冷启动无 ANR（见下）。
-- **`versionCode` 固定为 1，不要修改**；`versionName` 由维护者在发布时统一更新（当前 0.2.4）。
+- `versionCode` 由 Git 提交数自动生成。
 
 ## 代码约定
 
@@ -59,12 +59,12 @@ pwsh -File scripts/build.ps1
 ## 项目结构
 
 ```
-app/src/main/java/com/cardpersonality/honor/
+app/src/main/java/io/github/ohmynfccard/
 ├─ hook/             # Xposed 显示层 hook、Provider 客户端（跨进程异步）
 ├─ ui/               # Miuix 编辑面板（预览、滑杆、贴纸、字体、ZIP 入口）
 ├─ data/             # 配置模型（JSON）、FaceRepository、ZIP 导入导出
 ├─ FaceRenderer.kt   # 卡面合成（预览与导出共用同一渲染管线）
-└─ FaceProvider.kt   # 只读 ContentProvider（content://com.cardpersonality.honor.face）
+└─ FaceProvider.kt   # 只读 ContentProvider（content://io.github.ohmynfccard.face）
 ```
 
 架构、hook 清单、Provider 契约、线程/版本策略详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -126,7 +126,7 @@ chore: 构建/依赖/杂项
 
 ## 发版（维护者）
 
-- `versionCode` 永远为 1；只有 `versionName` 随版本递增。
+- `versionCode` 自动跟随 Git 提交数递增；`versionName` 由维护者随版本更新。
 - 每次 `versionName` 变更时：更新 `CHANGELOG.md` → 提交推送 `main` → 打 tag 并推送：
   ```bash
   git tag vX.Y.Z
@@ -135,7 +135,7 @@ chore: 构建/依赖/杂项
 - 推送 `v*` 标签后，Actions 的 `release` job 会：
   - 使用仓库 secrets 解码 keystore，执行 `:app:assembleRelease`（**release 签名**）；
   - 从 `CHANGELOG.md` 提取该版本小节生成 **Release 正文**（本次更新内容 + 安装说明 + 资产列表）；
-  - 发布 `CardPersonality-vX.Y.Z.apk`、`.sha256`、`NOTICE.md`。
+  - 发布 `OhMyNfcCard-vX.Y.Z.apk`、`.sha256`、`NOTICE.md`。
 - 签名密钥与 secrets 配置见 [docs/RELEASE.md](docs/RELEASE.md)。
 - 发版后核对 Release 正文与 APK 版本号（面板首页显示 `vX.Y.Z`）。
 

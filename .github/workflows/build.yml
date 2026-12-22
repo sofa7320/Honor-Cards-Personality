@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
         uses: actions/setup-java@v5
@@ -76,7 +78,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: CardPersonality-debug-apk
+          name: OhMyNfcCard-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -154,8 +156,8 @@ jobs:
           VERSION="$("$AAPT2" dump badging "$APK" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)"
           if [ -z "$VERSION" ]; then echo "versionName not found" >&2; exit 1; fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          cp "$APK" "CardPersonality-v${VERSION}.apk"
-          sha256sum "CardPersonality-v${VERSION}.apk" > "CardPersonality-v${VERSION}.apk.sha256"
+          cp "$APK" "OhMyNfcCard-v${VERSION}.apk"
+          sha256sum "OhMyNfcCard-v${VERSION}.apk" > "OhMyNfcCard-v${VERSION}.apk.sha256"
 
           # Release body = this version's section from CHANGELOG.md (+ install/asset notes).
           python3 - "$VERSION" <<'PY'
@@ -175,10 +177,10 @@ jobs:
               "- 需要 **root + LSPosed（Zygisk）**，作用域勾选 **荣耀钱包**（`com.hihonor.wallet`）。\n"
               "- 安装后：LSPosed 启用模块 → 先打开一次「药做卡面」面板（初始化跨进程通道）→ 重启对应钱包。\n"
               "- 本 Release 的 APK 为 **release 签名构建**；从旧版（debug 签名）升级前请先卸载旧版，之后同签名可直接覆盖升级。\n"
-              "- 版本号：`versionName` 见标题；`versionCode` 固定为 1。\n\n"
+              "- 版本号：`versionName` 见标题；`versionCode` 自动跟随 Git 提交数。\n\n"
               "## 资产\n\n"
-              f"- `CardPersonality-v{version}.apk`（release 签名）\n"
-              f"- `CardPersonality-v{version}.apk.sha256`（校验用）\n"
+              f"- `OhMyNfcCard-v{version}.apk`（release 签名）\n"
+              f"- `OhMyNfcCard-v{version}.apk.sha256`（校验用）\n"
               "- `NOTICE.md`（第三方组件与许可声明）\n"
           )
           io.open('RELEASE_NOTES.md', 'w', encoding='utf-8').write(body)
@@ -195,6 +197,6 @@ jobs:
           prerelease: true
           make_latest: false
           files: |
-            CardPersonality-v${{ env.VERSION }}.apk
-            CardPersonality-v${{ env.VERSION }}.apk.sha256
+            OhMyNfcCard-v${{ env.VERSION }}.apk
+            OhMyNfcCard-v${{ env.VERSION }}.apk.sha256
             NOTICE.md
