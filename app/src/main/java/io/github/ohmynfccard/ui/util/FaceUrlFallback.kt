@@ -69,8 +69,9 @@ object FaceUrlFallback {
                     target.delete()
                     null
                 } else {
-                    runCatching {
+                    try {
                         File(dir, "$sha.source").writeText("faceUrl-fallback", Charsets.UTF_8)
+                    } catch (_: Throwable) {
                     }
                     Log.i(TAG, "faceUrl fallback cached type=$type id=${id.take(8)} bytes=${target.length()}")
                     target
@@ -78,7 +79,7 @@ object FaceUrlFallback {
             }
         } catch (t: Throwable) {
             Log.w(TAG, "faceUrl fallback failed type=$type id=${id.take(8)}", t)
-            runCatching { target.delete() }
+            try { target.delete() } catch (_: Throwable) {}
             null
         }
     }
@@ -110,7 +111,7 @@ object FaceUrlFallback {
             }
             return true
         } finally {
-            runCatching { connection.disconnect() }
+            try { connection.disconnect() } catch (_: Throwable) {}
         }
     }
 

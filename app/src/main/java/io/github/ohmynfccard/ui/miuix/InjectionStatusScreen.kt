@@ -33,7 +33,6 @@ import io.github.ohmynfccard.ui.components.MiuixSymbolIcon
 import io.github.ohmynfccard.ui.components.collapseEnterTransition
 import io.github.ohmynfccard.ui.components.collapseExitTransition
 import io.github.ohmynfccard.ui.components.rememberExpandSetState
-import io.github.ohmynfccard.ui.util.OppoEngineStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card

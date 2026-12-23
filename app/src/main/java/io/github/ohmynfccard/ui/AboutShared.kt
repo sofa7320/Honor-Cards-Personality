@@ -1,7 +1,6 @@
 package io.github.ohmynfccard.ui
 
 import android.content.Context
-import androidx.compose.ui.res.painterResource
 import io.github.ohmynfccard.R
 
 /**

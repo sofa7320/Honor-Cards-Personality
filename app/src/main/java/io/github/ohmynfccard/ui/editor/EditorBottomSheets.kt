@@ -217,7 +217,7 @@ internal fun FontPickerBottomSheetBody(
                     item("custom") {
                         val customPath = sticker.customFontPath
                         val customName = runCatching {
-                            java.io.File(customPath!!).name
+                            java.io.File(customPath).name
                         }.getOrDefault("自定义字体")
                         val tf = remember(customPath) {
                             runCatching {

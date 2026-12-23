@@ -254,7 +254,7 @@ object CardAssetStore {
                 bitmap.recycle()
             }
         } finally {
-            runCatching { connection?.disconnect() }
+            try { connection?.disconnect() } catch (_: Throwable) {}
         }
     }
 
@@ -324,13 +324,10 @@ object CardAssetStore {
                 temp.delete()
                 return FaceRepository.ImportResult(null, "字体文件为空")
             }
-            val typeface = runCatching { Typeface.createFromFile(temp) }.getOrNull()
-                ?: run {
-                    temp.delete()
-                    return FaceRepository.ImportResult(null, "不是有效的字体文件")
-                }
-            @Suppress("UNUSED_VARIABLE")
-            val validated = typeface
+            if (runCatching { Typeface.createFromFile(temp) }.getOrNull() == null) {
+                temp.delete()
+                return FaceRepository.ImportResult(null, "不是有效的字体文件")
+            }
             if (!AtomicFiles.replace(temp, target)) {
                 temp.delete()
                 return FaceRepository.ImportResult(null, "保存字体失败")
@@ -339,7 +336,7 @@ object CardAssetStore {
             FaceRepository.ImportResult(target.absolutePath)
         } catch (t: Throwable) {
             Log.e(TAG, "font import failed uri=$uri", t)
-            runCatching { temp?.delete() }
+            try { temp?.delete() } catch (_: Throwable) {}
             FaceRepository.ImportResult(null, friendlyImportError(t))
         }
     }

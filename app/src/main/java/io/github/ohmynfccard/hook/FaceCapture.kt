@@ -84,11 +84,6 @@ object FaceCapture {
         }
     }
 
-    /** Round-23: editor open / back-to-panel — re-capture the current wallet face (incl. native). */
-    fun requestCapture(type: String, id: String) {
-        invalidate(type, id)
-    }
-
     /** Config change (config cleared / face changed): allow every registered card to re-capture. */
     fun invalidateAll() {
         try {
@@ -128,7 +123,7 @@ object FaceCapture {
             if (!backend.snapshotNeeded(type, id)) return false
             val key = "$type:$id"
             val last = modelNativeKeys[key]
-            nativeFaceKey == null || last != nativeFaceKey || last == null
+            nativeFaceKey == null || last != nativeFaceKey
         } catch (_: Throwable) {
             false
         }

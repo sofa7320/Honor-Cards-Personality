@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.util.Log
-import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.ImageView
 import java.util.WeakHashMap
@@ -143,7 +142,4 @@ object FaceEnforcer {
         }
         return out
     }
-
-    /** All currently registered views (diagnostics). */
-    fun registeredCount(): Int = targets.size
 }

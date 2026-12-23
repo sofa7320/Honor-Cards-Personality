@@ -36,8 +36,6 @@ object HookBridge {
         processName = value ?: ""
     }
 
-    fun isAttached(): Boolean = module != null
-
     /** Hooks [member] with [callback] via module.hook(executable).intercept(...). */
     fun hookMethod(member: Member, callback: MethodHook): MethodHook.Unhook? {
         val m = module ?: return null
@@ -45,7 +43,7 @@ object HookBridge {
         return try {
             val handle = m.hook(member).intercept { chain -> intercept(callback, chain) }
             hookedExecutables.add(member)
-            callback.createUnhook(member, handle)
+            callback.createUnhook(handle)
         } catch (t: Throwable) {
             log("hookMethod failed $member :: $t")
             null
@@ -111,7 +109,7 @@ open class MethodHook {
 
     fun callAfter(param: MethodHookParam) = afterHookedMethod(param)
 
-    fun createUnhook(member: Member, handle: Any?): Unhook = Unhook(member, handle)
+    fun createUnhook(handle: Any?): Unhook = Unhook(handle)
 
     class MethodHookParam {
         var method: Member? = null
@@ -128,25 +126,15 @@ open class MethodHook {
             throwable = null
             returnEarly = true
         }
-
-        fun getThrowable(): Throwable? = throwable
-
-        fun hasThrowable(): Boolean = throwable != null
-
-        fun setThrowable(t: Throwable?) {
-            throwable = t
-        }
     }
 
-    class Unhook(private val member: Member?, private val handle: Any?) {
+    class Unhook(private val handle: Any?) {
         fun unhook() {
             try {
                 (handle as? XposedInterface.HookHandle)?.unhook()
             } catch (_: Throwable) {
             }
         }
-
-        fun getMember(): Member? = member
     }
 }
 

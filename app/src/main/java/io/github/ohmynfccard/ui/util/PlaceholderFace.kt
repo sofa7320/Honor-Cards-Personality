@@ -41,7 +41,7 @@ object PlaceholderFace {
                 out.flush()
             }
             bitmap.recycle()
-            tmp.renameTo(target) || run {
+            if (!tmp.renameTo(target)) {
                 target.delete()
                 tmp.renameTo(target)
             }

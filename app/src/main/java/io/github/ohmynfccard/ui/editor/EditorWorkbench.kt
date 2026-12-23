@@ -534,14 +534,12 @@ internal fun EditorConsoleBody(
                         it.id == when (page) {
                             is EditorConsolePage.TextStudio -> page.stickerId
                             is EditorConsolePage.ImageStudio -> page.stickerId
-                            else -> ""
                         }
                     }
                     if (sticker != null) {
                         val sub = when (page) {
                             is EditorConsolePage.TextStudio -> page.subTab
                             is EditorConsolePage.ImageStudio -> page.subTab
-                            else -> 0
                         }
                         StickerStudioPanel(
                             spec = sticker,

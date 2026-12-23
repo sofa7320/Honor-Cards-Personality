@@ -12,7 +12,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.github.ohmynfccard.FaceRenderer
@@ -112,8 +112,9 @@ internal class EditorActions(
                 runCatching {
                     FaceRenderer.setExportScale(state.exportScale)
                     FaceRepository.saveCard(ctx, target.key, cfgToSave, target.walletPackage)
-                    runCatching {
+                    try {
                         OppoFaceUrlPush.push(ctx, target.key, target.walletPackage, target.faceUrl)
+                    } catch (_: Throwable) {
                     }
                     if (cfgToSave.imagePath != null) {
                         val export = FaceRepository.exportFileFor(
@@ -342,13 +343,14 @@ internal class EditorActions(
             state.importZipRunning = false
             val imported = result.config
             if (imported != null) {
-                runCatching {
+                try {
                     withContext(Dispatchers.IO) {
                         FaceRenderer.setExportScale(state.exportScale)
                         FaceRepository.saveCard(ctx, target.key, imported, target.walletPackage)
                         OppoFaceUrlPush.push(ctx, target.key, target.walletPackage, target.faceUrl)
                         FaceRepository.notifyWalletConfigChanged(ctx)
                     }
+                } catch (_: Throwable) {
                 }
                 state.cfg = imported
                 state.baseline = imported
@@ -696,10 +698,11 @@ internal fun EditorOriginalFaceEffects(
     LaunchedEffect(target.key, target.walletPackage) {
         if (!state.hasStoredCustomFace) {
             withContext(Dispatchers.IO) {
-                runCatching {
+                try {
                     OriginalSnapshotRefresh.refreshIfNeeded(
                         ctx, target.key.type, target.key.id,
                     )
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -708,10 +711,11 @@ internal fun EditorOriginalFaceEffects(
     LaunchedEffect(target.key, target.walletPackage, target.faceUrl) {
         // Let any opening Activity transition settle so background IO/IPC never hitches frame 1.
         delay(220L)
-        runCatching {
+        try {
             withContext(Dispatchers.IO) {
                 FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
             }
+        } catch (_: Throwable) {
         }
         val loaded = loadWalletFace(ctx, target)
         if (loaded.first != null) {
@@ -732,10 +736,11 @@ internal fun EditorOriginalFaceEffects(
         if (state.originalFacePath != null) return@LaunchedEffect
         repeat(10) {
             delay(1500)
-            runCatching {
+            try {
                 withContext(Dispatchers.IO) {
                     FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
                 }
+            } catch (_: Throwable) {
             }
             val found = loadWalletFace(ctx, target).first
             if (found != null) {
@@ -760,10 +765,11 @@ internal fun EditorOriginalFaceEffects(
     }
     LaunchedEffect(state.resumeRetryTick) {
         if (state.resumeRetryTick == 0 || state.originalFacePath != null) return@LaunchedEffect
-        runCatching {
+        try {
             withContext(Dispatchers.IO) {
                 FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
             }
+        } catch (_: Throwable) {
         }
         val found = loadWalletFace(ctx, target).first
         if (found != null && state.cfg.imagePath == null) {

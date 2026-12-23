@@ -240,15 +240,16 @@ object FaceRepository {
         val wallet = WalletScope.normalize(walletPackage)
         val scoped = WalletScope.configFileKey(key, wallet)
         val legacy = if (WalletScope.isHonor(wallet)) key.fileKey else null
+        val honorTypeConfig = if (WalletScope.isHonor(wallet)) store.types[key.type] else null
         return if (key.id == CardKey.TYPE_DEFAULT_ID) {
             store.types[scoped]
-                ?: if (WalletScope.isHonor(wallet)) store.types[key.type] else null
+                ?: honorTypeConfig
                 ?: legacy?.let { store.types[it] }
         } else {
             store.cards[scoped]
                 ?: legacy?.let { store.cards[it] }
                 ?: store.types[scoped]
-                ?: if (WalletScope.isHonor(wallet)) store.types[key.type] else null
+                ?: honorTypeConfig
         }
     }
 
@@ -445,8 +446,6 @@ object FaceRepository {
         val resolved = effective(ctx, type, id, walletPackage) ?: return "{}"
         return resolved.config.toJson().toString()
     }
-
-    fun allConfigsJson(ctx: Context): String = store(ctx).toJson().toString()
 
     // ------------------------------------------------------------------ reports
 
@@ -645,23 +644,14 @@ object FaceRepository {
 
     // ------------------------------------------------------------------ delegating facades (media & archive)
 
-    fun importSourceImage(ctx: Context, uri: Uri): String? =
-        CardAssetStore.importSourceImageOutcome(ctx, uri).path
-
     fun importSourceImageOutcome(ctx: Context, uri: Uri): ImportResult =
         CardAssetStore.importSourceImageOutcome(ctx, uri)
-
-    fun importStickerImage(ctx: Context, uri: Uri): String? =
-        CardAssetStore.importStickerImageOutcome(ctx, uri).path
 
     fun importStickerImageOutcome(ctx: Context, uri: Uri): ImportResult =
         CardAssetStore.importStickerImageOutcome(ctx, uri)
 
     fun importSampleImageOutcome(ctx: Context): ImportResult =
         CardAssetStore.importSampleImageOutcome(ctx)
-
-    fun importSampleImage(ctx: Context): String? =
-        CardAssetStore.importSampleImageOutcome(ctx).path
 
     fun originalsDir(ctx: Context): File = CardAssetStore.originalsDir(ctx)
 
@@ -700,9 +690,6 @@ object FaceRepository {
 
     fun importFontOutcome(ctx: Context, uri: Uri): ImportResult =
         CardAssetStore.importFontOutcome(ctx, uri)
-
-    fun importFont(ctx: Context, uri: Uri): String? =
-        CardAssetStore.importFontOutcome(ctx, uri).path
 
     fun exportCardZip(ctx: Context, key: CardKey, cfg: CardFaceConfig, title: String): ImportResult =
         CardArchiveManager.exportCardZip(ctx, key, cfg, title)

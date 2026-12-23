@@ -439,33 +439,6 @@ private const val CALL_ENGINE_HEARTBEAT = "engine_heartbeat"
      * installed (even with 0 cards / 0 hooks) so the panel can distinguish
      * "LSPosed scope not enabled / not injected" from "injected but no cards observed".
      */
-    /**
-     * Round-16: context-based heartbeat (used from the wallet's Application#onCreate hook, where the
-     * provider app context is definitely available). Returns true when the provider accepted it.
-     */
-    fun engineHeartbeatUsing(ctx: Context, json: String): Boolean {
-        return try {
-            val extras = Bundle().apply { putString(EXTRA_ENGINE, json) }
-            val result = ctx.contentResolver.call(Uri.parse(BASE_URI), CALL_ENGINE_HEARTBEAT, null, extras)
-            result?.getBoolean(EXTRA_OK, false) == true
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    /** Round-16: journal entry with an explicit context (heartbeat hook path). */
-    fun logOpUsing(ctx: Context, source: String, action: String, detail: String = "") {
-        try {
-            val extras = Bundle().apply {
-                putString(EXTRA_SOURCE, source)
-                putString(EXTRA_ACTION, action)
-                putString(EXTRA_DETAIL, detail)
-            }
-            ctx.contentResolver.call(Uri.parse(BASE_URI), CALL_OPLOG, null, extras)
-        } catch (_: Throwable) {
-        }
-    }
-
     fun engineHeartbeat(json: String) {
         try {
             executor.execute {

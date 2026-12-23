@@ -260,7 +260,7 @@ object CardArchiveManager {
             Log.e(TAG, "zip import failed uri=$uri", t)
             FaceRepository.CardZipImport(null, "导入失败：" + CardAssetStore.friendlyImportError(t))
         } finally {
-            runCatching { tempRoot.deleteRecursively() }
+            try { tempRoot.deleteRecursively() } catch (_: Throwable) {}
         }
     }
 
@@ -292,7 +292,7 @@ object CardArchiveManager {
                     return FaceRepository.ImportResult("Download/${FaceRepository.DOWNLOAD_EXPORT_DIR}/$fileName")
                 } catch (t: Throwable) {
                     Log.e(TAG, "MediaStore download write failed, trying fallback dir", t)
-                    runCatching { resolver.delete(uri, null, null) }
+                    try { resolver.delete(uri, null, null) } catch (_: Throwable) {}
                 }
             }
         }

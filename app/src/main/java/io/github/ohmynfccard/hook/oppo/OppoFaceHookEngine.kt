@@ -9,9 +9,6 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -106,11 +103,9 @@ object OppoFaceHookEngine {
     private val aidType = ConcurrentHashMap<String, String>()
 
     private val bitmapCache = ConcurrentHashMap<String, Bitmap>()
-    private val hiddenViews = Collections.synchronizedMap(WeakHashMap<View, String>())
 
     private val detected = ConcurrentHashMap<String, JSONObject>()
     private val lastReportAt = AtomicLong(0L)
-    private val observedLogCount = AtomicLong(0L)
     private val pairCount = AtomicLong(0L)
     private val captureCount = AtomicLong(0L)
     private val widgetHits = AtomicLong(0L)
@@ -140,7 +135,6 @@ object OppoFaceHookEngine {
     @Volatile private var daoHooksInstalled = false
     @Volatile private var heartbeatContext: android.content.Context? = null
     @Volatile private var applicationHookInstalled = false
-    private val retriesScheduled = AtomicBoolean(false)
 
     private const val CONFIG_CHANGED_ACTION = "io.github.ohmynfccard.CONFIG_CHANGED"
 
@@ -151,8 +145,6 @@ object OppoFaceHookEngine {
     private const val MAX_LOCAL_BYTES = 3 * 1024 * 1024
     private const val MAX_FACE_BYTES = 700 * 1024
     private const val MAX_FACE_LONG_SIDE = 1600
-    private const val OPPO_FACES_DIR = "oppo_faces"
-    private const val OPPO_MAP_FILE = "ohmynfccard_oppo_map.json"
 
     private val CARD_FACE_CONTAINERS = setOf(
         "com.finshell.finui.widget.atomic.FinBigCardFaceView",
@@ -291,12 +283,6 @@ object OppoFaceHookEngine {
     }
 
     private data class FaceMeta(val name: String, val type: String?, val balance: CardBalance?)
-
-    private data class MapEntry(val file: String, val fileKey: String, val version: Int)
-
-    /** url -> wallet-side replacement map (memory cache of the JSON on disk). */
-    private val urlToFile = ConcurrentHashMap<String, MapEntry>()
-    @Volatile private var mapLoaded = false
 
     /**
      * Active wallet-native custom faces: identity.fileKey -> existing local file path.
@@ -442,7 +428,7 @@ object OppoFaceHookEngine {
 
     /** After-hook entry: guarded against reentrancy (hooked getters re-invoked from within). */
     private fun recordModel(card: Any?, url: String, className: String, getterName: String) {
-        if (recording.get()) return
+        if (recording.get() == true) return
         recording.set(true)
         try {
             recordModelInner(card, url, className, getterName)
@@ -670,7 +656,7 @@ object OppoFaceHookEngine {
                     val unhook = attemptHook("entrance:${className.substringAfterLast('.')}#${method.name}") {
                         method.isAccessible = true
                         HookBridge.hookMethod(method, safeAfter("OPPO-entrance-$className-${method.name}") { param ->
-                            if (recording.get()) return@safeAfter
+                            if (recording.get() == true) return@safeAfter
                             recording.set(true)
                             try {
                                 val card = param.thisObject ?: return@safeAfter
@@ -773,7 +759,7 @@ object OppoFaceHookEngine {
                     val unhook = attemptHook("localimg:${className.substringAfterLast('.')}#setLocalImgPath") {
                         method.isAccessible = true
                         HookBridge.hookMethod(method, safeAfter("OPPO-localimg-$className") { param ->
-                            if (recording.get()) return@safeAfter
+                            if (recording.get() == true) return@safeAfter
                             recording.set(true)
                             try {
                                 val card = param.thisObject ?: return@safeAfter
@@ -1019,7 +1005,7 @@ object OppoFaceHookEngine {
      * no custom face, schedule an original-face snapshot (R2) for real card-face views.
      */
     private fun handleWidgetCall(param: MethodHook.MethodHookParam) {
-        val args = param.args ?: return
+        val args = param.args
         if (args.isEmpty()) return
         val host = param.thisObject
         val hostView = host as? View
@@ -1411,57 +1397,6 @@ object OppoFaceHookEngine {
             out
         } catch (_: Throwable) {
             null
-        }
-    }
-
-    private fun ensureMapLoaded() {
-        if (mapLoaded) return
-        synchronized(urlToFile) {
-            if (mapLoaded) return
-            mapLoaded = true
-            try {
-                val ctx = ProviderClient.appContext() ?: return
-                val file = File(ctx.filesDir, OPPO_MAP_FILE)
-                if (!file.isFile) return
-                val json = JSONObject(file.readText(Charsets.UTF_8))
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val url = keys.next()
-                    val o = json.optJSONObject(url) ?: continue
-                    val f = o.optString("file", "")
-                    if (f.isEmpty()) continue
-                    urlToFile[url] = MapEntry(
-                        file = f,
-                        fileKey = o.optString("fileKey", ""),
-                        version = o.optInt("version", 0),
-                    )
-                }
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    private fun persistMap() {
-        try {
-            val ctx = ProviderClient.appContext() ?: return
-            val json = JSONObject()
-            for ((url, entry) in urlToFile) {
-                json.put(
-                    url,
-                    JSONObject()
-                        .put("file", entry.file)
-                        .put("fileKey", entry.fileKey)
-                        .put("version", entry.version),
-                )
-            }
-            val file = File(ctx.filesDir, OPPO_MAP_FILE)
-            val tmp = File(file.absolutePath + ".tmp")
-            tmp.writeText(json.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                tmp.renameTo(file)
-            }
-        } catch (_: Throwable) {
         }
     }
 
@@ -1979,7 +1914,7 @@ object OppoFaceHookEngine {
             }
             val typeHint = daoTypeHint(className)
             val methods = cls.declaredMethods.filter { m ->
-                m.parameterCount == 0 && java.util.List::class.java.isAssignableFrom(m.returnType)
+                m.parameterCount == 0 && List::class.java.isAssignableFrom(m.returnType)
             }
             for (method in methods) {
                 val label = "dao:${className.substringAfterLast('.')}#${method.name}"

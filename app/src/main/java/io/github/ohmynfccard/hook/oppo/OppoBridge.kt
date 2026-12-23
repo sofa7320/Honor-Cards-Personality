@@ -522,8 +522,6 @@ object OppoBridge {
         return "file://" + file.absolutePath
     }
 
-    fun faceFile(identity: CardIdentity): File? = faceFileForRead(identity)
-
     /** Round-23/24: exact source-URL lookup (survives identity mismatch).
      *  Round-24: also checks the deterministic URL-hashed file so a face written by the wallet
      *  face-server process is visible in every other wallet process (shared app-private dir). */

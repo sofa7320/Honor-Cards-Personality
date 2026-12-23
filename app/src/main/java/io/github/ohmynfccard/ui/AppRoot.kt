@@ -70,17 +70,19 @@ fun OhMyNfcCardApp() {
             } else {
                 couiAboutListState to miuixAboutListState
             }
-            runCatching {
+            try {
                 dstHome.scrollToItem(
                     srcHome.firstVisibleItemIndex,
                     srcHome.firstVisibleItemScrollOffset,
                 )
+            } catch (_: Throwable) {
             }
-            runCatching {
+            try {
                 dstAbout.scrollToItem(
                     srcAbout.firstVisibleItemIndex,
                     srcAbout.firstVisibleItemScrollOffset,
                 )
+            } catch (_: Throwable) {
             }
             lastSyncedStyle = target
         }
@@ -90,9 +92,10 @@ fun OhMyNfcCardApp() {
     // does not stutter while scanning/resolving CJK & Latin font families.
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 FaceTypefaces.BUILT_IN_FAMILIES
                 FaceTypefaces.resolve(null, null, 700, false)
+            } catch (_: Throwable) {
             }
         }
     }

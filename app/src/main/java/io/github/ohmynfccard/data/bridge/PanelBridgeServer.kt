@@ -184,7 +184,7 @@ object PanelBridgeServer {
         } catch (_: Throwable) {
         } finally {
             clients.remove(client)
-            runCatching { client.socket.close() }
+            try { client.socket.close() } catch (_: Throwable) {}
         }
     }
 
@@ -362,19 +362,6 @@ object PanelBridgeServer {
         }
     }
 
-    /** Ask the wallet face server to re-list URLs (diagnostics only). */
-    fun probeWalletFaceServer(ctx: Context): List<String>? {
-        return try {
-            WalletFaceClient.urls()
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
-    fun requestOriginal(ctx: Context, type: String, id: String) {
-        broadcast("REQ_ORIGINAL\t$type\t$id")
-    }
-
     /** Reset/native face change — delete the cached original and ask the wallet to drop it. */
     fun refreshOriginal(ctx: Context, type: String, id: String) {
         try {
@@ -433,7 +420,7 @@ object PanelBridgeServer {
             }
         } catch (_: Throwable) {
             clients.remove(client)
-            runCatching { client.socket.close() }
+            try { client.socket.close() } catch (_: Throwable) {}
         }
     }
 
@@ -453,16 +440,6 @@ object PanelBridgeServer {
         }
 
     fun processes(ctx: Context): JSONArray = EngineProcessStore.processes(ctx)
-
-    /** Current-face snapshot bytes (hook-captured original) or null. */
-    fun originalBytes(ctx: Context, type: String, id: String): ByteArray? {
-        return try {
-            val file = File(File(ctx.filesDir, ORIGINALS_DIR), Hashing.sha256Hex("$type:$id") + ".jpg")
-            if (file.isFile && file.length() > 0L) file.readBytes() else null
-        } catch (_: Throwable) {
-            null
-        }
-    }
 
     // ================================================================ snapshot cache helpers
 

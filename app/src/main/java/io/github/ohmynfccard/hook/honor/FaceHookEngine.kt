@@ -390,7 +390,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
 
     /** H1 PRE: record only — never modify args, never skip the wallet's own load. */
     private fun onFaceChokePointPre(param: MethodHook.MethodHookParam) {
-        val args = param.args ?: return
+        val args = param.args
         val imageView = args.getOrNull(0) as? ImageView
         val source = args.getOrNull(1) as? String
         val identity = CardIdentityExtractor.of(args.getOrNull(2))
@@ -466,7 +466,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
      * wallet's placeholder/transform/listener/callback chain stays identical.
      */
     private fun substituteGlideSource(param: MethodHook.MethodHookParam) {
-        val args = param.args ?: return
+        val args = param.args
         val imageView = args.getOrNull(0) as? ImageView ?: return
         val ctx = args.getOrNull(1) as? Context ?: imageView.context
         if (isExcludedContext(ctx)) {
@@ -535,7 +535,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("mv1#a signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("mv1#a") { param ->
-            val identity = CardIdentityExtractor.of(param.args?.getOrNull(0)) ?: return@safeAfter
+            val identity = CardIdentityExtractor.of(param.args.getOrNull(0)) ?: return@safeAfter
             val resolved = ProviderClient.resolve(identity.type, identity.id) ?: return@safeAfter
             // re-cards correction: mv1#a must return an android.net.Uri so the hv1 preload key
             // (q0(card)+source) and p's cache lookup both point at our versioned content URI.
@@ -566,7 +566,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             override fun beforeHookedMethod(param: MethodHookParam?) {
                 try {
                     if (param == null) return
-                    val key = param.args?.getOrNull(0) as? String ?: return
+                    val key = param.args.getOrNull(0) as? String ?: return
                     if (!key.contains(ProviderClient.AUTHORITY)) return
                     val sinceChange = System.currentTimeMillis() - lastConfigChangeAt
                     if (sinceChange in 0..15_000L) {
@@ -594,7 +594,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         HLog.i("z79#d signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("z79#d") { param ->
             val bind = bindCount.incrementAndGet()
-            val holder = param.args?.getOrNull(0) ?: return@safeAfter
+            val holder = param.args.getOrNull(0) ?: return@safeAfter
             val root = viewRootOf(holder)
             val identity = root?.let { identityFromViewRoot(it) }
                 ?: cardObjectInHolder(holder)?.let { CardIdentityExtractor.of(it) }
@@ -608,14 +608,14 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
     private fun hookAdapterDataSet(cl: ClassLoader): MethodHook.Unhook? {
         val method = findWalletMethod(cl, CLASS_Z79) { m ->
             m.name == "f" && m.parameterTypes.size == 1 &&
-                java.util.List::class.java.isAssignableFrom(m.parameterTypes[0])
+                List::class.java.isAssignableFrom(m.parameterTypes[0])
         } ?: run {
             HLog.w("z79#f not found — dumping methods")
             dumpMethods(cl, CLASS_Z79, "f")
             return null
         }
         return HookBridge.hookMethod(method, safeAfter("z79#f") { param ->
-            val list = param.args?.getOrNull(0) as? Collection<*> ?: return@safeAfter
+            val list = param.args.getOrNull(0) as? Collection<*> ?: return@safeAfter
             val identities = ArrayList<CardIdentity>()
             for (item in list) {
                 CardIdentityExtractor.of(item)?.let {
@@ -644,7 +644,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("la8#a signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("la8#a") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val root = args.getOrNull(2) as? View ?: return@safeAfter
             if (isExcludedContext(root.context)) return@safeAfter
             val identity = CardIdentityExtractor.of(args.getOrNull(1)) ?: return@safeAfter
@@ -657,14 +657,14 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
     private fun hookHomeCardEntryData(cl: ClassLoader): MethodHook.Unhook? {
         val method = findWalletMethod(cl, CLASS_IA8) { m ->
             m.name.startsWith("setNewData") && m.parameterTypes.size == 1 &&
-                java.util.List::class.java.isAssignableFrom(m.parameterTypes[0])
+                List::class.java.isAssignableFrom(m.parameterTypes[0])
         } ?: run {
             HLog.w("ia8#setNewData not found — dumping methods")
             dumpMethods(cl, CLASS_IA8, "setNewData")
             return null
         }
         return HookBridge.hookMethod(method, safeAfter("ia8#setNewData") { param ->
-            val list = param.args?.firstOrNull { it is Collection<*> } as? Collection<*> ?: return@safeAfter
+            val list = param.args.firstOrNull { it is Collection<*> } as? Collection<*> ?: return@safeAfter
             var count = 0
             for (item in list) {
                 val identity = CardIdentityExtractor.of(item) ?: continue
@@ -793,7 +793,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             override fun beforeHookedMethod(param: MethodHook.MethodHookParam?) {
                 if (param == null) return
                 try {
-                    val args = param.args ?: return
+                    val args = param.args
                     val imageView = args.getOrNull(0) as? ImageView ?: return
                     val card = args.getOrNull(1) ?: return
                     val ctx = (args.getOrNull(2) as? Context) ?: imageView.context
@@ -1039,7 +1039,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("pi3#c signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("pi3#c") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val imageView = args.getOrNull(0) as? ImageView ?: return@safeAfter
             val ctx = (args.getOrNull(2) as? Context) ?: imageView.context
             if (isExcludedContext(ctx)) return@safeAfter
@@ -1075,7 +1075,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         return HookBridge.hookMethod(method, safeAfter("stack#setAdapter") { param ->
             stackRef = WeakReference(param.thisObject ?: return@safeAfter)
-            stackAdapterRef = WeakReference(param.args?.getOrNull(0) ?: return@safeAfter)
+            stackAdapterRef = WeakReference(param.args.getOrNull(0) ?: return@safeAfter)
             HLog.i("captured SwipeCardStackView + adapter for refresh")
         })
     }
@@ -1089,7 +1089,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         return HookBridge.hookMethod(method, safeAfter("pager#setAdapter") { param ->
             val pager = param.thisObject ?: return@safeAfter
-            val adapter = param.args?.getOrNull(0) ?: return@safeAfter
+            val adapter = param.args.getOrNull(0) ?: return@safeAfter
             pagerRefs.add(WeakReference(pager) to WeakReference(adapter))
             if (pagerRefs.size > 12) pagerRefs.removeAt(0)
             HLog.limWithSummary("pager_capture", 8) { "captured HwViewPager + adapter (${pagerRefs.size})" }
@@ -1112,7 +1112,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("to6#B signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("to6#B") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val holder = args.getOrNull(0) ?: return@safeAfter
             val card = args.getOrNull(1) ?: cardObjectInHolder(holder)
             val root = viewRootOf(holder)
@@ -1140,7 +1140,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("mv1#c signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("mv1#c") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val imageView = args.getOrNull(0) as? ImageView ?: return@safeAfter
             val card = args.getOrNull(1)
             val identity = CardIdentityExtractor.of(card) ?: return@safeAfter
@@ -1171,7 +1171,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("$className#$methodName signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("$className#$methodName") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val adapter = param.thisObject
             val position = args.getOrNull(1) as? Int ?: 0
             val root = args.getOrNull(0) as? View ?: adapter?.let { holderRootOf(it) }
@@ -1362,11 +1362,11 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         try {
             val adapter = stackAdapterRef?.get() ?: return
             val listField = adapter.javaClass.declaredFields.firstOrNull {
-                java.util.List::class.java.isAssignableFrom(it.type) && !java.lang.reflect.Modifier.isStatic(it.modifiers)
+                List::class.java.isAssignableFrom(it.type) && !java.lang.reflect.Modifier.isStatic(it.modifiers)
             }
             val fMethod = adapter.javaClass.methods.firstOrNull {
                 it.name == "f" && it.parameterCount == 1 &&
-                    java.util.List::class.java.isAssignableFrom(it.parameterTypes[0])
+                    List::class.java.isAssignableFrom(it.parameterTypes[0])
             }
             if (listField != null && fMethod != null) {
                 listField.isAccessible = true
@@ -1836,7 +1836,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             for (field in clazz.declaredFields) {
                 try {
                     if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
-                    if (!java.util.List::class.java.isAssignableFrom(field.type)) continue
+                    if (!List::class.java.isAssignableFrom(field.type)) continue
                     field.isAccessible = true
                     val list = field.get(adapter) as? List<*> ?: continue
                     if (position < 0 || position >= list.size) continue
@@ -2038,7 +2038,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                         if (resolved != null && !original.isNullOrEmpty()) {
                             sourceToFace[original] = resolved
                             HLog.limWithSummary("face_url_map", 10) {
-                                "mapped face URL -> ${resolved.fileKey} v=${resolved.version} (${identity?.fileKey})"
+                                "mapped face URL -> ${resolved.fileKey} v=${resolved.version} (${identity.fileKey})"
                             }
                         }
                         HLog.limWithSummary("face_getter", 10) {
