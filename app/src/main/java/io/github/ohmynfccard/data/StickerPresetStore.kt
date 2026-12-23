@@ -574,7 +574,7 @@ object StickerPresetStore {
             }
             PresetZipImport(finalPreset)
         } catch (t: Throwable) {
-            Log.e(TAG, "preset zip import failed uri=$uri", t)
+            Log.e(TAG, "preset zip import failed uri=${OpLog.maskUrl(uri.toString())}", t)
             PresetZipImport(null, "预设导入失败：" + CardAssetStore.friendlyImportError(t))
         } finally {
             try { tempRoot.deleteRecursively() } catch (_: Throwable) {}

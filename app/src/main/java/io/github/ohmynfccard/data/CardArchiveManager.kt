@@ -257,7 +257,7 @@ object CardArchiveManager {
             )
             FaceRepository.CardZipImport(FaceRepository.absolutize(ctx, relativeCfg))
         } catch (t: Throwable) {
-            Log.e(TAG, "zip import failed uri=$uri", t)
+            Log.e(TAG, "zip import failed uri=${OpLog.maskUrl(uri.toString())}", t)
             FaceRepository.CardZipImport(null, "导入失败：" + CardAssetStore.friendlyImportError(t))
         } finally {
             try { tempRoot.deleteRecursively() } catch (_: Throwable) {}

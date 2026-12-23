@@ -478,7 +478,7 @@ object OppoFaceHookEngine {
             OppoBridge.oplog(
                 "oppo",
                 "model-hit",
-                "first $className#$getterName id=${identity.id} type=${identity.type}",
+                "first $className#$getterName ${HLog.maskKey(identity.fileKey)}",
             )
         }
         // While a wallet-native custom face is active, report its local path as faceUrl: the
@@ -494,7 +494,7 @@ object OppoFaceHookEngine {
                 "oppo",
                 "model-record",
                 "#$n src=${className.substringAfterLast('.')}::$getterName " +
-                    "id=${identity.id} type=${identity.type} name=${meta.name} balance=${meta.balance?.amountCents ?: 0}",
+                    "${HLog.maskKey(identity.fileKey)} name=${meta.name} balance=${meta.balance?.amountCents ?: 0}",
             )
         }
     }
@@ -1132,7 +1132,7 @@ object OppoFaceHookEngine {
                 captureCount.incrementAndGet()
                 bumpSource("file")
                 OppoBridge.sendOriginal(identity.type, identity.id, bytes)
-                OppoBridge.oplog("oppo", "local-file-captured", "${identity.id} ${bytes.size}B")
+                OppoBridge.oplog("oppo", "local-file-captured", "${HLog.maskKey(identity.fileKey)} ${bytes.size}B")
             } else {
                 bumpSource("none")
             }
@@ -1178,7 +1178,7 @@ object OppoFaceHookEngine {
                     if (w <= 0 || h <= 0 || !view.isAttachedToWindow) {
                         val miss = rootCaptureMiss.incrementAndGet()
                         if (miss <= MAX_URL_LOGS) {
-                            OppoBridge.oplog("oppo", "capture-root-miss", "${identity.id} w=$w h=$h")
+                            OppoBridge.oplog("oppo", "capture-root-miss", "${HLog.maskKey(identity.fileKey)} w=$w h=$h")
                         }
                     } else {
                         val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
@@ -1189,7 +1189,7 @@ object OppoFaceHookEngine {
                 } catch (t: Throwable) {
                     val miss = rootCaptureMiss.incrementAndGet()
                     if (miss <= MAX_URL_LOGS) {
-                        OppoBridge.oplog("oppo", "capture-root-miss", "${identity.id} ${t.javaClass.simpleName}")
+                        OppoBridge.oplog("oppo", "capture-root-miss", "${HLog.maskKey(identity.fileKey)} ${t.javaClass.simpleName}")
                     }
                 }
             }, 48L)
@@ -1262,7 +1262,7 @@ object OppoFaceHookEngine {
             }
             view.viewTreeObserver.addOnPreDrawListener(listener)
             if (viewCaptureAttempts.get() <= MAX_URL_LOGS) {
-                OppoBridge.oplog("oppo", "capture-view-scheduled", "${identity.id} src=$source")
+                OppoBridge.oplog("oppo", "capture-view-scheduled", "${HLog.maskKey(identity.fileKey)} src=$source")
             }
         } catch (t: Throwable) {
             OppoBridge.oplog("oppo", "capture-view-fail", t.javaClass.simpleName)
@@ -1286,7 +1286,7 @@ object OppoFaceHookEngine {
                     OppoBridge.oplog(
                         "oppo",
                         "capture-view-ok",
-                        "${identity.id} src=$source bytes=${bytes.size}",
+                        "${HLog.maskKey(identity.fileKey)} src=$source bytes=${bytes.size}",
                     )
                 }
             }
@@ -1321,7 +1321,7 @@ object OppoFaceHookEngine {
             captureCount.incrementAndGet()
             bumpSource("bitmap")
             if (captureCount.get() <= MAX_URL_LOGS) {
-                OppoBridge.oplog("oppo", "capture-scheduled", "${identity.id} src=$source")
+                OppoBridge.oplog("oppo", "capture-scheduled", "${HLog.maskKey(identity.fileKey)} src=$source")
             }
         } catch (t: Throwable) {
             OppoBridge.oplog("oppo", "capture-fail", t.javaClass.simpleName)
@@ -1611,11 +1611,12 @@ object OppoFaceHookEngine {
 
     private fun noteReplace(identity: CardIdentity, label: String) {
         val n = replaceCount.incrementAndGet()
-        HLog.limWithSummary("oppo_replace_${identity.fileKey}", 8) {
-            "OPPO face replace $label: ${identity.fileKey} (n=$n)"
+        val safeKey = HLog.maskKey(identity.fileKey)
+        HLog.limWithSummary("oppo_replace_$safeKey", 8) {
+            "OPPO face replace $label: $safeKey (n=$n)"
         }
         if (n <= MAX_URL_LOGS) {
-            OppoBridge.oplog("oppo", "face-applied", "${identity.id} via=$label")
+            OppoBridge.oplog("oppo", "face-applied", "$safeKey via=$label")
         }
     }
 
@@ -1695,7 +1696,7 @@ object OppoFaceHookEngine {
                 detected.remove(k)
                 OppoBridge.oplog(
                     "oppo", "dedupe-type",
-                    "keep=${identity.type} drop=${v.optString("type")} id=${identity.id}",
+                    "keep=${identity.type} drop=${v.optString("type")} card=${HLog.maskKey(identity.fileKey)}",
                 )
             }
         }
@@ -1722,7 +1723,11 @@ object OppoFaceHookEngine {
             val keepNew = isAidIdentity(identity.id) && !isAidIdentity(oldIdentity)
             if (keepNew) {
                 detected.remove(duplicateKey)
-                OppoBridge.oplog("oppo", "dedupe", "keep=${identity.id} drop=$oldIdentity")
+                OppoBridge.oplog(
+                    "oppo",
+                    "dedupe",
+                    "keep=${HLog.maskKey(identity.fileKey)} drop=${HLog.maskKey("${identity.type}:$oldIdentity")}",
+                )
             } else {
                 // merge into the AID-preferred entry and update its current face/name/balance
                 try {
@@ -1733,7 +1738,11 @@ object OppoFaceHookEngine {
                     detected[duplicateKey] = duplicate
                 } catch (_: Throwable) {
                 }
-                OppoBridge.oplog("oppo", "dedupe", "keep=$oldIdentity drop=${identity.id}")
+                OppoBridge.oplog(
+                    "oppo",
+                    "dedupe",
+                    "keep=${HLog.maskKey("${identity.type}:$oldIdentity")} drop=${HLog.maskKey(identity.fileKey)}",
+                )
                 reportIfDue()
                 return
             }

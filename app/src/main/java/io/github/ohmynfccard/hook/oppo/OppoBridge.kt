@@ -276,7 +276,7 @@ object OppoBridge {
             faceVersions[fileKey] = version
             if (!faceUrl.isNullOrBlank()) registerUrlFace(faceUrl, file, fileKey)
             logPutOk(fileKey, faceUrl)
-            HLog.i("OPPO bridge: face stored $fileKey v=$version ${bytes.size}B")
+            HLog.i("OPPO bridge: face stored ${maskKeyForLog(fileKey)} v=$version ${bytes.size}B")
             configListener?.invoke()
         } catch (_: Throwable) {
         }

@@ -78,7 +78,7 @@ object FaceCapture {
             forced.add(key)
             captured.remove(key)
             if (now - last >= INVALIDATE_DEBOUNCE_MS) {
-                HLog.i("original capture invalidated $key")
+                HLog.i("original capture invalidated ${HLog.maskKey(key)}")
             }
         } catch (_: Throwable) {
         }
@@ -175,7 +175,7 @@ object FaceCapture {
             }
             view.viewTreeObserver.addOnPreDrawListener(listener)
             pendingListeners[view] = listener
-            HLog.limWithSummary("capture_sched", 6) { "original-face capture scheduled $key" }
+            HLog.limWithSummary("capture_sched", 6) { "original-face capture scheduled ${HLog.maskKey(key)}" }
         } catch (t: Throwable) {
             HLog.lim("capture_sched_fail", 3) { "capture schedule failed: ${t.javaClass.simpleName}: ${t.message}" }
         }

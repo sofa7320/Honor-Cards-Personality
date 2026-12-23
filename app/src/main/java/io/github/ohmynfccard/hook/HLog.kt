@@ -14,6 +14,12 @@ object HLog {
     const val TAG = "OH_MY_NFC_CARD"
     const val ALIVE = "OH_MY_NFC_CARD_ALIVE"
 
+    /** Log-safe face key (`[wallet|]type:****<last4>`); raw card identities must never be logged. */
+    fun maskKey(fileKey: String): String = io.github.ohmynfccard.data.OpLog.maskKey(fileKey)
+
+    /** Log-safe URL: length + host + short hash, never query/path values. */
+    fun maskUrl(raw: String?): String = io.github.ohmynfccard.data.OpLog.maskUrl(raw)
+
     private val counters = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     fun i(msg: String) {

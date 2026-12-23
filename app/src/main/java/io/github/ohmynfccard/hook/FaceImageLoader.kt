@@ -72,7 +72,7 @@ object FaceImageLoader {
                     }
                 }
             } catch (t: Throwable) {
-                HLog.w("face load failed ${face.fileKey}: ${t.javaClass.simpleName}: ${t.message}; trying disk cache")
+                HLog.w("face load failed ${HLog.maskKey(face.fileKey)}: ${t.javaClass.simpleName}: ${t.message}; trying disk cache")
             }
             if (bitmap == null) {
                 bitmap = try {
@@ -85,7 +85,7 @@ object FaceImageLoader {
                     null
                 }
                 if (bitmap != null) {
-                    HLog.i("face loaded from wallet disk cache ${face.fileKey} v=${face.version}")
+                    HLog.i("face loaded from wallet disk cache ${HLog.maskKey(face.fileKey)} v=${face.version}")
                 }
             }
             val loaded: Bitmap? = bitmap

@@ -6,6 +6,7 @@ import android.util.Log
 import io.github.ohmynfccard.data.CardKey
 import io.github.ohmynfccard.data.FaceRepository
 import io.github.ohmynfccard.data.Hashing
+import io.github.ohmynfccard.data.OpLog
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -73,12 +74,12 @@ object FaceUrlFallback {
                         File(dir, "$sha.source").writeText("faceUrl-fallback", Charsets.UTF_8)
                     } catch (_: Throwable) {
                     }
-                    Log.i(TAG, "faceUrl fallback cached type=$type id=${id.take(8)} bytes=${target.length()}")
+                    Log.i(TAG, "faceUrl fallback cached ${OpLog.maskKey("$type:$id")} bytes=${target.length()}")
                     target
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "faceUrl fallback failed type=$type id=${id.take(8)}", t)
+            Log.w(TAG, "faceUrl fallback failed ${OpLog.maskKey("$type:$id")}", t)
             try { target.delete() } catch (_: Throwable) {}
             null
         }

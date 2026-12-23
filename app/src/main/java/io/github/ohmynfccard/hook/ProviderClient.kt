@@ -261,8 +261,8 @@ private const val CALL_ENGINE_HEARTBEAT = "engine_heartbeat"
             loggedOkVersion = parsed.globalVersion
             HLog.i("PROVIDER_OK config version=${parsed.globalVersion} " +
                 "cards=${parsed.cards.size} types=${parsed.types.size}")
-            HLog.i("PROVIDER_KEYS ${parsed.cards.keys.joinToString(",")} " +
-                "types=${parsed.types.keys.joinToString(",")}")
+            HLog.i("PROVIDER_KEYS ${parsed.cards.keys.joinToString(",") { HLog.maskKey(it) }} " +
+                "types=${parsed.types.keys.joinToString(",") { HLog.maskKey(it) }}")
         }
         return parsed
     }
@@ -377,7 +377,7 @@ private const val CALL_ENGINE_HEARTBEAT = "engine_heartbeat"
             }
             val result = ctx.contentResolver.call(Uri.parse(BASE_URI), CALL_REPORT, null, extras)
             val ok = result?.getBoolean(EXTRA_OK, false) == true
-            HLog.lim("report_ok", 5) { "report: ok=$ok cards=${cardsJson.take(200)}" }
+            HLog.lim("report_ok", 5) { "report: ok=$ok bytes=${cardsJson.length}" }
             if (ok) maybePushLspLog()
             ok
         } catch (t: Throwable) {

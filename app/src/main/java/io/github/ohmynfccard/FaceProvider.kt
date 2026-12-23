@@ -340,7 +340,7 @@ class FaceProvider : ContentProvider() {
         try {
             AtomicFiles.writeBytes(file, data)
             FaceImageLoader.evict(file.absolutePath)
-            Log.i(TAG, "saveOriginalFace $type bytes=${data.size} (key=${file.name})")
+            Log.i(TAG, "saveOriginalFace $type bytes=${data.size} (${OpLog.maskKey("$type:$id")})")
             OpLog.record(ctx, "bridge", "original-ok", "${OpLog.maskKey("$type:$id")} source=$source bytes=${data.size}")
             out.putBoolean(EXTRA_OK, true)
             out.putBoolean(EXTRA_SKIPPED, false)

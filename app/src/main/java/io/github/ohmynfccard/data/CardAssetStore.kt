@@ -79,11 +79,11 @@ object CardAssetStore {
                 true
             } ?: false
             if (!opened) {
-                Log.e(TAG, "import failed uri=$uri: cannot open stream")
+                Log.e(TAG, "import failed uri=${OpLog.maskUrl(uri.toString())}: cannot open stream")
                 return FaceRepository.ImportResult(null, "无法读取所选文件")
             }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                Log.e(TAG, "import failed uri=$uri: unsupported image (w=${bounds.outWidth}, h=${bounds.outHeight})")
+                Log.e(TAG, "import failed uri=${OpLog.maskUrl(uri.toString())}: unsupported image (w=${bounds.outWidth}, h=${bounds.outHeight})")
                 return FaceRepository.ImportResult(null, "不支持的图片格式")
             }
             var sample = 1
@@ -96,7 +96,7 @@ object CardAssetStore {
             val bitmap = resolver.openInputStream(uri)?.use {
                 BitmapFactory.decodeStream(it, null, opts)
             } ?: run {
-                Log.e(TAG, "import failed uri=$uri: decode returned null (sample=$sample)")
+                Log.e(TAG, "import failed uri=${OpLog.maskUrl(uri.toString())}: decode returned null (sample=$sample)")
                 return FaceRepository.ImportResult(null, "图片解码失败")
             }
             val path = try {
@@ -105,13 +105,13 @@ object CardAssetStore {
                 bitmap.recycle()
             }
             if (path == null) {
-                Log.e(TAG, "import failed uri=$uri: could not write output")
+                Log.e(TAG, "import failed uri=${OpLog.maskUrl(uri.toString())}: could not write output")
                 FaceRepository.ImportResult(null, "保存图片失败")
             } else {
                 FaceRepository.ImportResult(path)
             }
         } catch (t: Throwable) {
-            Log.e(TAG, "import failed uri=$uri", t)
+            Log.e(TAG, "import failed uri=${OpLog.maskUrl(uri.toString())}", t)
             FaceRepository.ImportResult(null, friendlyImportError(t))
         }
     }
@@ -335,7 +335,7 @@ object CardAssetStore {
             FaceTypefaces.invalidate()
             FaceRepository.ImportResult(target.absolutePath)
         } catch (t: Throwable) {
-            Log.e(TAG, "font import failed uri=$uri", t)
+            Log.e(TAG, "font import failed uri=${OpLog.maskUrl(uri.toString())}", t)
             try { temp?.delete() } catch (_: Throwable) {}
             FaceRepository.ImportResult(null, friendlyImportError(t))
         }
