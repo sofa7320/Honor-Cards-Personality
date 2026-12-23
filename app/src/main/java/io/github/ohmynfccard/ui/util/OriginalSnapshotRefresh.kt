@@ -34,11 +34,6 @@ object OriginalSnapshotRefresh {
         val previous = lastRefresh[key] ?: 0L
         if (now - previous < debounceMs) return
         lastRefresh[key] = now
-        runCatching { FaceRepository.refreshOriginalSnapshots(ctx, type, id) }
-    }
-
-    /** Refreshes [cards] that are NOT customized by the panel (wallet-native faces stay live). */
-    fun refreshUncustomized(ctx: Context, cards: List<Pair<String, String>>) {
-        for ((type, id) in cards) refreshIfNeeded(ctx, type, id)
+        try { FaceRepository.refreshOriginalSnapshots(ctx, type, id) } catch (_: Throwable) {}
     }
 }

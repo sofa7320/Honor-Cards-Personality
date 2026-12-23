@@ -40,15 +40,6 @@ data class EngineProcess(
             heartbeatAgeMs <= 60 * 60_000L -> "${heartbeatAgeMs / 60_000L} 分钟前"
             else -> "${heartbeatAgeMs / 3_600_000L} 小时前"
         }
-
-    val classesSummary: String
-        get() = if (classProbes.isEmpty()) {
-            "类探测：无数据"
-        } else {
-            "类探测：" + classProbes.entries.joinToString(" ") { (name, found) ->
-                name + "=" + if (found) "✓" else "✗"
-            }
-        }
 }
 
 /**

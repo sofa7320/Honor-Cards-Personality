@@ -63,19 +63,6 @@ object WalletPackages {
         }
     }
 
-    fun isInstalled(ctx: Context, packageName: String): Boolean =
-        installed(ctx).any { it.packageName == packageName }
-
-    /** "com.hihonor.wallet", "com.a / com.b", or a hint when none is installed. */
-    fun detectedPackagesLabel(ctx: Context): String {
-        val packages = installed(ctx).map { it.packageName }
-        return if (packages.isEmpty()) {
-            "未检测到已安装的受支持钱包"
-        } else {
-            packages.joinToString(" / ")
-        }
-    }
-
     fun displayName(packageName: String): String = when (packageName) {
         HONOR -> "荣耀钱包"
         OPPO -> "欧加钱包"

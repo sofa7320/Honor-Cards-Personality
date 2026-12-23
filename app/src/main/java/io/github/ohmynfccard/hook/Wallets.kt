@@ -101,10 +101,4 @@ object Wallets {
         val pkg = key.substring(0, idx)
         return if (isKnown(pkg)) pkg to key.substring(idx + 1) else HONOR to key
     }
-
-    /** True when [key] already carries an explicit wallet package prefix. */
-    fun hasWalletPrefix(key: String): Boolean {
-        val idx = key.indexOf(KEY_SEPARATOR)
-        return idx > 0 && isKnown(key.substring(0, idx))
-    }
 }

@@ -1,7 +1,6 @@
 package io.github.ohmynfccard.hook
 
 import android.view.View
-import android.widget.ImageView
 import io.github.ohmynfccard.data.CardKey
 import io.github.ohmynfccard.data.CardTypes
 import java.lang.reflect.Method
@@ -240,7 +239,4 @@ object CardIdentityExtractor {
             "0x" + Integer.toHexString(id)
         }
     }
-
-    /** True when [view] is an ImageView (subclasses included). */
-    fun asImageView(view: View?): ImageView? = view as? ImageView
 }

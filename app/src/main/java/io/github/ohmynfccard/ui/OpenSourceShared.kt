@@ -12,6 +12,18 @@ internal data class OpenSourceEntry(
 
 internal val OPEN_SOURCE_ENTRIES = listOf(
     OpenSourceEntry(
+        name = "LSPosed",
+        summary = "Xposed 框架与模块加载",
+        url = "https://github.com/LSPosed/LSPosed",
+        version = BuildConfig.LIBXPOSED_VERSION,
+    ),
+    OpenSourceEntry(
+        name = "DexKit",
+        summary = "dex 运行时解析库，用于查找被混淆的类、方法或属性",
+        url = "https://github.com/LuckyPray/DexKit",
+        version = BuildConfig.DEXKIT_VERSION,
+    ),
+    OpenSourceEntry(
         name = "Miuix",
         summary = "HyperOS 风格 Compose 组件库",
         url = "https://github.com/compose-miuix-ui/miuix",
@@ -30,14 +42,8 @@ internal val OPEN_SOURCE_ENTRIES = listOf(
         version = BuildConfig.BACKDROP_VERSION,
     ),
     OpenSourceEntry(
-        name = "LSPosed",
-        summary = "Xposed 框架与模块加载",
-        url = "https://github.com/LSPosed/LSPosed",
-        version = BuildConfig.LIBXPOSED_VERSION,
-    ),
-    OpenSourceEntry(
         name = "卡面工坊",
-        summary = "为我提供了小米智能卡卡面自定义支持",
+        summary = "提供了小米智能卡卡面自定义支持",
         url = "https://github.com/MiamBao/cardface-miuix",
     ),
 )

@@ -1,6 +1,8 @@
 package io.github.ohmynfccard.ui.editor
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,7 +14,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.github.ohmynfccard.FaceRenderer
@@ -28,6 +31,8 @@ import io.github.ohmynfccard.ui.util.FaceUrlFallback
 import io.github.ohmynfccard.ui.util.OppoFaceUrlPush
 import io.github.ohmynfccard.ui.util.OriginalSnapshotRefresh
 import io.github.ohmynfccard.ui.util.PlaceholderFace
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,6 +60,7 @@ internal class EditorActions(
     var stickerPicker: ActivityResultLauncher<PickVisualMediaRequest>? = null
     var fontPicker: ActivityResultLauncher<Array<String>>? = null
     var cardZipPicker: ActivityResultLauncher<Array<String>>? = null
+    var cardZipSaveLauncher: ActivityResultLauncher<String>? = null
     var presetZipPicker: ActivityResultLauncher<Array<String>>? = null
 
     fun setSnapEnabled(value: Boolean) {
@@ -112,8 +118,9 @@ internal class EditorActions(
                 runCatching {
                     FaceRenderer.setExportScale(state.exportScale)
                     FaceRepository.saveCard(ctx, target.key, cfgToSave, target.walletPackage)
-                    runCatching {
+                    try {
                         OppoFaceUrlPush.push(ctx, target.key, target.walletPackage, target.faceUrl)
+                    } catch (_: Throwable) {
                     }
                     if (cfgToSave.imagePath != null) {
                         val export = FaceRepository.exportFileFor(
@@ -285,25 +292,104 @@ internal class EditorActions(
         }
     }
 
-    fun exportCurrentCardZip() {
+    fun openExportZipDialog() {
+        if (state.exportZipRunning) return
+        overlays.showExportZipDialog = true
+    }
+
+    fun dismissExportZipDialog() {
+        overlays.showExportZipDialog = false
+    }
+
+    fun saveCardZip() {
+        overlays.showExportZipDialog = false
+        if (state.exportZipRunning) return
+        val launcher = cardZipSaveLauncher
+        if (launcher == null) {
+            Toast.makeText(ctx, "无法打开文件保存器", Toast.LENGTH_SHORT).show()
+            return
+        }
+        runCatching {
+            launcher.launch(FaceRepository.defaultCardZipFileName(target.key, target.title))
+        }.onFailure {
+            Toast.makeText(ctx, "无法打开文件保存器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun onCardZipSaveUri(uri: Uri?) {
+        if (uri == null || state.exportZipRunning) return
+        state.exportZipRunning = true
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        FaceRepository.exportCardZipToUri(
+                            ctx, uri, target.key, state.cfg, target.title,
+                        )
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        FaceRepository.ImportResult(
+                            null,
+                            "保存失败：" + t.javaClass.simpleName +
+                                (t.message?.let { "：" + it.take(120) } ?: ""),
+                        )
+                    }
+                }
+                if (result.ok) {
+                    Toast.makeText(ctx, "卡面配置已保存", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(ctx, result.error ?: "保存失败", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                state.exportZipRunning = false
+            }
+        }
+    }
+
+    fun shareCardZip() {
+        overlays.showExportZipDialog = false
         if (state.exportZipRunning) return
         state.exportZipRunning = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    FaceRepository.exportCardZip(ctx, target.key, state.cfg, target.title)
-                }.getOrElse { t ->
-                    FaceRepository.ImportResult(
-                        null,
-                        t.javaClass.simpleName + (t.message?.let { "：" + it.take(120) } ?: ""),
-                    )
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    try {
+                        FaceRepository.exportCardZipToCache(ctx, target.key, state.cfg, target.title)
+                    } catch (c: CancellationException) {
+                        throw c
+                    } catch (t: Throwable) {
+                        FaceRepository.ImportResult(
+                            null,
+                            "生成分享文件失败：" + t.javaClass.simpleName +
+                                (t.message?.let { "：" + it.take(120) } ?: ""),
+                        )
+                    }
                 }
-            }
-            state.exportZipRunning = false
-            if (result.ok) {
-                Toast.makeText(ctx, "已导出可编辑卡面：" + result.path, Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(ctx, "导出失败：" + (result.error ?: "未知错误"), Toast.LENGTH_LONG).show()
+                val error = if (result.ok && result.path != null) {
+                    runCatching {
+                        val uri = FileProvider.getUriForFile(
+                            ctx, "${ctx.packageName}.fileprovider", File(result.path),
+                        )
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/zip"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = Intent.createChooser(send, "分享卡面配置")
+                        if (ctx !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        ctx.startActivity(chooser)
+                    }.exceptionOrNull()?.let { t ->
+                        "分享失败：" + (t.message?.take(120) ?: t.javaClass.simpleName)
+                    }
+                } else {
+                    result.error ?: "生成分享文件失败"
+                }
+                if (error != null) {
+                    Toast.makeText(ctx, error, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                state.exportZipRunning = false
             }
         }
     }
@@ -342,13 +428,14 @@ internal class EditorActions(
             state.importZipRunning = false
             val imported = result.config
             if (imported != null) {
-                runCatching {
+                try {
                     withContext(Dispatchers.IO) {
                         FaceRenderer.setExportScale(state.exportScale)
                         FaceRepository.saveCard(ctx, target.key, imported, target.walletPackage)
                         OppoFaceUrlPush.push(ctx, target.key, target.walletPackage, target.faceUrl)
                         FaceRepository.notifyWalletConfigChanged(ctx)
                     }
+                } catch (_: Throwable) {
                 }
                 state.cfg = imported
                 state.baseline = imported
@@ -650,6 +737,9 @@ internal fun rememberEditorActions(
     val cardZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         actions.onCardZipPicked(it)
     }
+    val cardZipSaveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> actions.onCardZipSaveUri(uri) }
     val presetZipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         actions.onPresetZipPicked(it)
     }
@@ -657,6 +747,7 @@ internal fun rememberEditorActions(
     actions.stickerPicker = stickerPicker
     actions.fontPicker = fontPicker
     actions.cardZipPicker = cardZipPicker
+    actions.cardZipSaveLauncher = cardZipSaveLauncher
     actions.presetZipPicker = presetZipPicker
     return actions
 }
@@ -696,10 +787,11 @@ internal fun EditorOriginalFaceEffects(
     LaunchedEffect(target.key, target.walletPackage) {
         if (!state.hasStoredCustomFace) {
             withContext(Dispatchers.IO) {
-                runCatching {
+                try {
                     OriginalSnapshotRefresh.refreshIfNeeded(
                         ctx, target.key.type, target.key.id,
                     )
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -708,10 +800,11 @@ internal fun EditorOriginalFaceEffects(
     LaunchedEffect(target.key, target.walletPackage, target.faceUrl) {
         // Let any opening Activity transition settle so background IO/IPC never hitches frame 1.
         delay(220L)
-        runCatching {
+        try {
             withContext(Dispatchers.IO) {
                 FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
             }
+        } catch (_: Throwable) {
         }
         val loaded = loadWalletFace(ctx, target)
         if (loaded.first != null) {
@@ -732,10 +825,11 @@ internal fun EditorOriginalFaceEffects(
         if (state.originalFacePath != null) return@LaunchedEffect
         repeat(10) {
             delay(1500)
-            runCatching {
+            try {
                 withContext(Dispatchers.IO) {
                     FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
                 }
+            } catch (_: Throwable) {
             }
             val found = loadWalletFace(ctx, target).first
             if (found != null) {
@@ -760,10 +854,11 @@ internal fun EditorOriginalFaceEffects(
     }
     LaunchedEffect(state.resumeRetryTick) {
         if (state.resumeRetryTick == 0 || state.originalFacePath != null) return@LaunchedEffect
-        runCatching {
+        try {
             withContext(Dispatchers.IO) {
                 FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
             }
+        } catch (_: Throwable) {
         }
         val found = loadWalletFace(ctx, target).first
         if (found != null && state.cfg.imagePath == null) {

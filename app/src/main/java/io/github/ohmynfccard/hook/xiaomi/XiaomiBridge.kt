@@ -806,8 +806,6 @@ internal object XiaomiBridge {
 
     // ================================================================ helpers
 
-    fun configSnapshot(): String = configJson
-
     private fun sha256Hex(text: String): String = try {
         Hashing.sha256Hex(text)
     } catch (_: Throwable) {

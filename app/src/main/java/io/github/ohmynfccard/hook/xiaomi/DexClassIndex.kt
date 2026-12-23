@@ -143,17 +143,6 @@ class DexClassIndex private constructor(
         /** Explicit file variant (unit tests, diagnostics): accepts `.dex`, `.apk`, `.zip`, `.jar`. */
         fun fromFiles(files: List<File>): DexClassIndex = build(files, System.nanoTime())
 
-        /** Parses one already-read dex blob (used by tests/instrumentation). */
-        fun fromDexBytes(name: String, bytes: ByteArray): DexClassIndex {
-            val started = System.nanoTime()
-            val refs = try {
-                DexReader(name, bytes).parse()
-            } catch (_: Throwable) {
-                emptyList<ClassRef>()
-            }
-            return finish(refs, dexCount = 1, started, emptyList())
-        }
-
         private fun build(files: List<File>, started: Long): DexClassIndex {
             val refs = ArrayList<ClassRef>()
             val failed = ArrayList<String>()
@@ -298,13 +287,6 @@ class DexClassIndex private constructor(
             }
             return null
         }
-
-        internal fun descriptorToBinary(descriptor: String): String =
-            if (descriptor.length >= 2 && descriptor.startsWith("L") && descriptor.endsWith(";")) {
-                descriptor.substring(1, descriptor.length - 1).replace('/', '.')
-            } else {
-                descriptor.replace('/', '.')
-            }
 
         internal fun normalizeDescriptor(name: String): String = when {
             name.isEmpty() -> name

@@ -33,7 +33,7 @@ object AtomicFiles {
             }
             replace(tmp, target)
         } catch (t: Throwable) {
-            runCatching { tmp.delete() }
+            try { tmp.delete() } catch (_: Throwable) {}
             throw t
         }
     }
@@ -50,13 +50,14 @@ object AtomicFiles {
             tmp.delete()
             true
         } catch (_: Throwable) {
-            runCatching { tmp.delete() }
+            try { tmp.delete() } catch (_: Throwable) {}
             false
         }
     }
 
     fun tempFileFor(target: File): File {
         val id = seq.incrementAndGet()
+        @Suppress("DEPRECATION")
         val tid = Thread.currentThread().id
         return File(target.parentFile, ".${target.name}.${tid}.${id}.tmp")
     }

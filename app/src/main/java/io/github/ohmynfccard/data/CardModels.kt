@@ -328,12 +328,7 @@ data class CardFaceConfig(
         put("hasCustomFace", hasCustomFace)
     }
 
-    fun isEmptyCustomization(): Boolean =
-        imagePath == null && stickers.isEmpty() && hiddenAppElements.isEmpty() && !bgBlurEnabled
-
     companion object {
-        val EMPTY = CardFaceConfig()
-
         fun fromJson(o: JSONObject): CardFaceConfig {
             val stickers = ArrayList<StickerSpec>()
             val arr = o.optJSONArray("stickers")

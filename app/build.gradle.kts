@@ -5,17 +5,14 @@ plugins {
 }
 
 // versionCode 跟随 Git 提交数自动递增
-fun gitCommitCount(): Int {
-    return try {
-        val process = ProcessBuilder("git", "rev-list", "--count", "HEAD")
-            .directory(rootDir)
-            .redirectErrorStream(true)
-            .start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
-        if (process.waitFor() == 0) output.toIntOrNull()?.coerceAtLeast(1) ?: 1 else 1
-    } catch (_: Exception) {
-        1
-    }
+val gitCommitCount: Int = try {
+    providers.exec {
+        workingDir = rootDir
+        commandLine("git", "rev-list", "--count", "HEAD")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
+} catch (_: Exception) {
+    1
 }
 
 android {
@@ -34,18 +31,19 @@ android {
         ndk {
             abiFilters += "arm64-v8a"
         }
-        versionCode = gitCommitCount()
+        versionCode = gitCommitCount
         versionName = "1.0.0-beta.0"
 
+        val libxposedVersion = libs.versions.libxposed.get()
+        val dexkitVersion = libs.versions.dexkit.get()
         val miuixVersion = libs.versions.miuix.get()
         val couiVersion = libs.versions.coui.get()
         val backdropVersion = libs.versions.backdrop.get()
-        val shapesVersion = libs.versions.shapes.get()
-        val libxposedVersion = libs.versions.libxposed.get()
+        buildConfigField("String", "LIBXPOSED_VERSION", "\"$libxposedVersion\"")
+        buildConfigField("String", "DEXKIT_VERSION", "\"$dexkitVersion\"")
         buildConfigField("String", "MIUIX_VERSION", "\"$miuixVersion\"")
         buildConfigField("String", "COUI_VERSION", "\"$couiVersion\"")
         buildConfigField("String", "BACKDROP_VERSION", "\"$backdropVersion\"")
-        buildConfigField("String", "LIBXPOSED_VERSION", "\"$libxposedVersion\"")
     }
 
     buildFeatures {

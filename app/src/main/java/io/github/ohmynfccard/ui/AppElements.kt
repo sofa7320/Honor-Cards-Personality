@@ -1,6 +1,5 @@
 package io.github.ohmynfccard.ui
 
-import io.github.ohmynfccard.data.CardTypes
 
 /**
  * Wallet-drawn overlay elements ("元素组件") per card family, keyed by wallet package.
@@ -39,9 +38,4 @@ object AppElements {
 
     fun label(packageName: String, id: String): String =
         WalletPackages.catalog(packageName).labels[id] ?: CardTypeUi.appElementLabel(id)
-}
-
-/** Card families that have at least one element id in the Honor catalog (kept for docs/tests). */
-internal val HONOR_ELEMENT_TYPES: List<String> = CardTypes.ALL.filter { type ->
-    WalletPackages.catalog(WalletPackages.HONOR).elementIdsByType[type].orEmpty().isNotEmpty()
 }

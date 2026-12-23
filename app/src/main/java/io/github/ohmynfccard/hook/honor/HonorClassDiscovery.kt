@@ -43,7 +43,7 @@ private fun findOnClassChain(
         while (cls != null && depth < 8) {
             cls.declaredMethods.firstOrNull(predicate)?.let { method ->
                 method.isAccessible = true
-                HLog.i("found method on ${cls!!.name}: ${method.name}(${method.parameterTypes.joinToString(",") { it.name }})")
+                HLog.i("found method on ${cls.name}: ${method.name}(${method.parameterTypes.joinToString(",") { it.name }})")
                 return method
             }
             cls = cls.superclass

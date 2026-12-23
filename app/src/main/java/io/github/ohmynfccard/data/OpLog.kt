@@ -69,14 +69,9 @@ object OpLog {
                 dirty = true
                 scheduleFlushLocked(target)
             } catch (t: Throwable) {
-                runCatching { Log.w(TAG, "oplog record failed", t) }
+                try { Log.w(TAG, "oplog record failed", t) } catch (_: Throwable) {}
             }
         }
-    }
-
-    /** Flushes any pending in-memory journal entries to disk synchronously. */
-    fun flushSync(ctx: Context) {
-        flushFileSync(file(ctx))
     }
 
     internal fun flushFileSync(target: File) {
@@ -185,17 +180,21 @@ object OpLog {
             dirty = false
             pendingFlush?.cancel(false)
             pendingFlush = null
-            runCatching { writeSnapshot(prev, prevSnapshot) }
+            try {
+                writeSnapshot(prev, prevSnapshot)
+            } catch (_: Throwable) {
+            }
         }
         ring.clear()
         if (target.isFile) {
-            runCatching {
+            try {
                 val lines = target.readLines(Charsets.UTF_8)
                 val start = (lines.size - MAX_ENTRIES).coerceAtLeast(0)
                 for (i in start until lines.size) {
                     val l = lines[i]
                     if (l.isNotEmpty()) ring.addLast(l)
                 }
+            } catch (_: Throwable) {
             }
         }
         loadedFile = target
@@ -218,7 +217,7 @@ object OpLog {
         try {
             AtomicFiles.writeText(target, lines.joinToString("\n"))
         } catch (t: Throwable) {
-            runCatching { Log.w(TAG, "oplog write failed", t) }
+            try { Log.w(TAG, "oplog write failed", t) } catch (_: Throwable) {}
         }
     }
 

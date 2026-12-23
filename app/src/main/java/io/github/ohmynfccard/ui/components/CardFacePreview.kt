@@ -27,23 +27,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -814,11 +809,8 @@ private const val ROTATION_UNLOCK_THRESHOLD = 9f
 private const val ROTATION_SNAP_THRESHOLD = 11f
 /** On gesture release, finish the 90° snap when within this many degrees. */
 private const val ROTATION_RELEASE_SNAP = 15f
-private const val SNAP_ATTRACT_THRESHOLD = 0.012f
-private const val SNAP_FINAL_THRESHOLD = 0.005f
 /** Release-time snap distance (normalized) for a smooth drag with snap-on-release. */
 private const val SNAP_RELEASE_THRESHOLD = 0.03f
-private const val SNAP_ATTRACT_FACTOR = 0.20f
 
 /**
  * Draws a text sticker with the SAME Android-Paint pipeline as [FaceRenderer] (native canvas,
@@ -1251,42 +1243,6 @@ fun CardFaceConfig.sameVisual(other: CardFaceConfig): Boolean {
             a.flipX == b.flipX && a.flipY == b.flipY &&
             abs(a.alpha - b.alpha) < 0.0001f && a.name == b.name
     }
-}
-
-/** Compact preview for list rows (no gestures). */
-@Composable
-fun CardFaceThumbnail(
-    cfg: CardFaceConfig,
-    modifier: Modifier = Modifier,
-    cornerRadius: Dp = 8.dp,
-    walletPackage: String? = null,
-) {
-    CardFacePreview(
-        cfg = cfg,
-        modifier = modifier,
-        interactive = false,
-        walletPackage = walletPackage,
-        cornerRadius = cornerRadius,
-    )
-}
-
-/** Placeholder used when a card has no custom face yet. */
-@Composable
-fun EmptyFacePlaceholder(
-    modifier: Modifier = Modifier,
-    walletPackage: String? = null,
-) {
-    val spec = FaceGeometry.specFor(walletPackage)
-    Box(
-        modifier = modifier
-            .aspectRatio(spec.aspect)
-            .clip(RoundedCornerShape(spec.cornerRadiusDp.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF343A46), Color(0xFF1C1F26)),
-                ),
-            ),
-    )
 }
 
 

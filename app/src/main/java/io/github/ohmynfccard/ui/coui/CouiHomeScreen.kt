@@ -1,11 +1,6 @@
 package io.github.ohmynfccard.ui.coui
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,7 +26,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -39,7 +33,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -58,11 +51,8 @@ import io.github.ohmynfccard.data.CardTypes
 import io.github.ohmynfccard.ui.LogExportDialog
 import io.github.ohmynfccard.ui.rememberLogExportController
 import io.github.ohmynfccard.ui.CardFaceRowThumbnail
-import io.github.ohmynfccard.ui.CardTypeUi
 import io.github.ohmynfccard.ui.editor.EditorTarget
-import io.github.ohmynfccard.ui.HomeActivationState
 import io.github.ohmynfccard.ui.groupCardsForDisplay
-import io.github.ohmynfccard.ui.homeActivationState
 import io.github.ohmynfccard.ui.homeEmptyStateCopy
 import io.github.ohmynfccard.ui.HomeSnapshot
 import io.github.ohmynfccard.ui.TypeDefaultThumbnail
@@ -80,7 +70,6 @@ import com.itos.coui.icon.Icon as CouiIcon
 import com.itos.coui.icons.CouiIcons
 import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider as CouiDivider
-import com.itos.coui.layout.Footer as CouiFooter
 import com.itos.coui.layout.Group as CouiGroup
 import com.itos.coui.layout.Scaffold as CouiScaffold
 import com.itos.coui.scroll.rememberCouiOverscrollEffect

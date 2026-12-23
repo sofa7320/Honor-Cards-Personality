@@ -73,7 +73,7 @@ object EngineProcessStore {
                 map[processName] = obj
                 persistMapLocked(processFile, map)
                 if (legacyFile != null) {
-                    runCatching { AtomicFiles.writeText(legacyFile, json) }
+                    try { AtomicFiles.writeText(legacyFile, json) } catch (_: Throwable) {}
                 }
             }
 
@@ -161,15 +161,6 @@ object EngineProcessStore {
             kind == "xiaomi" || kind == WalletScope.XIAOMI -> "xiaomi"
             kind == "honor" || kind == WalletScope.HONOR -> "hook"
             else -> "oppo"
-        }
-    }
-
-    internal fun clearCacheForTest() {
-        synchronized(lock) {
-            cachedFile = null
-            cachedStamp = -1L
-            cachedLength = -1L
-            cachedMap = null
         }
     }
 

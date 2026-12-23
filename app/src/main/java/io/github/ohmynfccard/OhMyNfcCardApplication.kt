@@ -22,7 +22,7 @@ class OhMyNfcCardApplication : Application(), XposedServiceHelper.OnServiceListe
 
     override fun onCreate() {
         super.onCreate()
-        runCatching { XposedServiceHelper.registerListener(this) }
+        try { XposedServiceHelper.registerListener(this) } catch (_: Throwable) {}
     }
 
     override fun onServiceBind(service: XposedService) {
@@ -40,7 +40,7 @@ class OhMyNfcCardApplication : Application(), XposedServiceHelper.OnServiceListe
         val dispatch = {
             for (listener in serviceStateListeners) {
                 if (listener in serviceStateListeners) {
-                    runCatching { listener.onServiceStateChanged(service) }
+                    try { listener.onServiceStateChanged(service) } catch (_: Throwable) {}
                 }
             }
         }
@@ -72,7 +72,7 @@ class OhMyNfcCardApplication : Application(), XposedServiceHelper.OnServiceListe
         ) {
             serviceStateListeners.add(listener)
             if (notifyImmediately) {
-                runCatching { listener.onServiceStateChanged(xposedService) }
+                try { listener.onServiceStateChanged(xposedService) } catch (_: Throwable) {}
             }
         }
 

@@ -44,7 +44,7 @@ object Lanczos3 {
         return try {
             val pre = boxPreShrink(src, dstWidth, dstHeight)
             val out = convolve(pre, dstWidth, dstHeight, linearLight)
-            if (pre !== src && pre !== out) runCatching { pre.recycle() }
+            if (pre !== src && pre !== out) try { pre.recycle() } catch (_: Throwable) {}
             out
         } catch (t: Throwable) {
             Log.w(
@@ -368,7 +368,7 @@ object ScaledFaceCache {
     }
 
     fun clear() {
-        runCatching { cache.evictAll() }
+        try { cache.evictAll() } catch (_: Throwable) {}
     }
 
     fun get(path: String?, src: Bitmap, dstWidth: Int, dstHeight: Int): Bitmap {
@@ -382,7 +382,7 @@ object ScaledFaceCache {
             "lanczos scale ${src.width}x${src.height}->${dstWidth}x$dstHeight " +
                 "ms=${(System.nanoTime() - started) / 1_000_000}",
         )
-        if (scaled !== src) runCatching { cache.put(key, scaled) }
+        if (scaled !== src) try { cache.put(key, scaled) } catch (_: Throwable) {}
         return scaled
     }
 }

@@ -1,8 +1,11 @@
 package io.github.ohmynfccard.ui.editor
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import io.github.ohmynfccard.data.StickerPresetStore
 import io.github.ohmynfccard.ui.components.EditorColors
 import io.github.ohmynfccard.ui.components.PanelAction
@@ -11,8 +14,13 @@ import io.github.ohmynfccard.ui.components.PanelDialog
 import io.github.ohmynfccard.ui.components.RenameStickerPresetDialog
 import io.github.ohmynfccard.ui.components.SaveStickerPresetDialog
 import io.github.ohmynfccard.ui.components.StickerPresetBottomSheet
+import io.github.ohmynfccard.ui.coui.CouiSettingsArrowRow
+import io.github.ohmynfccard.ui.theme.LocalResolvedUiStyle
+import io.github.ohmynfccard.ui.theme.ResolvedUiStyle
+import com.itos.coui.layout.Divider as CouiDivider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 /**
  * Hosts every editor dialog and bottom sheet (exit/restore confirmations, add-text, font/color/
@@ -56,7 +64,7 @@ internal fun EditorOverlaysHost(
                         actions = listOf(
                             listOf(
                                 PanelAction(
-                                    text = if (saving) "保存中…" else "保存并离开",
+                                    text = if (saving) "保存中..." else "保存并离开",
                                     onClick = { save(thenExit = true) },
                                     enabled = !saving,
                                     primary = true,
@@ -81,7 +89,7 @@ internal fun EditorOverlaysHost(
                     PanelDialog(
                         show = showRestoreDialog,
                         title = "恢复原始卡面？",
-                        summary = "将删除本卡的自定义卡面与元素设置，钱包立即恢复钱包原始卡面。",
+                        summary = "将删除本卡的自定义卡面与元素设置，钱包将恢复钱包原始卡面",
                         onDismissRequest = { showRestoreDialog = false },
                         actions = listOf(
                             listOf(
@@ -100,6 +108,52 @@ internal fun EditorOverlaysHost(
                             ),
                         ),
                     )
+
+                    PanelDialog(
+                        show = showExportZipDialog,
+                        title = "导出卡面配置",
+                        summary = "包含底图、贴纸与字体资源，可二次编辑",
+                        onDismissRequest = { dismissExportZipDialog() },
+                        actions = listOf(
+                            listOf(
+                                PanelAction(
+                                    text = "取消",
+                                    onClick = { dismissExportZipDialog() },
+                                ),
+                            ),
+                        ),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) {
+                                CouiSettingsArrowRow(
+                                    title = "保存配置",
+                                    enabled = !exportZipRunning,
+                                    isFirst = true,
+                                    isMultiItem = true,
+                                    onClick = { saveCardZip() },
+                                )
+                                CouiDivider()
+                                CouiSettingsArrowRow(
+                                    title = "分享配置",
+                                    enabled = !exportZipRunning,
+                                    isLast = true,
+                                    isMultiItem = true,
+                                    onClick = { shareCardZip() },
+                                )
+                            } else {
+                                ArrowPreference(
+                                    title = "保存配置",
+                                    enabled = !exportZipRunning,
+                                    onClick = { saveCardZip() },
+                                )
+                                ArrowPreference(
+                                    title = "分享配置",
+                                    enabled = !exportZipRunning,
+                                    onClick = { shareCardZip() },
+                                )
+                            }
+                        }
+                    }
 
                     PanelBottomSheet(
                         show = showFontPicker,

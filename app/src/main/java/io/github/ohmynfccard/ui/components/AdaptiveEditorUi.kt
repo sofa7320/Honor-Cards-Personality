@@ -35,7 +35,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -64,7 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.ohmynfccard.ui.coui.CouiSettingsArrowRow
 import io.github.ohmynfccard.ui.coui.CouiSettingsSwitchRow
 import io.github.ohmynfccard.ui.coui.CouiTopBarIconButton
@@ -133,6 +131,10 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import kotlin.math.roundToInt
 
 /** Theme-neutral color & typography tokens for EditorScreen across Miuix and COUI. */
@@ -316,6 +318,11 @@ fun EditorSymbolIcon(
     }
 }
 
+/**
+ * Miuix 标题左对齐
+ */
+private val ForceStartAlignedTitle = 10_000.dp
+
 @Composable
 fun EditorScaffold(
     title: String,
@@ -423,6 +430,7 @@ fun EditorScaffold(
                                 progressiveBlur = false,
                                 backdrop = null,
                                 titleBlurRadius = if (miuixBlurEnabled) GlassTopAppBarDefaults.TitleBlurRadius else 0.dp,
+                                centerObstructionStart = ForceStartAlignedTitle,
                                 modifier = Modifier.background(surfaceColor),
                                 contentModifier = Modifier.padding(top = 12.dp),
                                 navigationIcon = {
@@ -464,6 +472,7 @@ fun EditorScaffold(
                                 title = title,
                                 subtitle = subtitle,
                                 color = surfaceColor,
+                                centerObstructionStart = ForceStartAlignedTitle,
                                 modifier = Modifier
                                     .background(surfaceColor)
                                     .padding(top = 12.dp),
@@ -1005,9 +1014,19 @@ fun EditorTextField(
             contentPadding = pad,
         )
     } else {
+        val state = rememberTextFieldState(value)
+        val currentOnValueChange by rememberUpdatedState(onValueChange)
+        val currentValue by rememberUpdatedState(value)
+        LaunchedEffect(value) {
+            if (state.text.toString() != value) state.setTextAndPlaceCursorAtEnd(value)
+        }
+        LaunchedEffect(state) {
+            snapshotFlow { state.text.toString() }.collect { text ->
+                if (text != currentValue) currentOnValueChange(text)
+            }
+        }
         TextField(
-            value = value,
-            onValueChange = onValueChange,
+            state = state,
             label = label,
             modifier = modifier,
         )

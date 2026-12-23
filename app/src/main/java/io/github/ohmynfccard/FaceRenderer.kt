@@ -23,7 +23,6 @@ import io.github.ohmynfccard.data.StickerSpec
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -39,7 +38,6 @@ import kotlin.math.roundToInt
 object FaceGeometry {
     const val DESIGN_WIDTH = 336f
     const val DESIGN_HEIGHT = 208f
-    const val ASPECT = DESIGN_WIDTH / DESIGN_HEIGHT // 1.6153846
 
     /** Wallet package whose card face uses a different aspect/corner radius (欧加钱包). */
     const val OPPO_WALLET_PACKAGE = "com.finshell.wallet"
@@ -77,12 +75,6 @@ object FaceGeometry {
 
     const val MIN_SCALE = 0.4f
     const val MAX_SCALE = 4f
-
-    /** Default text size in design units when a sticker has sizeDp == 20. */
-    const val BASE_TEXT_SIZE = 20f
-
-    /** Default image sticker width as a fraction of the card width. */
-    const val BASE_STICKER_WIDTH = 0.4f
 
     const val MAX_STICKER_ROTATION = 270f
 
@@ -369,7 +361,7 @@ object FaceTypefaces {
         val w = weight.coerceIn(100, 900)
         return cache.getOrPut("final:$baseKey:$w:$italic") {
             try {
-                Typeface.create(base, w, italic) ?: base
+                Typeface.create(base, w, italic)
             } catch (_: Throwable) {
                 base
             }
@@ -419,12 +411,13 @@ object FaceImageLoader {
         val prefix = "$path@"
         val keys = runCatching { cache.snapshot().keys.toList() }.getOrDefault(emptyList())
         keys.filter { it.startsWith(prefix) }.forEach { cache.remove(it) }
-        runCatching {
+        try {
             val file = File(path)
             val thumbPrefix = "${file.name}.thumb"
             file.parentFile?.listFiles()?.forEach { f ->
                 if (f.name.startsWith(thumbPrefix)) f.delete()
             }
+        } catch (_: Throwable) {
         }
     }
 
@@ -467,7 +460,7 @@ object FaceImageLoader {
             return null
         }
         if (isThumb && thumbFile != null && !loadedFromThumb) {
-            runCatching {
+            try {
                 val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     Bitmap.CompressFormat.WEBP_LOSSY
                 } else {
@@ -477,6 +470,7 @@ object FaceImageLoader {
                 AtomicFiles.writeStream(thumbFile) { out ->
                     bitmap.compress(format, 80, out)
                 }
+            } catch (_: Throwable) {
             }
         }
         cache.put(cacheKey, CachedBitmap(stamp, bitmap))
@@ -527,8 +521,6 @@ object FaceRenderer {
     fun setExportScale(scale: Int?) {
         exportScaleOverride = scale?.coerceIn(1, 10)
     }
-
-    fun currentExportScale(): Int = exportScaleOverride ?: 0
 
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
 
@@ -935,13 +927,14 @@ object FaceRenderer {
         }
         var alphaMask: Bitmap? = null
         return try {
-            alphaMask = scaled.extractAlpha()
+            val mask = scaled.extractAlpha()
+            alphaMask = mask
             val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             val padF = pad.toFloat()
 
             // Pass 1: alpha-silhouette outer glow (2-layer halo + core matching text sticker glow)
-            if (hasGlow && alphaMask != null) {
+            if (hasGlow) {
                 val outerRadius = glowPx.coerceAtLeast(2f)
                 val outerAlpha = (0.35f + 0.55f * (spec.glowRadius / 48f)).coerceIn(0.35f, 0.9f)
                 val innerRadius = (outerRadius * 0.4f).coerceAtLeast(2f)
@@ -956,12 +949,12 @@ object FaceRenderer {
                 }
                 val outerPaint = glowPaint(outerRadius, outerAlpha)
                 val innerPaint = glowPaint(innerRadius, 0.85f)
-                repeat(2) { canvas.drawBitmap(alphaMask, padF, padF, outerPaint) }
-                repeat(2) { canvas.drawBitmap(alphaMask, padF, padF, innerPaint) }
+                repeat(2) { canvas.drawBitmap(mask, padF, padF, outerPaint) }
+                repeat(2) { canvas.drawBitmap(mask, padF, padF, innerPaint) }
             }
 
             // Pass 2: crisp alpha-silhouette outline stroke (concentric rings prevent thin-stroke gaps)
-            if (hasStroke && alphaMask != null) {
+            if (hasStroke) {
                 val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                     color = withAlpha(spec.strokeColor, stickerAlpha)
                 }
@@ -971,7 +964,7 @@ object FaceRenderer {
                     for (i in 0 until innerSteps) {
                         val angle = (2.0 * Math.PI * i) / innerSteps
                         canvas.drawBitmap(
-                            alphaMask,
+                            mask,
                             padF + (kotlin.math.cos(angle) * innerR).toFloat(),
                             padF + (kotlin.math.sin(angle) * innerR).toFloat(),
                             strokePaint,
@@ -982,7 +975,7 @@ object FaceRenderer {
                 for (i in 0 until outerSteps) {
                     val angle = (2.0 * Math.PI * i) / outerSteps
                     canvas.drawBitmap(
-                        alphaMask,
+                        mask,
                         padF + (kotlin.math.cos(angle) * strokePx).toFloat(),
                         padF + (kotlin.math.sin(angle) * strokePx).toFloat(),
                         strokePaint,
@@ -1000,11 +993,11 @@ object FaceRenderer {
             Log.w("OH_MY_NFC_CARD_PERF", "renderImageStickerEffects failed", t)
             null
         } finally {
-            if (alphaMask != null && !alphaMask.isRecycled) {
-                runCatching { alphaMask.recycle() }
+            alphaMask?.let { m ->
+                if (!m.isRecycled) try { m.recycle() } catch (_: Throwable) {}
             }
             if (scaled !== source && !scaled.isRecycled) {
-                runCatching { scaled.recycle() }
+                try { scaled.recycle() } catch (_: Throwable) {}
             }
         }
     }
@@ -1060,7 +1053,7 @@ object FaceRenderer {
                     )
                 } finally {
                     if (!rendered.bitmap.isRecycled) {
-                        runCatching { rendered.bitmap.recycle() }
+                        try { rendered.bitmap.recycle() } catch (_: Throwable) {}
                     }
                 }
             } else {
@@ -1082,7 +1075,7 @@ object FaceRenderer {
                     }
                 } finally {
                     if (base !== image && !base.isRecycled) {
-                        runCatching { base.recycle() }
+                        try { base.recycle() } catch (_: Throwable) {}
                     }
                 }
             }
@@ -1122,42 +1115,12 @@ object FaceRenderer {
         return (maxR - minR) + (maxG - minG) + (maxB - minB) > minSpread
     }
 
-    /** Multiplies an ARGB colour's alpha by [factor] (0..1). */
-    /** Glow colour with an alpha floor so radius=1 stays visible after blur. */
-    internal fun glowColorWithFloor(color: Int, stickerAlpha: Float): Int {
-        val base = withAlpha(color, stickerAlpha)
-        val floorAlpha = (0.35f * 255f).toInt()
-        val a = maxOf(Color.alpha(base), floorAlpha)
-        return (base and 0x00FFFFFF) or (a shl 24)
-    }
-
     internal fun withAlpha(color: Int, factor: Float): Int {
         val a = (Color.alpha(color) * factor.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
         return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
     }
 
-    /** Size of a sticker in canvas pixels (used by preview hit-testing/selection chrome). */
-    fun stickerSizePx(
-        spec: StickerSpec,
-        canvasWidth: Float,
-        canvasHeight: Float,
-        textMeasurer: ((StickerSpec) -> Pair<Float, Float>)? = null,
-    ): Pair<Float, Float> {
-        return when (spec.kind) {
-            StickerKind.IMAGE -> {
-                val aspect = spec.h.let { if (it > 0f) it / spec.w.coerceAtLeast(0.02f) else 0.6f }
-                val w = spec.w * canvasWidth
-                w to (w * aspect.coerceIn(0.1f, 3f))
-            }
-            else -> textMeasurer?.invoke(spec) ?: (spec.sizeDp * 4f to spec.sizeDp * 1.4f)
-        }
-    }
-
-    fun stickerCenterPx(spec: StickerSpec, canvasWidth: Float, canvasHeight: Float): Pair<Float, Float> =
-        spec.cx * canvasWidth to spec.cy * canvasHeight
 }
 
 /** Utility: keeps a positive, finite float. */
 internal fun Float.safe(): Float = if (isNaN() || isInfinite()) 0f else this
-
-internal fun Int.clamp255(): Int = min(max(this, 0), 255)

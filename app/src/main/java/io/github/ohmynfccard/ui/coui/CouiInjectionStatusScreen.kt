@@ -30,7 +30,6 @@ import io.github.ohmynfccard.ui.InjectionStatusShared
 import io.github.ohmynfccard.ui.components.collapseEnterTransition
 import io.github.ohmynfccard.ui.components.collapseExitTransition
 import io.github.ohmynfccard.ui.components.rememberExpandSetState
-import io.github.ohmynfccard.ui.util.OppoEngineStatus
 import com.itos.coui.icon.Icon as CouiIcon
 import com.itos.coui.icons.CouiIcons
 import com.itos.coui.layout.CouiPageDefaults

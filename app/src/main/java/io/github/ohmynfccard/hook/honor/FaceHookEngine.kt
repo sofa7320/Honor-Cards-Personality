@@ -390,7 +390,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
 
     /** H1 PRE: record only — never modify args, never skip the wallet's own load. */
     private fun onFaceChokePointPre(param: MethodHook.MethodHookParam) {
-        val args = param.args ?: return
+        val args = param.args
         val imageView = args.getOrNull(0) as? ImageView
         val source = args.getOrNull(1) as? String
         val identity = CardIdentityExtractor.of(args.getOrNull(2))
@@ -420,7 +420,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             FaceCapture.schedule(imageView, identity)
         }
         HLog.limWithSummary("nn0_pre", 10) {
-            "nn0#p RECORD card=${identity.fileKey} source=${source?.take(100)} " +
+            "nn0#p RECORD card=${HLog.maskKey(identity.fileKey)} source=${HLog.maskUrl(source)} " +
                 "configured=${resolved != null} view=${imageView?.let { CardIdentityExtractor.viewIdName(it) } ?: "none"}"
         }
     }
@@ -466,7 +466,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
      * wallet's placeholder/transform/listener/callback chain stays identical.
      */
     private fun substituteGlideSource(param: MethodHook.MethodHookParam) {
-        val args = param.args ?: return
+        val args = param.args
         val imageView = args.getOrNull(0) as? ImageView ?: return
         val ctx = args.getOrNull(1) as? Context ?: imageView.context
         if (isExcludedContext(ctx)) {
@@ -488,8 +488,8 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 FaceCapture.schedule(imageView, captureIdentity)
             }
             HLog.limWithSummary("nh5_miss", 10) {
-                "nh5#c no configured card source=${source?.toString()?.take(120)} " +
-                    "identity=${identity?.fileKey ?: "?"} view=${CardIdentityExtractor.viewIdName(imageView)}"
+                "nh5#c no configured card source=${HLog.maskUrl(source?.toString())} " +
+                    "identity=${identity?.let { HLog.maskKey(it.fileKey) } ?: "?"} view=${CardIdentityExtractor.viewIdName(imageView)}"
             }
             return
         }
@@ -512,7 +512,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             target.invoke(instance, *newArgs)
             replacedCount.incrementAndGet()
             HLog.limWithSummary("nh5_replace", 10) {
-                "nh5#c SUBSTITUTED card=${face.fileKey} v=${face.version} " +
+                "nh5#c SUBSTITUTED card=${HLog.maskKey(face.fileKey)} v=${face.version} " +
                     "view=${CardIdentityExtractor.viewIdName(imageView)} uri=${face.contentUri()}"
             }
         } catch (t: Throwable) {
@@ -535,13 +535,13 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("mv1#a signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("mv1#a") { param ->
-            val identity = CardIdentityExtractor.of(param.args?.getOrNull(0)) ?: return@safeAfter
+            val identity = CardIdentityExtractor.of(param.args.getOrNull(0)) ?: return@safeAfter
             val resolved = ProviderClient.resolve(identity.type, identity.id) ?: return@safeAfter
             // re-cards correction: mv1#a must return an android.net.Uri so the hv1 preload key
             // (q0(card)+source) and p's cache lookup both point at our versioned content URI.
             val uri = resolved.contentUri()
             param.setResult(uri)
-            HLog.limWithSummary("mv1_replace", 6) { "mv1#a -> $uri (${identity.fileKey})" }
+            HLog.limWithSummary("mv1_replace", 6) { "mv1#a -> $uri (${HLog.maskKey(identity.fileKey)})" }
         })
     }
 
@@ -566,12 +566,12 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             override fun beforeHookedMethod(param: MethodHookParam?) {
                 try {
                     if (param == null) return
-                    val key = param.args?.getOrNull(0) as? String ?: return
+                    val key = param.args.getOrNull(0) as? String ?: return
                     if (!key.contains(ProviderClient.AUTHORITY)) return
                     val sinceChange = System.currentTimeMillis() - lastConfigChangeAt
                     if (sinceChange in 0..15_000L) {
                         param.setResult(null)
-                        HLog.limWithSummary("hv1_miss", 8) { "hv1#a forced miss after config change: $key" }
+                        HLog.limWithSummary("hv1_miss", 8) { "hv1#a forced miss after config change: ${HLog.maskKey(key)}" }
                     }
                 } catch (_: Throwable) {
                 }
@@ -594,12 +594,12 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         HLog.i("z79#d signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("z79#d") { param ->
             val bind = bindCount.incrementAndGet()
-            val holder = param.args?.getOrNull(0) ?: return@safeAfter
+            val holder = param.args.getOrNull(0) ?: return@safeAfter
             val root = viewRootOf(holder)
             val identity = root?.let { identityFromViewRoot(it) }
                 ?: cardObjectInHolder(holder)?.let { CardIdentityExtractor.of(it) }
             HLog.limWithSummary("z79_d", 10) {
-                "z79#d bind=$bind holder=${holder.javaClass.name} card=${identity?.fileKey ?: "?"}"
+                "z79#d bind=$bind holder=${holder.javaClass.name} card=${identity?.let { HLog.maskKey(it.fileKey) } ?: "?"}"
             }
             identity?.let { id -> root?.let { r -> afterBind(r, id) } }
         })
@@ -608,14 +608,14 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
     private fun hookAdapterDataSet(cl: ClassLoader): MethodHook.Unhook? {
         val method = findWalletMethod(cl, CLASS_Z79) { m ->
             m.name == "f" && m.parameterTypes.size == 1 &&
-                java.util.List::class.java.isAssignableFrom(m.parameterTypes[0])
+                List::class.java.isAssignableFrom(m.parameterTypes[0])
         } ?: run {
             HLog.w("z79#f not found — dumping methods")
             dumpMethods(cl, CLASS_Z79, "f")
             return null
         }
         return HookBridge.hookMethod(method, safeAfter("z79#f") { param ->
-            val list = param.args?.getOrNull(0) as? Collection<*> ?: return@safeAfter
+            val list = param.args.getOrNull(0) as? Collection<*> ?: return@safeAfter
             val identities = ArrayList<CardIdentity>()
             for (item in list) {
                 CardIdentityExtractor.of(item)?.let {
@@ -624,7 +624,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 }
             }
             HLog.limWithSummary("z79_f", 8) {
-                "z79#f dataSet size=${list.size} cards=" + identities.joinToString(";") { it.fileKey }
+                "z79#f dataSet size=${list.size} cards=" + identities.joinToString(";") { HLog.maskKey(it.fileKey) }
             }
             reportIfDue()
         })
@@ -644,7 +644,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("la8#a signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("la8#a") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val root = args.getOrNull(2) as? View ?: return@safeAfter
             if (isExcludedContext(root.context)) return@safeAfter
             val identity = CardIdentityExtractor.of(args.getOrNull(1)) ?: return@safeAfter
@@ -657,14 +657,14 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
     private fun hookHomeCardEntryData(cl: ClassLoader): MethodHook.Unhook? {
         val method = findWalletMethod(cl, CLASS_IA8) { m ->
             m.name.startsWith("setNewData") && m.parameterTypes.size == 1 &&
-                java.util.List::class.java.isAssignableFrom(m.parameterTypes[0])
+                List::class.java.isAssignableFrom(m.parameterTypes[0])
         } ?: run {
             HLog.w("ia8#setNewData not found — dumping methods")
             dumpMethods(cl, CLASS_IA8, "setNewData")
             return null
         }
         return HookBridge.hookMethod(method, safeAfter("ia8#setNewData") { param ->
-            val list = param.args?.firstOrNull { it is Collection<*> } as? Collection<*> ?: return@safeAfter
+            val list = param.args.firstOrNull { it is Collection<*> } as? Collection<*> ?: return@safeAfter
             var count = 0
             for (item in list) {
                 val identity = CardIdentityExtractor.of(item) ?: continue
@@ -698,7 +698,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             val id = intent?.getStringExtra("id").orEmpty()
             if (type.isBlank() || id.isBlank()) return
             FaceCapture.invalidate(type, id)
-            HLog.limWithSummary("recapture_req", 6) { "recapture requested $type:$id" }
+            HLog.limWithSummary("recapture_req", 6) { "recapture requested ${HLog.maskKey("$type:$id")}" }
             if (type != io.github.ohmynfccard.data.CardTypes.ACCESS) return
             val identity = CardIdentity(type, id, "", "")
             val ctx = context ?: return
@@ -756,9 +756,9 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                     val faceId = faceIdText?.toLongOrNull()
                     val ok = FaceCapture.saveModelSnapshot(identity.type, identity.id, bytes, faceIdText)
                     if (ok) {
-                        ProviderClient.logOp("bridge", "original-ok", "${identity.type}:${identity.id} source=view bytes=${bytes.size}")
+                        ProviderClient.logOp("bridge", "original-ok", "${HLog.maskKey(identity.fileKey)} source=view bytes=${bytes.size}")
                         HLog.limWithSummary("access_original_ok", 6) {
-                            "ACCESS original from view ${identity.fileKey} bytes=${bytes.size}"
+                            "ACCESS original from view ${HLog.maskKey(identity.fileKey)} bytes=${bytes.size}"
                         }
                     } else {
                         noteAccessCapturePending(identity, "view-save")
@@ -773,9 +773,9 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
     }
 
     private fun noteAccessCapturePending(identity: CardIdentity, reason: String) {
-        HLog.lim("access_capture_pending", 6) { "ACCESS original pending ${identity.fileKey} reason=$reason" }
+        HLog.lim("access_capture_pending", 6) { "ACCESS original pending ${HLog.maskKey(identity.fileKey)} reason=$reason" }
         try {
-            ProviderClient.logOp("access", "capture-pending", "${identity.type}:${identity.id} $reason")
+            ProviderClient.logOp("access", "capture-pending", "${HLog.maskKey(identity.fileKey)} $reason")
         } catch (_: Throwable) {
         }
     }
@@ -793,7 +793,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             override fun beforeHookedMethod(param: MethodHook.MethodHookParam?) {
                 if (param == null) return
                 try {
-                    val args = param.args ?: return
+                    val args = param.args
                     val imageView = args.getOrNull(0) as? ImageView ?: return
                     val card = args.getOrNull(1) ?: return
                     val ctx = (args.getOrNull(2) as? Context) ?: imageView.context
@@ -811,7 +811,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                     accessViews[identity.fileKey] = WeakReference(imageView)
                     recordCard(identity, reportedUrl, faceIdText)
                     HLog.limWithSummary("xi_record", 8) {
-                        "xi#j access ${identity.fileKey} faceId=$faceIdText custom=$custom url=${reportedUrl?.take(60)}"
+                        "xi#j access ${HLog.maskKey(identity.fileKey)} faceId=$faceIdText custom=$custom url=${HLog.maskUrl(reportedUrl)}"
                     }
 
                     val resolved = ProviderClient.resolve(identity.type, identity.id)
@@ -825,14 +825,14 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                             }
                         }
                         HLog.limWithSummary("xi_replace", 6) {
-                            "xi#j replace ${identity.fileKey} v=${resolved.version} view=${CardIdentityExtractor.viewIdName(imageView)}"
+                            "xi#j replace ${HLog.maskKey(identity.fileKey)} v=${resolved.version} view=${CardIdentityExtractor.viewIdName(imageView)}"
                         }
                         return
                     }
                     val pendingRecapture = accessPendingCapture.remove(identity.fileKey)
                     if (pendingRecapture || FaceCapture.shouldCaptureModel(identity.type, identity.id, faceIdText)) {
                         HLog.limWithSummary("xi_capture_model", 6) {
-                            "xi#j deterministic capture ${identity.fileKey} faceId=$faceIdText"
+                            "xi#j deterministic capture ${HLog.maskKey(identity.fileKey)} faceId=$faceIdText"
                         }
                         captureAccessModel(cl, ctx, identity, faceId, url, "model")
                     }
@@ -890,13 +890,13 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                     ProviderClient.logOp(
                         "bridge",
                         "original-ok",
-                        "${identity.type}:${identity.id} source=$source bytes=${bytes?.size ?: 0}"
+                        "${HLog.maskKey(identity.fileKey)} source=$source bytes=${bytes?.size ?: 0}"
                     )
                 } else {
                     noteAccessCapturePending(identity, "model-$source")
                 }
                 HLog.limWithSummary("xi_capture_model_ok", 6) {
-                    "xi#j model snapshot ${identity.fileKey} ok=$ok source=$source bytes=${bytes?.size ?: 0} reason=$reason"
+                    "xi#j model snapshot ${HLog.maskKey(identity.fileKey)} ok=$ok source=$source bytes=${bytes?.size ?: 0} reason=$reason"
                 }
             } catch (_: Throwable) {
             }
@@ -1039,7 +1039,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("pi3#c signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("pi3#c") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val imageView = args.getOrNull(0) as? ImageView ?: return@safeAfter
             val ctx = (args.getOrNull(2) as? Context) ?: imageView.context
             if (isExcludedContext(ctx)) return@safeAfter
@@ -1048,7 +1048,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             val resolved = ProviderClient.resolve(identity.type, identity.id)
             if (resolved == null) {
                 FaceCapture.schedule(imageView, identity)
-                HLog.limWithSummary("xi_capture", 4) { "xi#j no config, capturing original ${identity.fileKey}" }
+                HLog.limWithSummary("xi_capture", 4) { "xi#j no config, capturing original ${HLog.maskKey(identity.fileKey)}" }
                 return@safeAfter
             }
             FaceEnforcer.register(imageView, resolved)
@@ -1059,7 +1059,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 }
             }
             HLog.limWithSummary("pi3_replace", 6) {
-                "pi3#c replace ${identity.fileKey} v=${resolved.version} view=${CardIdentityExtractor.viewIdName(imageView)}"
+                "pi3#c replace ${HLog.maskKey(identity.fileKey)} v=${resolved.version} view=${CardIdentityExtractor.viewIdName(imageView)}"
             }
         })
     }
@@ -1075,7 +1075,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         return HookBridge.hookMethod(method, safeAfter("stack#setAdapter") { param ->
             stackRef = WeakReference(param.thisObject ?: return@safeAfter)
-            stackAdapterRef = WeakReference(param.args?.getOrNull(0) ?: return@safeAfter)
+            stackAdapterRef = WeakReference(param.args.getOrNull(0) ?: return@safeAfter)
             HLog.i("captured SwipeCardStackView + adapter for refresh")
         })
     }
@@ -1089,7 +1089,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         return HookBridge.hookMethod(method, safeAfter("pager#setAdapter") { param ->
             val pager = param.thisObject ?: return@safeAfter
-            val adapter = param.args?.getOrNull(0) ?: return@safeAfter
+            val adapter = param.args.getOrNull(0) ?: return@safeAfter
             pagerRefs.add(WeakReference(pager) to WeakReference(adapter))
             if (pagerRefs.size > 12) pagerRefs.removeAt(0)
             HLog.limWithSummary("pager_capture", 8) { "captured HwViewPager + adapter (${pagerRefs.size})" }
@@ -1112,7 +1112,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("to6#B signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("to6#B") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val holder = args.getOrNull(0) ?: return@safeAfter
             val card = args.getOrNull(1) ?: cardObjectInHolder(holder)
             val root = viewRootOf(holder)
@@ -1122,7 +1122,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 ?: return@safeAfter
             recordCard(identity, model = card)
             HLog.limWithSummary("to6_B", 8) {
-                "to6#B card=${identity.fileKey} configured=${ProviderClient.resolve(identity.type, identity.id) != null}"
+                "to6#B card=${HLog.maskKey(identity.fileKey)} configured=${ProviderClient.resolve(identity.type, identity.id) != null}"
             }
             root?.let { afterBind(it, identity) }
             reportIfDue()
@@ -1140,7 +1140,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("mv1#c signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("mv1#c") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val imageView = args.getOrNull(0) as? ImageView ?: return@safeAfter
             val card = args.getOrNull(1)
             val identity = CardIdentityExtractor.of(card) ?: return@safeAfter
@@ -1154,7 +1154,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 }
             }
             HLog.limWithSummary("mv1_c", 8) {
-                "mv1#c thumb card=${identity.fileKey} v=${resolved.version} view=${CardIdentityExtractor.viewIdName(imageView)}"
+                "mv1#c thumb card=${HLog.maskKey(identity.fileKey)} v=${resolved.version} view=${CardIdentityExtractor.viewIdName(imageView)}"
             }
         })
     }
@@ -1171,7 +1171,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         }
         HLog.i("$className#$methodName signature: ${signatureOf(method)}")
         return HookBridge.hookMethod(method, safeAfter("$className#$methodName") { param ->
-            val args = param.args ?: return@safeAfter
+            val args = param.args
             val adapter = param.thisObject
             val position = args.getOrNull(1) as? Int ?: 0
             val root = args.getOrNull(0) as? View ?: adapter?.let { holderRootOf(it) }
@@ -1186,7 +1186,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             recordCard(identity, model = modelFromAdapter(adapter, position))
             val resolved = ProviderClient.resolve(identity.type, identity.id)
             HLog.limWithSummary("detail_$className", 8) {
-                "$className#$methodName pos=$position card=${identity.fileKey} configured=${resolved != null}"
+                "$className#$methodName pos=$position card=${HLog.maskKey(identity.fileKey)} configured=${resolved != null}"
             }
             root?.let { afterBind(it, identity) }
             reportIfDue()
@@ -1362,11 +1362,11 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
         try {
             val adapter = stackAdapterRef?.get() ?: return
             val listField = adapter.javaClass.declaredFields.firstOrNull {
-                java.util.List::class.java.isAssignableFrom(it.type) && !java.lang.reflect.Modifier.isStatic(it.modifiers)
+                List::class.java.isAssignableFrom(it.type) && !java.lang.reflect.Modifier.isStatic(it.modifiers)
             }
             val fMethod = adapter.javaClass.methods.firstOrNull {
                 it.name == "f" && it.parameterCount == 1 &&
-                    java.util.List::class.java.isAssignableFrom(it.parameterTypes[0])
+                    List::class.java.isAssignableFrom(it.parameterTypes[0])
             }
             if (listField != null && fMethod != null) {
                 listField.isAccessible = true
@@ -1412,8 +1412,9 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             } catch (_: Throwable) {
             }
             if (scheduleRetries) schedulePendingFaceRetries(identity)
-            HLog.limWithSummary("face_pending_${identity.fileKey}", 6) {
-                "face pending (config not ready) card=${identity.fileKey} root=${root.javaClass.simpleName}"
+            val safeKey = HLog.maskKey(identity.fileKey)
+            HLog.limWithSummary("face_pending_$safeKey", 6) {
+                "face pending (config not ready) card=$safeKey root=${root.javaClass.simpleName}"
             }
             return
         }
@@ -1432,14 +1433,15 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 }
             }
         }
-        HLog.limWithSummary("apply_${identity.fileKey}", 5) {
-            "applied face ${identity.fileKey} v=${resolved.version} to ${views.size} view(s): " +
+        val safeKey = HLog.maskKey(identity.fileKey)
+        HLog.limWithSummary("apply_$safeKey", 5) {
+            "applied face $safeKey v=${resolved.version} to ${views.size} view(s): " +
                 views.joinToString(",") { it.second }
         }
         ProviderClient.logOp(
             "hook",
             "apply",
-            "${identity.fileKey} v=${resolved.version} views=${views.size}",
+            "$safeKey v=${resolved.version} views=${views.size}",
         )
     }
 
@@ -1533,7 +1535,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             val found = findHideTarget(root, topRoot, idName)
             if (found == null) {
                 HLog.limWithSummary("hide_miss_$idName", 6) {
-                    "element hide target NOT found id=$idName card=${identity.fileKey} " +
+                    "element hide target NOT found id=$idName card=${HLog.maskKey(identity.fileKey)} " +
                         "root=${root.javaClass.simpleName} top=${topRoot?.javaClass?.simpleName ?: "null"} delay=$delayMs"
                 }
                 continue
@@ -1544,11 +1546,11 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                 try { ownerHiddenViews[found] = idName } catch (_: Throwable) {}
                 HLog.limWithSummary("hide_$idName", 8) {
                     "element HIDE $idName (${found.javaClass.simpleName}, was=$was) " +
-                        "card=${identity.fileKey} root=${root.javaClass.simpleName} delay=$delayMs"
+                        "card=${HLog.maskKey(identity.fileKey)} root=${root.javaClass.simpleName} delay=$delayMs"
                 }
             } else if (delayMs == 0L) {
                 HLog.limWithSummary("hide_${idName}_already", 4) {
-                    "element already GONE id=$idName card=${identity.fileKey} root=${root.javaClass.simpleName}"
+                    "element already GONE id=$idName card=${HLog.maskKey(identity.fileKey)} root=${root.javaClass.simpleName}"
                 }
             }
         }
@@ -1836,7 +1838,7 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
             for (field in clazz.declaredFields) {
                 try {
                     if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
-                    if (!java.util.List::class.java.isAssignableFrom(field.type)) continue
+                    if (!List::class.java.isAssignableFrom(field.type)) continue
                     field.isAccessible = true
                     val list = field.get(adapter) as? List<*> ?: continue
                     if (position < 0 || position >= list.size) continue
@@ -2038,11 +2040,11 @@ private const val ACTION_RECAPTURE = "io.github.ohmynfccard.RECAPTURE_ORIGINAL"
                         if (resolved != null && !original.isNullOrEmpty()) {
                             sourceToFace[original] = resolved
                             HLog.limWithSummary("face_url_map", 10) {
-                                "mapped face URL -> ${resolved.fileKey} v=${resolved.version} (${identity?.fileKey})"
+                                "mapped face URL -> ${HLog.maskKey(resolved.fileKey)} v=${resolved.version} (${HLog.maskKey(identity.fileKey)})"
                             }
                         }
                         HLog.limWithSummary("face_getter", 10) {
-                            "$className#$methodName card=${identity?.fileKey} original=${original?.take(120)} " +
+                            "$className#$methodName card=${identity?.let { HLog.maskKey(it.fileKey) }} original=${HLog.maskUrl(original)} " +
                                 "configured=${resolved != null}"
                         }
                     } finally {

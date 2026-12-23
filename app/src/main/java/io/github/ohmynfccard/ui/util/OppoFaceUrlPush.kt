@@ -3,6 +3,7 @@ package io.github.ohmynfccard.ui.util
 import android.content.Context
 import io.github.ohmynfccard.data.CardKey
 import io.github.ohmynfccard.data.FaceRepository
+import io.github.ohmynfccard.data.OpLog
 import io.github.ohmynfccard.data.WalletScope
 
 /**
@@ -33,11 +34,11 @@ object OppoFaceUrlPush {
                 export.readBytes(),
                 faceUrl,
             )
-            io.github.ohmynfccard.data.OpLog.record(
+            OpLog.record(
                 ctx,
                 "ui",
                 "push-face-url",
-                "key=$scoped v=$version url=${faceUrl.take(120)}",
+                "key=${OpLog.maskKey(scoped)} v=$version url=${OpLog.maskUrl(faceUrl)}",
             )
         } catch (_: Throwable) {
         }

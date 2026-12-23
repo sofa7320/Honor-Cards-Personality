@@ -224,7 +224,7 @@ class FaceProvider : ContentProvider() {
                 val pkg = app.packageName ?: continue
                 if (pkg == ctx.packageName) continue
                 val label = try {
-                    pm.getApplicationLabel(app)?.toString().orEmpty()
+                    pm.getApplicationLabel(app).toString()
                 } catch (_: Throwable) {
                     ""
                 }
@@ -298,7 +298,7 @@ class FaceProvider : ContentProvider() {
             out.putString(EXTRA_ERROR, "type/id required")
             return
         }
-        val wallet = extras?.getString(EXTRA_WALLET)
+        val wallet = extras.getString(EXTRA_WALLET)
         out.putString(EXTRA_JSON, FaceRepository.configJson(ctx, type, id, wallet))
         out.putInt(EXTRA_VERSION, FaceRepository.cardVersion(ctx, type, id, wallet))
         out.putBoolean(EXTRA_HAS_CUSTOM_FACE, FaceRepository.hasCustomFace(ctx, type, id, wallet))
@@ -329,7 +329,7 @@ class FaceProvider : ContentProvider() {
             out.putString(EXTRA_ERROR, "not a JPEG")
             return
         }
-        val source = extras?.getString("source")?.takeIf { it.isNotBlank() } ?: "wallet"
+        val source = extras.getString("source")?.takeIf { it.isNotBlank() } ?: "wallet"
         val file = originalFile(ctx, type, id)
         if (file.isFile && file.length() == data.size.toLong()) {
             OpLog.record(ctx, "bridge", "original-ok", "${OpLog.maskKey("$type:$id")} source=$source skipped=true")
@@ -340,7 +340,7 @@ class FaceProvider : ContentProvider() {
         try {
             AtomicFiles.writeBytes(file, data)
             FaceImageLoader.evict(file.absolutePath)
-            Log.i(TAG, "saveOriginalFace $type bytes=${data.size} (key=${file.name})")
+            Log.i(TAG, "saveOriginalFace $type bytes=${data.size} (${OpLog.maskKey("$type:$id")})")
             OpLog.record(ctx, "bridge", "original-ok", "${OpLog.maskKey("$type:$id")} source=$source bytes=${data.size}")
             out.putBoolean(EXTRA_OK, true)
             out.putBoolean(EXTRA_SKIPPED, false)

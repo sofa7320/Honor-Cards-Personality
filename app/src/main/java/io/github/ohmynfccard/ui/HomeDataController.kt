@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -28,7 +27,6 @@ import io.github.ohmynfccard.ui.util.OriginalSnapshotRefresh
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Snapshot of Home data kept by AppRoot so returning from Editor or switching tabs never flashes. */
@@ -136,9 +134,6 @@ internal class HomeDataController(
     val xiaomiDetected: Boolean
         get() = walletPackagesText.contains(WalletPackages.XIAOMI)
 
-    val oppoNotInjected: Boolean
-        get() = oppoDetected && oppoEngineStatus?.injected != true
-
     fun configFor(card: CardInfo): CardFaceConfig =
         cardConfigs[card.scopedFileKey()] ?: CardFaceConfig()
 
@@ -157,16 +152,6 @@ internal class HomeDataController(
         reloadKey++
     }
 
-    fun openLsposed() {
-        if (!OppoEngineProbe.openLsposedManager(ctx)) {
-            Toast.makeText(
-                ctx,
-                "未找到 LSPosed 管理器，请在 LSPosed 中手动为钱包勾选模块作用域",
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
     suspend fun performLoad() {
         if (!hasLoadedOnce || manualRefresh) loading = true
         manualRefresh = false
@@ -175,7 +160,7 @@ internal class HomeDataController(
 
         val outcome = runCatching {
             withContext(Dispatchers.IO) {
-                runCatching { PanelBridgeServer.ensureStarted(ctx) }
+                try { PanelBridgeServer.ensureStarted(ctx) } catch (_: Throwable) {}
                 val report = FaceRepository.reportSnapshot(ctx)
                 val store = FaceRepository.store(ctx)
                 val filteredCards = report.cards.filterNot { isPlaceholderCard(it) }

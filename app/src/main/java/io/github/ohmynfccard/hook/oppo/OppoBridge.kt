@@ -276,7 +276,7 @@ object OppoBridge {
             faceVersions[fileKey] = version
             if (!faceUrl.isNullOrBlank()) registerUrlFace(faceUrl, file, fileKey)
             logPutOk(fileKey, faceUrl)
-            HLog.i("OPPO bridge: face stored $fileKey v=$version ${bytes.size}B")
+            HLog.i("OPPO bridge: face stored ${maskKeyForLog(fileKey)} v=$version ${bytes.size}B")
             configListener?.invoke()
         } catch (_: Throwable) {
         }
@@ -521,8 +521,6 @@ object OppoBridge {
         val file = faceFileForRead(identity) ?: return null
         return "file://" + file.absolutePath
     }
-
-    fun faceFile(identity: CardIdentity): File? = faceFileForRead(identity)
 
     /** Round-23/24: exact source-URL lookup (survives identity mismatch).
      *  Round-24: also checks the deterministic URL-hashed file so a face written by the wallet

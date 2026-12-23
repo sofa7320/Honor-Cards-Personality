@@ -103,6 +103,7 @@ internal class EditorOverlayState {
     var showAddText by mutableStateOf(false)
     var showExitDialog by mutableStateOf(false)
     var showRestoreDialog by mutableStateOf(false)
+    var showExportZipDialog by mutableStateOf(false)
     var showFontPicker by mutableStateOf(false)
     var showLayersSheet by mutableStateOf(false)
 
