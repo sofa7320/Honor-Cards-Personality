@@ -39,7 +39,7 @@ app/src/main/java/io/github/ohmynfccard/
 │  ├─ xiaomi/                # 小米引擎：XiaomiFaceHookEngine、XiaomiBridge、DexClassIndex 等
 │  ├─ balance/               # 钱包侧余额提取器：WalletBalanceExtractor + WalletBalanceExtractors 注册表
 │  ├─ WalletFaceEngine.kt    # 各钱包引擎统一契约
-│  ├─ Xposed102Entry.kt      # 模块入口；XposedDispatch.kt 按包名分发到引擎
+│  ├─ XposedEntry.kt      # 模块入口；XposedDispatch.kt 按包名分发到引擎
 │  ├─ BridgeCodec.kt         # 回环桥 Base64（NO_WRAP）编解码（Oppo/Xiaomi/Panel/Provider 共用）
 │  ├─ Wallets.kt / CardIdentity.kt / FaceCapture.kt / FaceImageLoader.kt
 │  └─ ProviderClient.kt / HLog.kt / HookSupport.kt
@@ -105,7 +105,7 @@ app/src/test/                             # JVM 单元测试
 3. **Fail-open**：所有 hook、桥接、捕获、上报路径都必须 `try/catch` 兜底；任何异常只允许导致「不换卡面」，绝不能让钱包崩溃、卡死或 ANR。无配置 / 模块停用时必须严格 no-op，保留钱包原生卡面。
 4. **线程与 ANR 安全**：禁止在钱包主线程做跨进程 IPC、Socket、磁盘 / 网络 IO 或图片编解码；`ProviderClient` 的缓存读取可在调用线程，强制刷新和 IPC 必须走内部工作线程；after-hook 中不得反射重入被 hook 的 getter（使用 `param.getResult()`、`CardIdentityExtractor(..., includeFaceUrl = false)`、ThreadLocal 重入保护）。渲染、压缩、桥接推送同样不得阻塞主线程。
 5. **隐私与安全**：坚持本地处理，不上传任何用户数据；不引入带遥测 / 统计 / 广告的依赖；日志与 `OpLog` 中的卡号 identity、URL、token 必须掩码 / 脱敏；禁止提交真实用户数据、卡号、设备序列号、keystore、`local.properties`、`work/`、构建产物或未脱敏日志。
-6. **模块形态**：纯 libxposed API 102 模块（入口 `Xposed102Entry`，元数据在 `META-INF/xposed/`）。从 Maven Central 解析 `io.github.libxposed:api:102.0.0`（仅 `compileOnly`，**不得打包进 APK**）；不要重新引入 legacy Xposed 依赖或 `assets/xposed_init`。`io.github.libxposed:service:102.0.0`（传递引入 `interface`）作为运行时依赖打包（合并出 `io.github.libxposed.service.XposedProvider`，authority `<applicationId>.XposedService`），用于接收 LSPosed 下发的 `XposedService` binder，**不得移除**。**仓库内不提交任何二进制依赖（禁止 `app/libs` 存 jar/aar）**，新增依赖一律走 Maven 坐标并在 `gradle/libs.versions.toml` 管理。
+6. **模块形态**：纯 libxposed API 102 模块（入口 `XposedEntry`，元数据在 `META-INF/xposed/`）。从 Maven Central 解析 `io.github.libxposed:api:102.0.0`（仅 `compileOnly`，**不得打包进 APK**）；不要重新引入 legacy Xposed 依赖或 `assets/xposed_init`。`io.github.libxposed:service:102.0.0`（传递引入 `interface`）作为运行时依赖打包（合并出 `io.github.libxposed.service.XposedProvider`，authority `<applicationId>.XposedService`），用于接收 LSPosed 下发的 `XposedService` binder，**不得移除**。**仓库内不提交任何二进制依赖（禁止 `app/libs` 存 jar/aar）**，新增依赖一律走 Maven 坐标并在 `gradle/libs.versions.toml` 管理。
 7. **包可见性**：`AndroidManifest.xml` 中的 `<queries>` 是 targetSdk 36 下检测钱包与 Provider 通信的前提，禁止删除或改为 `QUERY_ALL_PACKAGES`。
 
 ## 5. 代码与架构规范

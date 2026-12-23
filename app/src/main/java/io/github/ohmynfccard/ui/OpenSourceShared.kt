@@ -18,7 +18,7 @@ internal val OPEN_SOURCE_ENTRIES = listOf(
         version = BuildConfig.LIBXPOSED_VERSION,
     ),
     OpenSourceEntry(
-        name = "Dexkit",
+        name = "DexKit",
         summary = "dex 运行时解析库，用于查找被混淆的类、方法或属性",
         url = "https://github.com/LuckyPray/DexKit",
         version = BuildConfig.DEXKIT_VERSION,
@@ -43,7 +43,7 @@ internal val OPEN_SOURCE_ENTRIES = listOf(
     ),
     OpenSourceEntry(
         name = "卡面工坊",
-        summary = "为我提供了小米智能卡卡面自定义支持",
+        summary = "提供了小米智能卡卡面自定义支持",
         url = "https://github.com/MiamBao/cardface-miuix",
     ),
 )

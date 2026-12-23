@@ -5,14 +5,7 @@ import io.github.ohmynfccard.hook.oppo.OppoFaceHookEngine
 import io.github.ohmynfccard.hook.xiaomi.XiaomiFaceHookEngine
 
 /**
- * Round-22: shared wallet-hook dispatch used by the API-102 module entry.
- *
-
- *  - entry `Xposed102Entry` (libxposed API 102, META-INF/xposed metadata)
- *
- * The dispatch is framework-agnostic: hook calls go to the internal API-102 HookBridge.
- * (see `io.github.ohmynfccard.hook.api`).
-
+ * shared wallet-hook dispatch
  */
 internal object XposedDispatch {
 
