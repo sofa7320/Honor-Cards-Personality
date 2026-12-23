@@ -691,8 +691,23 @@ object FaceRepository {
     fun importFontOutcome(ctx: Context, uri: Uri): ImportResult =
         CardAssetStore.importFontOutcome(ctx, uri)
 
-    fun exportCardZip(ctx: Context, key: CardKey, cfg: CardFaceConfig, title: String): ImportResult =
-        CardArchiveManager.exportCardZip(ctx, key, cfg, title)
+    fun defaultCardZipFileName(key: CardKey, title: String): String =
+        CardArchiveManager.defaultCardZipFileName(key, title)
+
+    fun exportCardZipToUri(
+        ctx: Context,
+        uri: Uri,
+        key: CardKey,
+        cfg: CardFaceConfig,
+        title: String,
+    ): ImportResult = CardArchiveManager.exportCardZipToUri(ctx, uri, key, cfg, title)
+
+    fun exportCardZipToCache(
+        ctx: Context,
+        key: CardKey,
+        cfg: CardFaceConfig,
+        title: String,
+    ): ImportResult = CardArchiveManager.exportCardZipToCache(ctx, key, cfg, title)
 
     fun exportCardPng(
         ctx: Context,

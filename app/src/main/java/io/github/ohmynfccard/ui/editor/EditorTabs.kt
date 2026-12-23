@@ -558,11 +558,11 @@ internal fun OutputAndBackupTab(
     EditorSectionTitle("卡面导出与恢复")
     EditorGroupCard {
         EditorArrowRow(
-            title = "导出可编辑卡面（ZIP）",
+            title = "导出卡面配置",
             summary = if (exportZipRunning) {
-                "正在打包配置与资源…"
+                "正在打包配置与资源..."
             } else {
-                "导出配置、底图、贴纸与字体到 Download/${FaceRepository.DOWNLOAD_EXPORT_DIR}"
+                "包含底图、贴纸与字体资源，可二次编辑"
             },
             startIcon = {
                 EditorSymbolIcon(
@@ -579,11 +579,11 @@ internal fun OutputAndBackupTab(
         )
         EditorDivider(16.dp)
         EditorArrowRow(
-            title = "导出纯图片卡面（PNG）",
+            title = "导出卡面图片",
             summary = if (exportPngRunning) {
-                "正在渲染导出 PNG…"
+                "正在渲染图片..."
             } else {
-                "导出合成后的无损卡面图片到 Download/${FaceRepository.DOWNLOAD_EXPORT_DIR}"
+                "渲染合成 PNG 格式的卡面图片并保存到相册"
             },
             startIcon = {
                 EditorSymbolIcon(
@@ -599,11 +599,11 @@ internal fun OutputAndBackupTab(
         )
         EditorDivider(16.dp)
         EditorArrowRow(
-            title = "导入卡面（ZIP）",
+            title = "导入卡面配置",
             summary = if (importZipRunning) {
-                "正在读取 ZIP…"
+                "正在读取卡面配置..."
             } else {
-                "从导出的 ZIP 恢复卡面配置与资源（覆盖当前卡片）"
+                "从导出的卡面配置中恢复（注：将会覆盖当前卡片）"
             },
             startIcon = {
                 EditorSymbolIcon(
@@ -625,7 +625,7 @@ internal fun OutputAndBackupTab(
         EditorGroupCard {
             EditorArrowRow(
                 title = "重置为钱包原始卡面",
-                summary = "删除自定义卡面，立即恢复钱包原图",
+                summary = "将删除本卡的自定义卡面与元素设置，钱包将恢复钱包原始卡面",
                 startIcon = {
                     EditorSymbolIcon(
                         symbol = MiuixIcons.Symbol.Reset,
@@ -725,7 +725,7 @@ internal fun AppElementsTab(
     }
     val walletNames = activeWallets.joinToString("、") { WalletPackages.displayName(it) }
     EditorText(
-        text = "元素组件由${walletNames}自行绘制在卡片上方，隐藏操作在模块支持后生效。",
+        text = "元素组件由${walletNames}自行绘制在卡片上方，隐藏操作在模块支持后生效",
         style = editorColors.footnote1Style,
         color = editorColors.onSurfaceSummary,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),

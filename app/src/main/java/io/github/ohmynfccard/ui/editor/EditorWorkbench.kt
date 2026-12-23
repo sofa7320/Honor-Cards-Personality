@@ -709,7 +709,7 @@ internal fun ColumnScope.EditorWorkbenchHost(
                                     onPickImage = { pickSource() },
                                     onUseCurrentFace = { useCurrentFaceAsSource() },
                                     onUseSample = { useSampleImage() },
-                                    onExportZip = { exportCurrentCardZip() },
+                                    onExportZip = { openExportZipDialog() },
                                     onExportPng = { exportCurrentCardPng() },
                                     onImportZip = { pickCardZip() },
                                     onExportScaleChange = { exportScale = it },
