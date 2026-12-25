@@ -362,18 +362,7 @@ object PanelBridgeServer {
         }
     }
 
-    /** Reset/native face change — delete the cached original and ask the wallet to drop it. */
     fun refreshOriginal(ctx: Context, type: String, id: String) {
-        try {
-            val name = Hashing.sha256Hex("$type:$id") + ".jpg"
-            val file = File(File(ctx.filesDir, ORIGINALS_DIR), name)
-            file.delete()
-            FaceImageLoader.evict(file.absolutePath)
-            val cached = File(File(ctx.filesDir, FaceRepository.CACHE_ORIGINAL_DIR), name)
-            cached.delete()
-            FaceImageLoader.evict(cached.absolutePath)
-        } catch (_: Throwable) {
-        }
         broadcast("DEL_ORIGINAL\t$type\t$id")
         OpLog.record(ctx, "bridge", "refresh-original", OpLog.maskKey("$type:$id"))
     }

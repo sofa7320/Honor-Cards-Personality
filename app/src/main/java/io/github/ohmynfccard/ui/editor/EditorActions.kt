@@ -785,7 +785,8 @@ internal fun EditorOriginalFaceEffects(
     state: EditorSessionState,
 ) {
     LaunchedEffect(target.key, target.walletPackage) {
-        if (!state.hasStoredCustomFace) {
+        // 仅在无内容可显示时才向钱包重新获取卡面
+        if (!state.hasStoredCustomFace && state.originalFacePath == null) {
             withContext(Dispatchers.IO) {
                 try {
                     OriginalSnapshotRefresh.refreshIfNeeded(
@@ -798,30 +799,46 @@ internal fun EditorOriginalFaceEffects(
     }
 
     LaunchedEffect(target.key, target.walletPackage, target.faceUrl) {
-        // Let any opening Activity transition settle so background IO/IPC never hitches frame 1.
+        // 确保后台 IO/IPC 不会影响首帧的渲染
         delay(220L)
-        try {
-            withContext(Dispatchers.IO) {
-                FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
+        if (state.originalFacePath == null) {
+            try {
+                withContext(Dispatchers.IO) {
+                    FaceRepository.refreshOriginalSnapshots(ctx, target.key.type, target.key.id)
+                }
+            } catch (_: Throwable) {
             }
-        } catch (_: Throwable) {
         }
         val loaded = loadWalletFace(ctx, target)
         if (loaded.first != null) {
             state.originalFacePath = loaded.first
             state.faceUrlFallbackFailed = false
             state.placeholderFacePath = null
-        } else if (state.originalFacePath == null) {
-            state.faceUrlFallbackFailed = loaded.second
-            state.placeholderFacePath = withContext(Dispatchers.IO) {
-                PlaceholderFace.ensure(
-                    ctx, target.key.type, target.key.id, target.title,
-                )?.absolutePath
+        } else {
+            val oldPath = state.originalFacePath
+            val oldProbe = if (oldPath == null) {
+                false
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching { File(oldPath).let { it.isFile && it.length() > 0L } }
+                        .getOrDefault(false)
+                }
+            }
+            if (!oldProbe) {
+                // 若缓存指向的卡面图片不存在，回退到从钱包获取的遮罩层
+                state.originalFacePath = null
+                state.acquisitionTimedOut = false
+                state.faceUrlFallbackFailed = loaded.second
+                state.placeholderFacePath = withContext(Dispatchers.IO) {
+                    PlaceholderFace.ensure(
+                        ctx, target.key.type, target.key.id, target.title,
+                    )?.absolutePath
+                }
             }
         }
     }
 
-    LaunchedEffect(target.key, target.walletPackage) {
+    LaunchedEffect(target.key, target.walletPackage, state.originalFacePath) {
         if (state.originalFacePath != null) return@LaunchedEffect
         repeat(10) {
             delay(1500)

@@ -115,10 +115,7 @@ class FaceProvider : ContentProvider() {
                 CALL_REFRESH_ORIGINAL -> {
                     val type = extras?.getString(EXTRA_TYPE).orEmpty()
                     val identity = extras?.getString("id").orEmpty()
-                    val file = io.github.ohmynfccard.data.FaceRepository.originalSnapshotFile(ctx, type, identity)
-                    val deleted = file?.delete() ?: false
-                    // Round-25 (door spec H3): the wallet process must drop its per-process capture
-                    // guard too, otherwise a native face change never recaptures.
+                    // 保留本地快照文件到新文件将其替换，否则会导致预览指向不存在的文件而黑屏
                     try {
                         val recapture = Intent(ACTION_RECAPTURE).apply {
                             putExtra("type", type)
@@ -133,12 +130,11 @@ class FaceProvider : ContentProvider() {
                             } catch (_: Throwable) {
                             }
                         }
-                        if (file != null) FaceImageLoader.evict(file.absolutePath)
                         OpLog.record(ctx, "config", "recapture-broadcast", OpLog.maskKey("$type:$identity"))
                     } catch (_: Throwable) {
                     }
                     out.putBoolean(EXTRA_OK, true)
-                    out.putBoolean("deleted", deleted)
+                    out.putBoolean("deleted", false)
                 }
                 CALL_ORIGINAL_EXISTS -> {
                     val type = extras?.getString(EXTRA_TYPE).orEmpty()
@@ -331,7 +327,10 @@ class FaceProvider : ContentProvider() {
         }
         val source = extras.getString("source")?.takeIf { it.isNotBlank() } ?: "wallet"
         val file = originalFile(ctx, type, id)
-        if (file.isFile && file.length() == data.size.toLong()) {
+        // 仅在字节完全相同时才跳过
+        val unchanged = file.isFile && file.length() == data.size.toLong() &&
+            runCatching { file.readBytes().contentEquals(data) }.getOrDefault(false)
+        if (unchanged) {
             OpLog.record(ctx, "bridge", "original-ok", "${OpLog.maskKey("$type:$id")} source=$source skipped=true")
             out.putBoolean(EXTRA_OK, true)
             out.putBoolean(EXTRA_SKIPPED, true)

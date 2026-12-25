@@ -11,6 +11,7 @@ import io.github.ohmynfccard.FaceImageLoader
 import io.github.ohmynfccard.data.StickerKind
 import io.github.ohmynfccard.data.StickerSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Loads the source face image for the live preview (off the main thread). */
@@ -25,11 +26,20 @@ fun rememberFaceImageBitmap(path: String?, maxDimension: Int = 2048): ImageBitma
             value = null
             return@produceState
         }
-        value = withContext(Dispatchers.IO) {
-            // Inspect fileStamp on IO rather than the composition thread.
-            val stamp = FaceImageLoader.fileStamp(path)
-            if (stamp == 0L) null else FaceImageDecoder.decode(path, maxDimension)?.asImageBitmap()
+        // 多次尝试避免某次卡面图片获取失败导致黑屏
+        repeat(4) { attempt ->
+            val loaded = withContext(Dispatchers.IO) {
+                // 在 I/O 线程上检查 fileStamp
+                val stamp = FaceImageLoader.fileStamp(path)
+                if (stamp == 0L) null else FaceImageDecoder.decode(path, maxDimension)?.asImageBitmap()
+            }
+            if (loaded != null) {
+                value = loaded
+                return@produceState
+            }
+            if (attempt < 3) delay(180L * (attempt + 1))
         }
+        value = null
     }
     return state
 }
