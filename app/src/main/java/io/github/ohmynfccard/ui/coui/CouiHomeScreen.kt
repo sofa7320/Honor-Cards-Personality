@@ -108,8 +108,10 @@ fun CouiHomeScreen(
     val logExport = rememberLogExportController(ctx)
 
     val cards = controller.cards
+    val loading = controller.loading
     val reloadKey = controller.reloadKey
     val reportUpdatedAt = controller.reportUpdatedAt
+    val initialLoading = loading && reportUpdatedAt <= 0L
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val exportingDiagnostics = logExport.busy
@@ -207,11 +209,12 @@ fun CouiHomeScreen(
                         cardCount = cards.size,
                         hostName = activeWalletLabel,
                         hostVersion = activeWalletVersionName,
+                        loading = loading,
                     )
                 }
             }
 
-            if (cards.isEmpty()) {
+            if (cards.isEmpty() && !initialLoading) {
                 item(key = "empty_state") {
                     CouiEmptyState(
                         exportingDiagnostics = exportingDiagnostics,

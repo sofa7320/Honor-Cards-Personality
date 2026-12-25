@@ -132,6 +132,92 @@ private object ThumbnailBitmapCache {
     }
 }
 
+private fun cardThumbStableKey(card: CardInfo, cfg: CardFaceConfig, thumbTargetPx: Int): String =
+    "card|${card.key.fileKey}|${cfg.hasCustomFace}|$thumbTargetPx"
+
+private fun cardThumbCacheKey(
+    stableKey: String,
+    card: CardInfo,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+): String = "$stableKey|${cfg.version}|${card.lastSeen}|${card.faceUrl}|$refreshToken"
+
+private fun typeThumbStableKey(type: String, cfg: CardFaceConfig, walletPackage: String?): String =
+    "type|$type|${cfg.hasCustomFace}|$walletPackage"
+
+private fun typeThumbCacheKey(
+    stableKey: String,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+): String = "$stableKey|${cfg.version}|$refreshToken"
+
+private fun loadCardThumbnail(
+    ctx: Context,
+    card: CardInfo,
+    cfg: CardFaceConfig,
+    thumbTargetPx: Int,
+): ImageBitmap? {
+    val wallet = card.walletPackage.takeIf { it.isNotBlank() }
+    var file = if (cfg.hasCustomFace) {
+        FaceRepository.exportFileFor(ctx, card.type, card.key.id, wallet)
+    } else {
+        FaceRepository.ensureOriginalFace(ctx, card)
+    }
+    if (file == null && !card.faceUrl.isNullOrBlank()) {
+        file = io.github.ohmynfccard.ui.util.FaceUrlFallback.ensureDownloaded(
+            ctx, card.type, card.key.id, card.faceUrl,
+        )
+    }
+    return file?.let { f ->
+        FaceImageLoader.load(f.absolutePath, thumbTargetPx)?.asImageBitmap()
+    }
+}
+
+private fun loadTypeDefaultThumbnail(
+    ctx: Context,
+    type: String,
+    cfg: CardFaceConfig,
+    walletPackage: String?,
+): ImageBitmap? {
+    if (!cfg.hasCustomFace) return null
+    return FaceRepository.exportFileFor(ctx, type, CardKey.TYPE_DEFAULT_ID, walletPackage)
+        ?.let { file ->
+            FaceImageLoader.load(file.absolutePath, 320)?.asImageBitmap()
+        }
+}
+
+/** Warms [ThumbnailBitmapCache] during the home data pass; call from an IO thread. */
+internal fun prefetchCardThumbnail(
+    ctx: Context,
+    card: CardInfo,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+    density: Float,
+) {
+    val thumbTargetPx = (120f * density).toInt().coerceIn(96, 640)
+    val stableKey = cardThumbStableKey(card, cfg, thumbTargetPx)
+    val cacheKey = cardThumbCacheKey(stableKey, card, cfg, refreshToken)
+    if (ThumbnailBitmapCache.get(cacheKey) != null) return
+    val loaded = runCatching { loadCardThumbnail(ctx, card, cfg, thumbTargetPx) }.getOrNull() ?: return
+    ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
+}
+
+/** Warms [ThumbnailBitmapCache] for a per-type default face; call from an IO thread. */
+internal fun prefetchTypeDefaultThumbnail(
+    ctx: Context,
+    type: String,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+    walletPackage: String?,
+) {
+    if (!cfg.hasCustomFace) return
+    val stableKey = typeThumbStableKey(type, cfg, walletPackage)
+    val cacheKey = typeThumbCacheKey(stableKey, cfg, refreshToken)
+    if (ThumbnailBitmapCache.get(cacheKey) != null) return
+    val loaded = runCatching { loadTypeDefaultThumbnail(ctx, type, cfg, walletPackage) }.getOrNull() ?: return
+    ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
+}
+
 @Composable
 internal fun CardFaceRowThumbnail(
     ctx: Context,
@@ -142,28 +228,15 @@ internal fun CardFaceRowThumbnail(
 ) {
     val density = LocalDensity.current
     val thumbTargetPx = with(density) { 120.dp.toPx().toInt() }.coerceIn(96, 640)
-    val stableKey = "card|${card.key.fileKey}|${cfg.hasCustomFace}|$thumbTargetPx"
-    val cacheKey = "$stableKey|${cfg.version}|${card.lastSeen}|${card.faceUrl}|$refreshToken"
+    val stableKey = cardThumbStableKey(card, cfg, thumbTargetPx)
+    val cacheKey = cardThumbCacheKey(stableKey, card, cfg, refreshToken)
     val bitmap by produceState<ImageBitmap?>(
         initialValue = ThumbnailBitmapCache.get(cacheKey)
             ?: ThumbnailBitmapCache.getLatest(stableKey),
         cacheKey,
     ) {
         val loaded = withContext(Dispatchers.IO) {
-            val wallet = card.walletPackage.takeIf { it.isNotBlank() }
-            var file = if (cfg.hasCustomFace) {
-                FaceRepository.exportFileFor(ctx, card.type, card.key.id, wallet)
-            } else {
-                FaceRepository.ensureOriginalFace(ctx, card)
-            }
-            if (file == null && !card.faceUrl.isNullOrBlank()) {
-                file = io.github.ohmynfccard.ui.util.FaceUrlFallback.ensureDownloaded(
-                    ctx, card.type, card.key.id, card.faceUrl,
-                )
-            }
-            file?.let { f ->
-                FaceImageLoader.load(f.absolutePath, thumbTargetPx)?.asImageBitmap()
-            }
+            loadCardThumbnail(ctx, card, cfg, thumbTargetPx)
         }
         if (loaded != null) {
             ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
@@ -219,8 +292,8 @@ internal fun TypeDefaultThumbnail(
     borderColor: Color? = null,
     iconTint: Color? = null,
 ) {
-    val stableKey = "type|$type|${cfg.hasCustomFace}|$walletPackage"
-    val cacheKey = "$stableKey|${cfg.version}|$refreshToken"
+    val stableKey = typeThumbStableKey(type, cfg, walletPackage)
+    val cacheKey = typeThumbCacheKey(stableKey, cfg, refreshToken)
     val bitmap by produceState<ImageBitmap?>(
         initialValue = if (cfg.hasCustomFace) {
             ThumbnailBitmapCache.get(cacheKey) ?: ThumbnailBitmapCache.getLatest(stableKey)
@@ -230,14 +303,7 @@ internal fun TypeDefaultThumbnail(
         cacheKey,
     ) {
         val loaded = withContext(Dispatchers.IO) {
-            if (!cfg.hasCustomFace) {
-                null
-            } else {
-                FaceRepository.exportFileFor(ctx, type, CardKey.TYPE_DEFAULT_ID, walletPackage)
-                    ?.let { file ->
-                        FaceImageLoader.load(file.absolutePath, 320)?.asImageBitmap()
-                    }
-            }
+            loadTypeDefaultThumbnail(ctx, type, cfg, walletPackage)
         }
         if (loaded != null) {
             ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)

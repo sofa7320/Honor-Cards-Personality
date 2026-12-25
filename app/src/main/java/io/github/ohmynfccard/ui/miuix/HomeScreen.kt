@@ -103,8 +103,10 @@ fun HomeScreen(
     val logExport = rememberLogExportController(ctx)
 
     val cards = controller.cards
+    val loading = controller.loading
     val reloadKey = controller.reloadKey
     val reportUpdatedAt = controller.reportUpdatedAt
+    val initialLoading = loading && reportUpdatedAt <= 0L
     val showPullIndicator = controller.showPullIndicator
     val moduleActivated = rememberXposedService() != null
     val facesReadable = controller.facesReadable
@@ -207,10 +209,11 @@ fun HomeScreen(
                             cardCount = cards.size,
                             hostName = activeWalletLabel,
                             hostVersion = activeWalletVersionName,
+                            loading = loading,
                         )
                     }
 
-                    if (cards.isEmpty()) {
+                    if (cards.isEmpty() && !initialLoading) {
                         item(key = "empty_state") {
                             EmptyState(
                                 exportingDiagnostics = exportingDiagnostics,

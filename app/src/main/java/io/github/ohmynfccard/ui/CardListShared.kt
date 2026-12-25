@@ -75,6 +75,9 @@ internal enum class HomeActivationState {
     /** No LSPosed XposedService bound: module disabled or wallet scope unchecked. */
     INACTIVE,
 
+    /** Service connected, first report read still in flight: neither success nor error yet. */
+    LOADING,
+
     /** Service connected but no hook report has been received yet. */
     COMMUNICATION_ERROR,
 
@@ -89,9 +92,11 @@ internal fun homeActivationState(
     moduleActivated: Boolean,
     reportUpdatedAt: Long,
     cardCount: Int,
+    loading: Boolean = false,
 ): HomeActivationState = when {
     !moduleActivated -> HomeActivationState.INACTIVE
-    reportUpdatedAt <= 0L -> HomeActivationState.COMMUNICATION_ERROR
+    reportUpdatedAt <= 0L -> if (loading) HomeActivationState.LOADING
+    else HomeActivationState.COMMUNICATION_ERROR
     cardCount <= 0 -> HomeActivationState.NO_CARDS
     else -> HomeActivationState.READY
 }
