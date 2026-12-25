@@ -25,7 +25,11 @@ import io.github.ohmynfccard.ui.util.OppoEngineProbe
 import io.github.ohmynfccard.ui.util.OppoEngineStatus
 import io.github.ohmynfccard.ui.util.OriginalSnapshotRefresh
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -157,6 +161,7 @@ internal class HomeDataController(
         manualRefresh = false
         val doRefreshOriginals = refreshOriginalsOnResume
         refreshOriginalsOnResume = false
+        val reloadToken = reloadKey
 
         val outcome = runCatching {
             withContext(Dispatchers.IO) {
@@ -182,6 +187,25 @@ internal class HomeDataController(
                     val cfg = FaceRepository.loadCardFromStore(store, CardKey.typeDefault(type), activeWallet)
                         ?: CardFaceConfig()
                     resolvedTypeConfigs[type] = cfg
+                }
+
+                // 预处理缩略图，避免冷启动图片变黑再完成加载；并行解码以缩短数据发布延迟
+                val density = ctx.resources.displayMetrics.density
+                coroutineScope {
+                    val jobs = ArrayList<Deferred<Unit>>(filteredCards.size + CardTypes.ALL.size)
+                    for (card in filteredCards) {
+                        val cfg = resolvedCardConfigs[card.scopedFileKey()] ?: CardFaceConfig()
+                        jobs += async {
+                            prefetchCardThumbnail(ctx, card, cfg, reloadToken, density)
+                        }
+                    }
+                    for (type in CardTypes.ALL) {
+                        val cfg = resolvedTypeConfigs[type] ?: CardFaceConfig()
+                        jobs += async {
+                            prefetchTypeDefaultThumbnail(ctx, type, cfg, reloadToken, activeWallet)
+                        }
+                    }
+                    jobs.awaitAll()
                 }
 
                 val readable = filteredCards.isNotEmpty() && filteredCards.all { card ->

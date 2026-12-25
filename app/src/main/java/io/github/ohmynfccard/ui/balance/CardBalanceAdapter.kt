@@ -6,10 +6,9 @@ import io.github.ohmynfccard.data.WalletScope
 import java.util.Locale
 
 /**
- * 面板侧（UI 层）统一的余额展示 adapter。
+ * UI 层余额 adapter
  *
- * Miuix / COUI 首页只调用 [balanceDisplayText]，不直接读取底层字段或拼接金额格式。
- * 以后有其它钱包支持余额时，只需新增/注册一个 [CardBalanceAdapter] 实现即可，UI 无需再动。
+ * Miuix / COUI 首页只调用 [balanceDisplayText]，不直接读取底层字段或拼接金额格式
  */
 interface CardBalanceAdapter {
     /** 读取该卡片可展示的余额 */
@@ -19,7 +18,7 @@ interface CardBalanceAdapter {
     fun displayText(balance: CardBalance): String
 }
 
-/** 通用实现：直接读取 App 侧规范化后的 [CardInfo.balance] 并按币种格式化 */
+/** 通用余额读取 CardInfo.balance */
 internal object NormalizedCardBalanceAdapter : CardBalanceAdapter {
     override fun balanceOf(card: CardInfo): CardBalance? =
         card.balance?.takeIf { it.amountCents > 0L }
@@ -30,7 +29,7 @@ internal object NormalizedCardBalanceAdapter : CardBalanceAdapter {
             CardBalance.CURRENCY_CNY -> "元"
             else -> balance.currencyCode
         }
-        return "当前余额：$amount $unit"
+        return "余额：$amount $unit"
     }
 }
 

@@ -1,6 +1,11 @@
 package io.github.ohmynfccard.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,60 +42,62 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 
-/** Shared thumbnail / launcher-icon composables reused by both Miuix and COUI screens. */
-/**
- * Reads the real launcher icon (the same AdaptiveIconDrawable the desktop uses); avoids drawing a
- * look-alike vector and works with adaptive icons that Compose painterResource cannot decode.
+/** 
+ * 应用图标 compose
  */
 @Composable
 internal fun rememberLauncherIconBitmap(ctx: Context): ImageBitmap? {
     return remember(ctx) {
         runCatching {
             val drawable = ctx.packageManager.getApplicationIcon(ctx.packageName)
-            val size = 256
-            val bitmap = android.graphics.Bitmap.createBitmap(
-                size,
-                size,
-                android.graphics.Bitmap.Config.ARGB_8888,
-            )
-            val canvas = android.graphics.Canvas(bitmap)
-            if (drawable is android.graphics.drawable.AdaptiveIconDrawable) {
-                drawable.setBounds(0, 0, size, size)
-                val maskPath: android.graphics.Path? = if (
-                    android.os.Build.VERSION.SDK_INT >= 33
-                ) {
-                    runCatching { drawable.iconMask }.getOrNull()
-                } else {
-                    null
-                }
-                canvas.save()
-                if (maskPath != null && !maskPath.isEmpty) {
-                    val bounds = android.graphics.RectF()
-                    maskPath.computeBounds(bounds, true)
-                    if (bounds.width() > 0f && bounds.height() > 0f) {
-                        val scaleX = size / bounds.width()
-                        val scaleY = size / bounds.height()
-                        val matrix = android.graphics.Matrix()
-                        matrix.setScale(scaleX, scaleY)
-                        matrix.postTranslate(-bounds.left * scaleX, -bounds.top * scaleY)
-                        maskPath.transform(matrix)
-                    }
-                    canvas.clipPath(maskPath)
-                }
-                drawable.background?.let { layer ->
-                    layer.setBounds(0, 0, size, size)
-                    layer.draw(canvas)
-                }
-                drawable.foreground?.let { layer ->
-                    layer.setBounds(0, 0, size, size)
-                    layer.draw(canvas)
-                }
-                canvas.restore()
+            val artwork = if (drawable is AdaptiveIconDrawable) {
+                drawable.foreground ?: drawable
             } else {
-                drawable.setBounds(0, 0, size, size)
-                drawable.draw(canvas)
+                drawable
             }
-            bitmap.asImageBitmap()
+            val size = 256
+            val naturalSize = maxOf(artwork.intrinsicWidth, artwork.intrinsicHeight)
+            val rasterSize = naturalSize.coerceIn(size, 512)
+            val raw = Bitmap.createBitmap(rasterSize, rasterSize, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(raw)
+            artwork.setBounds(0, 0, rasterSize, rasterSize)
+            artwork.draw(canvas)
+
+            var left = rasterSize
+            var top = rasterSize
+            var right = -1
+            var bottom = -1
+            val pixels = IntArray(rasterSize * rasterSize)
+            raw.getPixels(pixels, 0, rasterSize, 0, 0, rasterSize, rasterSize)
+            for (y in 0 until rasterSize) {
+                val row = y * rasterSize
+                for (x in 0 until rasterSize) {
+                    if ((pixels[row + x] ushr 24) > 8) {
+                        if (x < left) left = x
+                        if (x > right) right = x
+                        if (y < top) top = y
+                        if (y > bottom) bottom = y
+                    }
+                }
+            }
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            if (right >= left && bottom >= top) {
+                val cropped = Bitmap.createBitmap(raw, left, top, right - left + 1, bottom - top + 1)
+                Canvas(out).drawBitmap(
+                    cropped,
+                    null,
+                    Rect(0, 0, size, size),
+                    Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG),
+                )
+            } else {
+                Canvas(out).drawBitmap(
+                    raw,
+                    null,
+                    Rect(0, 0, size, size),
+                    Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG),
+                )
+            }
+            out.asImageBitmap()
         }.getOrNull()
     }
 }
@@ -102,15 +109,113 @@ internal fun rememberLauncherIconBitmap(ctx: Context): ImageBitmap? {
  * every row restarts from `null` and flashes the default type icon until the IO load completes.
  * Keeping the last bitmap lets returning tabs render the real thumbnail on the first frame; keys
  * still include config version / refresh token so edits invalidate naturally.
+ *
+ * Because the transient keys (refresh token / config version) can change between frames while the
+ * same card is being reshown, an extra "latest by stable identity" layer backs the first frame:
+ * re-entering the home tab starts with a fresh controller whose refresh token differs from the
+ * one cached before the viewer left, which used to miss the exact key and flash the dark
+ * placeholder for a frame. The stable entry keeps the previous bitmap visible until the new load
+ * finishes (stale-while-revalidate).
  */
 private object ThumbnailBitmapCache {
     private val cache = LruCache<String, ImageBitmap>(64)
+    private val latestByStableKey = LruCache<String, ImageBitmap>(64)
 
     fun get(key: String): ImageBitmap? = cache.get(key)?.takeIf { it.width > 0 && it.height > 0 }
 
-    fun put(key: String, bitmap: ImageBitmap) {
+    fun getLatest(stableKey: String): ImageBitmap? =
+        latestByStableKey.get(stableKey)?.takeIf { it.width > 0 && it.height > 0 }
+
+    fun put(key: String, stableKey: String, bitmap: ImageBitmap) {
         cache.put(key, bitmap)
+        latestByStableKey.put(stableKey, bitmap)
     }
+}
+
+private fun cardThumbStableKey(card: CardInfo, cfg: CardFaceConfig, thumbTargetPx: Int): String =
+    "card|${card.key.fileKey}|${cfg.hasCustomFace}|$thumbTargetPx"
+
+private fun cardThumbCacheKey(
+    stableKey: String,
+    card: CardInfo,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+): String = "$stableKey|${cfg.version}|${card.lastSeen}|${card.faceUrl}|$refreshToken"
+
+private fun typeThumbStableKey(type: String, cfg: CardFaceConfig, walletPackage: String?): String =
+    "type|$type|${cfg.hasCustomFace}|$walletPackage"
+
+private fun typeThumbCacheKey(
+    stableKey: String,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+): String = "$stableKey|${cfg.version}|$refreshToken"
+
+private fun loadCardThumbnail(
+    ctx: Context,
+    card: CardInfo,
+    cfg: CardFaceConfig,
+    thumbTargetPx: Int,
+): ImageBitmap? {
+    val wallet = card.walletPackage.takeIf { it.isNotBlank() }
+    var file = if (cfg.hasCustomFace) {
+        FaceRepository.exportFileFor(ctx, card.type, card.key.id, wallet)
+    } else {
+        FaceRepository.ensureOriginalFace(ctx, card)
+    }
+    if (file == null && !card.faceUrl.isNullOrBlank()) {
+        file = io.github.ohmynfccard.ui.util.FaceUrlFallback.ensureDownloaded(
+            ctx, card.type, card.key.id, card.faceUrl,
+        )
+    }
+    return file?.let { f ->
+        FaceImageLoader.load(f.absolutePath, thumbTargetPx)?.asImageBitmap()
+    }
+}
+
+private fun loadTypeDefaultThumbnail(
+    ctx: Context,
+    type: String,
+    cfg: CardFaceConfig,
+    walletPackage: String?,
+): ImageBitmap? {
+    if (!cfg.hasCustomFace) return null
+    return FaceRepository.exportFileFor(ctx, type, CardKey.TYPE_DEFAULT_ID, walletPackage)
+        ?.let { file ->
+            FaceImageLoader.load(file.absolutePath, 320)?.asImageBitmap()
+        }
+}
+
+/** Warms [ThumbnailBitmapCache] during the home data pass; call from an IO thread. */
+internal fun prefetchCardThumbnail(
+    ctx: Context,
+    card: CardInfo,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+    density: Float,
+) {
+    val thumbTargetPx = (120f * density).toInt().coerceIn(96, 640)
+    val stableKey = cardThumbStableKey(card, cfg, thumbTargetPx)
+    val cacheKey = cardThumbCacheKey(stableKey, card, cfg, refreshToken)
+    if (ThumbnailBitmapCache.get(cacheKey) != null) return
+    val loaded = runCatching { loadCardThumbnail(ctx, card, cfg, thumbTargetPx) }.getOrNull() ?: return
+    ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
+}
+
+/** Warms [ThumbnailBitmapCache] for a per-type default face; call from an IO thread. */
+internal fun prefetchTypeDefaultThumbnail(
+    ctx: Context,
+    type: String,
+    cfg: CardFaceConfig,
+    refreshToken: Int,
+    walletPackage: String?,
+) {
+    if (!cfg.hasCustomFace) return
+    val stableKey = typeThumbStableKey(type, cfg, walletPackage)
+    val cacheKey = typeThumbCacheKey(stableKey, cfg, refreshToken)
+    if (ThumbnailBitmapCache.get(cacheKey) != null) return
+    val loaded = runCatching { loadTypeDefaultThumbnail(ctx, type, cfg, walletPackage) }.getOrNull() ?: return
+    ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
 }
 
 @Composable
@@ -123,30 +228,18 @@ internal fun CardFaceRowThumbnail(
 ) {
     val density = LocalDensity.current
     val thumbTargetPx = with(density) { 120.dp.toPx().toInt() }.coerceIn(96, 640)
-    val cacheKey = "card|${card.key.fileKey}|${cfg.version}|${cfg.hasCustomFace}|" +
-        "${card.lastSeen}|${card.faceUrl}|$thumbTargetPx|$refreshToken"
+    val stableKey = cardThumbStableKey(card, cfg, thumbTargetPx)
+    val cacheKey = cardThumbCacheKey(stableKey, card, cfg, refreshToken)
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = ThumbnailBitmapCache.get(cacheKey),
+        initialValue = ThumbnailBitmapCache.get(cacheKey)
+            ?: ThumbnailBitmapCache.getLatest(stableKey),
         cacheKey,
     ) {
         val loaded = withContext(Dispatchers.IO) {
-            val wallet = card.walletPackage.takeIf { it.isNotBlank() }
-            var file = if (cfg.hasCustomFace) {
-                FaceRepository.exportFileFor(ctx, card.type, card.key.id, wallet)
-            } else {
-                FaceRepository.ensureOriginalFace(ctx, card)
-            }
-            if (file == null && !card.faceUrl.isNullOrBlank()) {
-                file = io.github.ohmynfccard.ui.util.FaceUrlFallback.ensureDownloaded(
-                    ctx, card.type, card.key.id, card.faceUrl,
-                )
-            }
-            file?.let { f ->
-                FaceImageLoader.load(f.absolutePath, thumbTargetPx)?.asImageBitmap()
-            }
+            loadCardThumbnail(ctx, card, cfg, thumbTargetPx)
         }
         if (loaded != null) {
-            ThumbnailBitmapCache.put(cacheKey, loaded)
+            ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
             value = loaded
         } else {
             value = null
@@ -199,23 +292,21 @@ internal fun TypeDefaultThumbnail(
     borderColor: Color? = null,
     iconTint: Color? = null,
 ) {
-    val cacheKey = "type|$type|${cfg.version}|${cfg.hasCustomFace}|$walletPackage|$refreshToken"
+    val stableKey = typeThumbStableKey(type, cfg, walletPackage)
+    val cacheKey = typeThumbCacheKey(stableKey, cfg, refreshToken)
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = if (cfg.hasCustomFace) ThumbnailBitmapCache.get(cacheKey) else null,
+        initialValue = if (cfg.hasCustomFace) {
+            ThumbnailBitmapCache.get(cacheKey) ?: ThumbnailBitmapCache.getLatest(stableKey)
+        } else {
+            null
+        },
         cacheKey,
     ) {
         val loaded = withContext(Dispatchers.IO) {
-            if (!cfg.hasCustomFace) {
-                null
-            } else {
-                FaceRepository.exportFileFor(ctx, type, CardKey.TYPE_DEFAULT_ID, walletPackage)
-                    ?.let { file ->
-                        FaceImageLoader.load(file.absolutePath, 320)?.asImageBitmap()
-                    }
-            }
+            loadTypeDefaultThumbnail(ctx, type, cfg, walletPackage)
         }
         if (loaded != null) {
-            ThumbnailBitmapCache.put(cacheKey, loaded)
+            ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
             value = loaded
         } else {
             value = null

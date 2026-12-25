@@ -24,27 +24,27 @@ class CardBalanceAdapterTest {
     )
 
     @Test
-    fun `all three wallet families format CNY balance consistently with OPPO`() {
-        val expected = "当前余额：82.00 元"
+    fun `余额显示格式保持一致`() {
+        val expected = "余额：82.00 元"
         assertEquals(expected, card(WalletScope.OPPO, balance = CardBalance(8200L)).balanceDisplayText())
         assertEquals(expected, card(WalletScope.HONOR, balance = CardBalance(8200L)).balanceDisplayText())
         assertEquals(expected, card(WalletScope.XIAOMI, balance = CardBalance(8200L)).balanceDisplayText())
     }
 
     @Test
-    fun `fractional cents are formatted to two decimal places`() {
+    fun `小数部分保留2位`() {
         assertEquals(
-            "当前余额：41.60 元",
+            "余额：41.60 元",
             card(WalletScope.HONOR, balance = CardBalance(4160L)).balanceDisplayText(),
         )
         assertEquals(
-            "当前余额：6.00 元",
+            "余额：6.00 元",
             card(WalletScope.XIAOMI, balance = CardBalance(600L)).balanceDisplayText(),
         )
     }
 
     @Test
-    fun `cards without positive balance return null so UI falls back to card type`() {
+    fun `余额非正数的卡片会返回 null，UI 回退到卡片类型`() {
         assertNull(card(WalletScope.HONOR, type = CardTypes.TRANSIT, balance = null).balanceDisplayText())
         assertNull(card(WalletScope.HONOR, type = CardTypes.ACCESS, balance = null).balanceDisplayText())
         assertNull(card(WalletScope.XIAOMI, type = CardTypes.TRANSIT, balance = CardBalance(0L)).balanceDisplayText())
@@ -52,9 +52,9 @@ class CardBalanceAdapterTest {
     }
 
     @Test
-    fun `non-CNY currency keeps currency code as unit`() {
+    fun `非人民币货币以货币代码作为单位`() {
         assertEquals(
-            "当前余额：12.50 HKD",
+            "余额：12.50 HKD",
             card(WalletScope.HONOR, balance = CardBalance(1250L, "HKD")).balanceDisplayText(),
         )
     }

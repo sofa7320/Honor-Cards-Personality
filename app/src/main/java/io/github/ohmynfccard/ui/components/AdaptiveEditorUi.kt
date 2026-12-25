@@ -121,7 +121,6 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -331,7 +330,6 @@ fun EditorScaffold(
     saveEnabled: Boolean,
     editorColors: EditorColors,
     onBack: () -> Unit,
-    onOpenLayers: () -> Unit,
     onSave: () -> Unit,
     miuixGlassEnabled: Boolean = false,
     miuixBlurEnabled: Boolean = false,
@@ -380,12 +378,6 @@ fun EditorScaffold(
                             )
                         },
                         actions = {
-                            CouiTopBarIconButton(
-                                icon = CouiIcons.Outlined.LayoutSpliced,
-                                contentDescription = "图层管理",
-                                onClick = onOpenLayers,
-                            )
-                            Spacer(Modifier.width(6.dp))
                             CouiButton(
                                 onClick = onSave,
                                 enabled = saveEnabled,
@@ -445,16 +437,6 @@ fun EditorScaffold(
                                     }
                                 },
                                 actions = {
-                                    GlassIconButton(onClick = onOpenLayers) {
-                                        MiuixSymbolIcon(
-                                            symbol = MiuixIcons.Symbol.Layers,
-                                            contentDescription = "图层管理",
-                                            tint = editorColors.onSurface,
-                                            modifier = Modifier.size(21.dp),
-                                            weight = SymbolWeights.Medium,
-                                        )
-                                    }
-                                    Spacer(Modifier.width(6.dp))
                                     TextButton(
                                         text = saveLabel,
                                         onClick = onSave,
@@ -488,15 +470,6 @@ fun EditorScaffold(
                                     }
                                 },
                                 actions = {
-                                    IconButton(onClick = onOpenLayers) {
-                                        MiuixSymbolIcon(
-                                            symbol = MiuixIcons.Symbol.Layers,
-                                            contentDescription = "图层管理",
-                                            tint = editorColors.onSurface,
-                                            modifier = Modifier.size(21.dp),
-                                            weight = SymbolWeights.Medium,
-                                        )
-                                    }
                                     TextButton(
                                         text = saveLabel,
                                         onClick = onSave,

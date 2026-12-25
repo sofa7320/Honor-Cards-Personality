@@ -42,10 +42,14 @@ internal fun HomeStatusCard(
     cardCount: Int,
     hostName: String,
     hostVersion: String?,
+    loading: Boolean = false,
 ) {
     val isDynamic = MiuixTheme.isDynamicColor
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    when (homeActivationState(moduleActivated, reportUpdatedAt, cardCount)) {
+    when (homeActivationState(moduleActivated, reportUpdatedAt, cardCount, loading)) {
+        // 首次读取上报尚未完成：先不渲染，避免把初始的 reportUpdatedAt=0 误判为异常
+        HomeActivationState.LOADING -> Unit
+
         // 未连接 LSPosed 的 XposedService
         HomeActivationState.INACTIVE -> {
             Card(

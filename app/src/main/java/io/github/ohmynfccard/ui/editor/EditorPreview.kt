@@ -20,9 +20,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import io.github.ohmynfccard.FaceGeometry
 import io.github.ohmynfccard.data.CardFaceConfig
 import io.github.ohmynfccard.ui.components.CardFacePreview
-import io.github.ohmynfccard.ui.components.EditorButton
 import io.github.ohmynfccard.ui.components.EditorColors
 import io.github.ohmynfccard.ui.components.EditorSymbolIcon
 import io.github.ohmynfccard.ui.components.EditorText
@@ -61,8 +61,9 @@ internal fun PreviewWithSelection(
 }
 
 /**
- * Pinned card preview at the top of the editor, including the "fetching wallet face" /
- * "image unavailable" overlays and the use-current-face shortcut.
+ * Pinned card preview at the top of the editor, including the full-frame "fetching wallet
+ * face" scrim (shown until the wallet's current face is available) and the "image unavailable"
+ * overlay.
  */
 @Composable
 internal fun EditorPreviewHeader(
@@ -77,6 +78,8 @@ internal fun EditorPreviewHeader(
         with(state) {
             val imageMissing = cfg.imagePath != null && previewImage == null
             val hasCurrentFace = originalFacePath != null
+            val showFetchingOverlay = cfg.imagePath == null && !hasCurrentFace
+            val previewCorner = FaceGeometry.specFor(target.walletPackage).cornerRadiusDp.dp
             // Pinned card preview at the top; below it, quick-bar + tabs float with blur over
             // the scrollable workbench console.
             Column(
@@ -90,84 +93,75 @@ internal fun EditorPreviewHeader(
                         .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    PreviewWithSelection(
-                        selectedState = selectedSticker,
-                        cfg = cfg,
-                        cfgState = previewCfgState,
-                        walletPackage = target.walletPackage,
-                        borderColor = editorColors.outline.copy(alpha = 0.35f),
-                        accentColor = editorColors.primary,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 420.dp),
-                        backgroundImagePath = if (cfg.imagePath == null) {
-                            originalFacePath ?: placeholderFacePath
-                        } else {
-                            null
-                        },
-                        snapEnabled = snapEnabled,
-                        onCfgChange = { updated ->
-                            cfg = updated
-                            val current = selectedSticker.value
-                            if (current != null && cfg.stickers.none { it.id == current }) {
-                                selectedSticker.value = null
-                            }
-                        },
-                        onStickerSelected = { selectedSticker.value = it },
-                    )
-                    if (cfg.imagePath == null) {
-                        Column(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .adaptiveShapeBackground(Color(0xA812141A), 14.dp)
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            EditorSymbolIcon(
-                                symbol = MiuixIcons.Symbol.Photos,
-                                contentDescription = null,
-                                tint = Color(0xEEFFFFFF),
-                                modifier = Modifier.size(26.dp),
-                            )
-                            EditorText(
-                                text = when {
-                                    hasCurrentFace -> "钱包当前卡面"
-                                    acquisitionTimedOut -> "钱包暂未返回该卡卡面"
-                                    else -> "正在向钱包获取该卡卡面…"
-                                },
-                                style = editorColors.body1Style.copy(fontWeight = FontWeight.Medium),
-                                color = Color.White,
-                                textAlign = TextAlign.Center,
-                            )
-                            EditorText(
-                                text = if (hasCurrentFace) {
-                                    "以当前卡面为底图，或在下方选择新图片"
-                                } else if (acquisitionTimedOut) {
-                                    "可直接在下方选择图片；打开钱包渲染该卡后返回将自动更新"
-                                } else {
-                                    "已显示占位底图，可直接编辑或选择新图片"
-                                },
-                                style = editorColors.footnote2Style,
-                                color = Color(0xCCFFFFFF),
-                                textAlign = TextAlign.Center,
-                            )
-                            if (hasCurrentFace) {
-                                Spacer(Modifier.height(2.dp))
-                                EditorButton(
-                                    onClick = { useCurrentFaceAsSource() },
-                                    primary = true,
-                                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                ) {
-                                    EditorText(
-                                        text = "以当前卡面为底图",
-                                        style = editorColors.footnote1Style,
-                                        color = editorColors.onPrimary,
-                                    )
+                    ) {
+                        PreviewWithSelection(
+                            selectedState = selectedSticker,
+                            cfg = cfg,
+                            cfgState = previewCfgState,
+                            walletPackage = target.walletPackage,
+                            borderColor = editorColors.outline.copy(alpha = 0.35f),
+                            accentColor = editorColors.primary,
+                            modifier = Modifier.fillMaxWidth(),
+                            backgroundImagePath = if (cfg.imagePath == null) {
+                                originalFacePath ?: placeholderFacePath
+                            } else {
+                                null
+                            },
+                            snapEnabled = snapEnabled,
+                            onCfgChange = { updated ->
+                                cfg = updated
+                                val current = selectedSticker.value
+                                if (current != null && cfg.stickers.none { it.id == current }) {
+                                    selectedSticker.value = null
                                 }
+                            },
+                            onStickerSelected = { selectedSticker.value = it },
+                        )
+                        if (showFetchingOverlay) {
+                            Column(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .adaptiveShapeBackground(Color(0xA812141A), previewCorner)
+                                    .padding(horizontal = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                EditorSymbolIcon(
+                                    symbol = MiuixIcons.Symbol.Photos,
+                                    contentDescription = null,
+                                    tint = Color(0xEEFFFFFF),
+                                    modifier = Modifier.size(26.dp),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                EditorText(
+                                    text = if (acquisitionTimedOut) {
+                                        "钱包暂未返回该卡卡面"
+                                    } else {
+                                        "正在向钱包获取该卡卡面…"
+                                    },
+                                    style = editorColors.body1Style.copy(fontWeight = FontWeight.Medium),
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                EditorText(
+                                    text = if (acquisitionTimedOut) {
+                                        "打开钱包渲染该卡后返回将自动更新"
+                                    } else {
+                                        "已显示占位底图，可直接编辑或选择新图片"
+                                    },
+                                    style = editorColors.footnote2Style,
+                                    color = Color(0xCCFFFFFF),
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
-                    } else if (imageMissing) {
+                    }
+                    if (imageMissing) {
                         Column(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)

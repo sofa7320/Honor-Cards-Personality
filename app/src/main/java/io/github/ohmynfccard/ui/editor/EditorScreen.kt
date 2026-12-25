@@ -78,11 +78,10 @@ fun EditorScreen(
     EditorScaffold(
         title = target.title,
         subtitle = target.subtitle,
-        saveLabel = if (state.saving) "保存中…" else "保存",
+        saveLabel = "保存",
         saveEnabled = state.dirty && !state.saving,
         editorColors = editorColors,
         onBack = { if (state.dirty) overlays.showExitDialog = true else onDone() },
-        onOpenLayers = { overlays.showLayersSheet = true },
         onSave = { actions.save() },
         miuixGlassEnabled = miuixGlassEnabled,
         miuixBlurEnabled = editorBlurEnabled,

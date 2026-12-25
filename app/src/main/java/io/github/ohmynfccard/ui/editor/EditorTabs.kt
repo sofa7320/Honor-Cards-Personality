@@ -45,6 +45,8 @@ import io.github.ohmynfccard.ui.components.EditorText
 import io.github.ohmynfccard.ui.AppElements
 import io.github.ohmynfccard.ui.WalletPackages
 import io.github.ohmynfccard.ui.components.adaptiveShapeClip
+import io.github.ohmynfccard.ui.theme.LocalResolvedUiStyle
+import io.github.ohmynfccard.ui.theme.ResolvedUiStyle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -55,6 +57,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -266,7 +269,7 @@ internal fun BackgroundStudioTab(
     }
 
     EditorText(
-        text = "在上方卡面预览单指拖动、双指缩放，双击可快速复位。",
+        text = "TIP：在上方卡面预览框中可单指拖动，双指缩放，双击快速复位。",
         style = editorColors.footnote1Style,
         color = editorColors.onSurfaceSummary,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -416,7 +419,6 @@ internal fun StickersTab(
             onClick = { onOpenStickerPresets(0) },
         )
         if (hasStickers) {
-            EditorDivider(16.dp)
             EditorArrowRow(
                 title = "保存当前贴纸为预设",
                 isFirst = false,
@@ -458,28 +460,25 @@ internal fun StickersTab(
             }
         }
     } else {
-        EditorSectionTitle("图层列表（点击条目进入属性编辑，靠上为顶层）")
+        EditorSectionTitle("图层列表")
         EditorGroupCard {
-            cfg.stickers.forEachIndexed { index, spec ->
-                if (index > 0) {
-                    EditorDivider(16.dp)
-                }
+            ReorderableStickerList(
+                stickers = cfg.stickers,
+                modifier = Modifier.fillMaxWidth(),
+                onMove = { from, to ->
+                    onCfgChange(cfg.copy(stickers = cfg.stickers.move(from, to)))
+                },
+            ) { index, spec, dragging, dragHandleModifier ->
                 StickerRow(
                     spec = spec,
                     selected = spec.id == selectedStickerId,
-                    isFirst = index == 0,
-                    isLast = index == cfg.stickers.lastIndex,
+                    dragging = dragging,
                     editorColors = editorColors,
+                    dragHandleModifier = dragHandleModifier,
                     onClick = { onSelect(spec.id) },
                     onLongPressName = { onRequestRename(spec.id) },
                     onToggleVisible = {
                         onCfgChange(cfg.copy(stickers = cfg.stickers.update(spec.id) { it.copy(visible = !it.visible) }))
-                    },
-                    onMoveUp = {
-                        onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index - 1)))
-                    },
-                    onMoveDown = {
-                        onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index + 1)))
                     },
                     onDelete = {
                         onCfgChange(cfg.copy(stickers = cfg.stickers.filterNot { it.id == spec.id }))
@@ -489,6 +488,12 @@ internal fun StickersTab(
             }
         }
     }
+    EditorText(
+        text = "TIP：点击可设置图层属性，长按可设置图层名称",
+        style = editorColors.footnote1Style,
+        color = editorColors.onSurfaceSummary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+    )
 }
 
 @Composable
@@ -509,7 +514,6 @@ internal fun OutputAndBackupTab(
     val outW = faceSpec.designWidth.toInt() * exportScale
     val outH = faceSpec.designHeight.toInt() * exportScale
 
-    EditorSectionTitle("导出画质")
     AnimatedVisibility(
         visible = exportScale >= 6,
         enter = expandVertically() + fadeIn(),
@@ -539,7 +543,6 @@ internal fun OutputAndBackupTab(
             }
         }
     }
-
     EditorGroupCard {
         LabeledSlider(
             title = "导出倍率",
@@ -553,10 +556,7 @@ internal fun OutputAndBackupTab(
             editorColors = editorColors,
             onValueChange = { onExportScaleChange(it.roundToInt()) },
         )
-    }
-
-    EditorSectionTitle("卡面导出与恢复")
-    EditorGroupCard {
+        if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) EditorDivider(16.dp)
         EditorArrowRow(
             title = "导出卡面配置",
             summary = if (exportZipRunning) {
@@ -566,7 +566,7 @@ internal fun OutputAndBackupTab(
             },
             startIcon = {
                 EditorSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Download,
+                    symbol = MiuixIcons.Symbol.Share,
                     contentDescription = null,
                     tint = editorColors.onSurfaceSummary,
                     modifier = Modifier.size(22.dp),
@@ -577,13 +577,13 @@ internal fun OutputAndBackupTab(
             onClick = onExportZip,
             enabled = !exportZipRunning,
         )
-        EditorDivider(16.dp)
+        if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) EditorDivider(16.dp)
         EditorArrowRow(
             title = "导出卡面图片",
             summary = if (exportPngRunning) {
                 "正在渲染图片..."
             } else {
-                "渲染合成 PNG 格式的卡面图片并保存到相册"
+                "渲染 PNG 格式卡面图片并保存到相册"
             },
             startIcon = {
                 EditorSymbolIcon(
@@ -597,13 +597,13 @@ internal fun OutputAndBackupTab(
             onClick = onExportPng,
             enabled = !exportPngRunning,
         )
-        EditorDivider(16.dp)
+        if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) EditorDivider(16.dp)
         EditorArrowRow(
             title = "导入卡面配置",
             summary = if (importZipRunning) {
                 "正在读取卡面配置..."
             } else {
-                "从导出的卡面配置中恢复（注：将会覆盖当前卡片）"
+                "从导出的卡面配置中恢复\n（注：此操作将会覆盖当前卡片）"
             },
             startIcon = {
                 EditorSymbolIcon(
@@ -618,19 +618,15 @@ internal fun OutputAndBackupTab(
             onClick = onImportZip,
             enabled = !importZipRunning,
         )
-    }
-
-    if (hasStoredCustomFace) {
-        EditorSectionTitle("恢复默认")
-        EditorGroupCard {
+        if (hasStoredCustomFace) {
             EditorArrowRow(
                 title = "重置为钱包原始卡面",
-                summary = "将删除本卡的自定义卡面与元素设置，钱包将恢复钱包原始卡面",
+                summary = "删除本卡自定义设置，恢复原始卡面",
                 startIcon = {
                     EditorSymbolIcon(
                         symbol = MiuixIcons.Symbol.Reset,
                         contentDescription = null,
-                        tint = editorColors.error,
+                        tint = editorColors.onSurfaceSummary,
                         modifier = Modifier.size(22.dp),
                     )
                 },
