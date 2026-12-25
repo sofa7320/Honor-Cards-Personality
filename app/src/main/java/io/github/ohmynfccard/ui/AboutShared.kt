@@ -34,8 +34,7 @@ internal object AboutShared {
     const val GITHUB_ISSUES_URL = "https://github.com/sofa7320/oh-my-nfc-card/issues/new"
 
     const val CREDITS_STATEMENT =
-        "本软件使用DeepSeek V4.1-Flash实现卡面自定义的核心功能、由Gemini 4 Neon/Hydrogen进行界面与软件体验优化。" +
-            "AI制作可能存在部分缺陷，若您在使用过程中遇到问题，请导出日志，并通过“发送错误报告”向我反馈问题，感谢各位的支持。"
+        "本模块的核心逻辑制作使用了 AI 介入，若您在使用过程中遇到问题，请导出日志并向我们反馈问题，感谢支持！"
 
     fun openExternalUrl(ctx: Context, url: String) = ctx.openExternalUrl(url)
 }

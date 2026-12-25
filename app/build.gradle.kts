@@ -26,7 +26,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.ohmynfccard"
-        minSdk = 32
+        minSdk = 33
         targetSdk = 37
         ndk {
             abiFilters += "arm64-v8a"

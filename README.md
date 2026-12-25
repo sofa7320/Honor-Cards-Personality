@@ -1,57 +1,61 @@
-# 药做卡面
+# 药做卡面 ![当前版本](https://img.shields.io/github/v/release/sofa7320/oh-my-nfc-card?include_prereleases) ![开源协议](https://img.shields.io/github/license/sofa7320/oh-my-nfc-card) ![Build](https://github.com/sofa7320/oh-my-nfc-card/actions/workflows/build.yml/badge.svg)
 
-给手机钱包里的 NFC 卡片换一张喜欢的卡面吧！
+一个具有**分享配置和高度自定义编辑功能**的 NFC 卡片卡面替换 LSPosed 模块！
 
-## 支持的钱包
+## 已适配版本
 
-| 钱包 | 包名 | 状态 |
-|---|---|---|
-| 荣耀钱包 | `com.hihonor.wallet` | ✅ 卡面读取、替换、原图同步 |
-| 欧加钱包（OPPO / ColorOS / 一加） | `com.finshell.wallet` | ✅ 卡面读取、替换 |
-| 小米智能卡 | `com.miui.tsmclient` | 🚧 适配中 |
+| 厂商 | 包名 | 版本 | 状态 |
+|---|---|---|---|
+| 荣耀钱包 | `com.hihonor.wallet` | 1.0.4.300 | ✅ 卡面读取、替换、原图同步 |
+| 欧加系钱包 | `com.finshell.wallet` | 5.53.0 | ✅ 卡面读取、替换 |
+| 小米智能卡 | `com.miui.tsmclient` | 26.10.09.4.f | 🚧 适配中 |
+
+本模块需设备 Android 版本为 13 及以上，LSPosed 的 libxposed API 版本为 101 及以上。
+
+> [!IMPORTANT]
+> 若你在使用未经适配的钱包版本，可能某些功能无法按预期运行，请谨慎使用
 
 ## 功能
+- 卡片识别
 
-- **卡面替换**：在模块里挑图、裁剪、加贴纸和文字，保存后钱包里对应卡面立即变化。
-- **与钱包原生卡面共存**：钱包自己设置的卡面会被识别，模块只替换显示，不修改钱包数据；「重置卡面」即恢复钱包原生卡面。
-- **卡片识别**：自动列出钱包里的交通卡、门禁卡、车钥匙、银行卡等（按钱包能力）。
-- **多钱包**：荣耀 / 欧加 / 小米（适配中）。
-- **导出与分享**：卡面打包导出、自定义卡面归档。
-- **诊断**：一键导出诊断报告，便于反馈问题。
+  按照钱包 App 的能力，自动对交通卡、门禁卡、车钥匙等进行分类，并对符合条件的交通卡读取余额。
 
-## 环境要求
+- 卡面编辑与替换
 
-- Android 12+，已 root 并启用 **LSPosed**（需 libxposed API 101+）。
-- 荣耀钱包 / 欧加钱包 / 小米智能卡 对应安装在作用域内。
+  本模块提供了丰富的卡面编辑功能，你可以通过自定义底图、添加文字与图片贴纸等操作对卡面进行定制化。本模块可实现作用域内钱包 NFC 卡片的卡面替换，且保存后回到钱包 App 内即时可生效，同时可以重置回到原始卡面。
 
-## 使用
+- 卡面导出与分享
 
-1. 安装 APK，在 LSPosed 中启用「药做卡面」，作用域勾选要支持的钱包。
-2. 打开钱包，把卡片列表/详情浏览一遍，让模块记录卡片。
-3. 回到「药做卡面」→ 选择卡片 → 编辑卡面 → 保存。
-4. 打开钱包即可看到效果；若未生效，重启钱包或点击首页「刷新」。
+  通过将制作好的卡面进行导出，你可以轻易将卡面分享给他人或进行备份保存，或者导入他人完成的精致卡面。
 
-## 从源码构建
+## 食用方法
+从 [Releases](https://github.com/sofa7320/oh-my-nfc-card/releases/latest) 下载模块并安装，然后在 LSPosed 管理器中进行勾选对应的模块作用域。启动模块 App 后再启动钱包应用，回到模块 App 内刷新，即可看到当前钱包内的 NFC 卡片。
 
-```bash
-# Windows
-scripts/build.ps1
-```
+若你是开发者，请准备 JDK 21 及以上版本和 Android SDK 37 编译本项目。
 
-需要 JDK 17、Android SDK（compileSdk 37）与 Gradle Wrapper。libxposed API 102 以 `compileOnly` 引入（`app/libs/libxposed-api-102.jar`），运行时由 LSPosed/Vector 提供。
+## 界面预览
 
-## 版本与发布
+<table>
+  <tr>
+    <td align="center"><sup>首页卡片列表</sup><br><img src=".github/images/home.webp" width="230" alt="首页"></td>
+    <td align="center"><sup>卡面编辑 底图</sup><br><img src=".github/images/editor-base.webp" width="230" alt="卡面编辑 底图"></td>
+    <td align="center"><sup>卡面编辑 贴纸</sup><br><img src=".github/images/editor-sticker.webp" width="230" alt="卡面编辑 贴纸"></td>
+  </tr>
+  <tr>
+    <td align="center"><sup>卡面编辑 文本</sup><br><img src=".github/images/editor-text.webp" width="230" alt="卡面编辑 组件"></td>
+    <td align="center"><sup>卡面导出与恢复</sup><br><img src=".github/images/editor-export.webp" width="230" alt="导出与恢复"></td>
+    <td align="center"><sup>关于</sup><br><img src=".github/images/about.webp" width="230" alt="关于"></td>
+  </tr>
+</table>
 
-- 版本号规则：`versionCode` 自动跟随 Git 提交数，`versionName` 语义化递增。
-- 0.x 均为测试版本。
-- 发布走 GitHub **Pre-release**；代码通过 **Pull Request** 合并，不直接推 `main`。
+## 开源致谢
+- [LSPosed](https://github.com/LSPosed/LSPosed) by LSPosed
+- [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix) by compose-miuix-ui
+- [COUI](https://github.com/ItosEO/COUI-Kit) by ItosEO
+- [卡面工坊](https://github.com/MiamBao/cardface-miuix) by MiamBao
 
-## 开源支持
+## 其它
 
-- [Miuix](https://github.com/miuix-kotlin-multiplatform/miuix) — Compose UI 组件与设计规范
-- [LSPosed](https://github.com/LSPosed/LSPosed) — 模块框架
-- [卡面工坊](https://github.com/MiamBao/cardface-miuix) — 小米智能卡卡面自定义支持参考
+Licensed under [GNU General Public License v3.0](./LICENSE).
 
-## 许可证
-
-[GNU General Public License v3.0](LICENSE)
+Copyright (C) sofa7320, crrashh1542 and contributors.
