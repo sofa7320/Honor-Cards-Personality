@@ -44,7 +44,6 @@ import io.github.ohmynfccard.data.StickerSpec
 import io.github.ohmynfccard.ui.components.EditorButton
 import io.github.ohmynfccard.ui.components.EditorColorPicker
 import io.github.ohmynfccard.ui.components.EditorColors
-import io.github.ohmynfccard.ui.components.EditorDivider
 import io.github.ohmynfccard.ui.components.EditorSymbolIcon
 import io.github.ohmynfccard.ui.components.EditorText
 import io.github.ohmynfccard.ui.components.EditorTextField
@@ -95,40 +94,34 @@ internal fun LayersBottomSheet(
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             } else {
-                LazyColumn(
+                val listScroll = rememberScrollState()
+                ReorderableStickerList(
+                    stickers = cfg.stickers,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = maxListHeight),
-                ) {
-                    items(cfg.stickers.size) { index ->
-                        val spec = cfg.stickers[index]
-                        if (index > 0) {
-                            EditorDivider(8.dp)
-                        }
-                        StickerRow(
-                            spec = spec,
-                            selected = spec.id == selectedId,
-                            isFirst = index == 0,
-                            isLast = index == cfg.stickers.lastIndex,
-                            editorColors = editorColors,
-                            onClick = { onSelectSticker(spec.id) },
-                            onLongPressName = { onRequestRename(spec.id) },
-                            onToggleVisible = {
-                                onCfgChange(
-                                    cfg.copy(stickers = cfg.stickers.update(spec.id) { it.copy(visible = !it.visible) }),
-                                )
-                            },
-                            onMoveUp = {
-                                onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index - 1)))
-                            },
-                            onMoveDown = {
-                                onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index + 1)))
-                            },
-                            onDelete = {
-                                onCfgChange(cfg.copy(stickers = cfg.stickers.filterNot { it.id == spec.id }))
-                            },
-                        )
-                    }
+                        .heightIn(max = maxListHeight)
+                        .verticalScroll(listScroll),
+                    onMove = { from, to ->
+                        onCfgChange(cfg.copy(stickers = cfg.stickers.move(from, to)))
+                    },
+                ) { _, spec, dragging, dragHandleModifier ->
+                    StickerRow(
+                        spec = spec,
+                        selected = spec.id == selectedId,
+                        dragging = dragging,
+                        editorColors = editorColors,
+                        dragHandleModifier = dragHandleModifier,
+                        onClick = { onSelectSticker(spec.id) },
+                        onLongPressName = { onRequestRename(spec.id) },
+                        onToggleVisible = {
+                            onCfgChange(
+                                cfg.copy(stickers = cfg.stickers.update(spec.id) { it.copy(visible = !it.visible) }),
+                            )
+                        },
+                        onDelete = {
+                            onCfgChange(cfg.copy(stickers = cfg.stickers.filterNot { it.id == spec.id }))
+                        },
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -487,7 +480,7 @@ internal fun RenameStickerDialog(
     PanelDialog(
         show = show,
         title = "重命名元素",
-        summary = "留空则恢复默认名称；长按列表中的名称也可重命名。",
+        summary = "留空则恢复默认名称",
         onDismissRequest = onDismiss,
         actions = listOf(
             listOf(
@@ -522,7 +515,6 @@ internal fun AddTextDialog(
     PanelDialog(
         show = show,
         title = "添加文字",
-        summary = "文字会显示在卡面图片上方，可拖动调整位置。",
         onDismissRequest = onDismiss,
         actions = listOf(
             listOf(

@@ -1,6 +1,7 @@
 package io.github.ohmynfccard.ui.editor
 
 import android.widget.Toast
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,25 +39,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import io.github.ohmynfccard.FaceImageLoader
 import io.github.ohmynfccard.data.StickerKind
 import io.github.ohmynfccard.data.StickerSpec
 import io.github.ohmynfccard.ui.components.EditorColors
 import io.github.ohmynfccard.ui.components.EditorIconButton
-import io.github.ohmynfccard.ui.components.EditorIcons
 import io.github.ohmynfccard.ui.components.EditorSlider
 import io.github.ohmynfccard.ui.components.EditorSwitch
 import io.github.ohmynfccard.ui.components.EditorSymbolIcon
@@ -74,6 +81,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Reset
 import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ColorSwatchRow(
@@ -202,26 +210,154 @@ internal fun FontOptionRow(
     }
 }
 
+/**
+ * Vertical sticker list with drag-handle reordering.
+ *
+ * While a row is dragged, the dragged row follows the finger and the rows in between shift by
+ * one slot to preview the target gap; the move is committed once on drop.
+ */
+@Composable
+internal fun ReorderableStickerList(
+    stickers: List<StickerSpec>,
+    modifier: Modifier = Modifier,
+    onMove: (from: Int, to: Int) -> Unit,
+    row: @Composable (
+        index: Int,
+        spec: StickerSpec,
+        dragging: Boolean,
+        dragHandleModifier: Modifier,
+    ) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val currentStickers by rememberUpdatedState(stickers)
+    val currentOnMove by rememberUpdatedState(onMove)
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var rowHeight by remember { mutableFloatStateOf(0f) }
+
+    val lastIndex = stickers.lastIndex
+    val dragIndex = draggingId?.let { id -> stickers.indexOfFirst { it.id == id } } ?: -1
+    val clampedOffset = if (dragIndex >= 0 && rowHeight > 0f) {
+        dragOffset.coerceIn(-dragIndex * rowHeight, (lastIndex - dragIndex) * rowHeight)
+    } else {
+        dragOffset
+    }
+    val targetIndex = if (dragIndex >= 0 && rowHeight > 0f) {
+        (dragIndex + (clampedOffset / rowHeight).roundToInt()).coerceIn(0, lastIndex)
+    } else {
+        dragIndex
+    }
+
+    LaunchedEffect(targetIndex, dragIndex) {
+        if (dragIndex >= 0 && targetIndex != dragIndex) Haptics.tick(ctx)
+    }
+
+    Column(modifier) {
+        stickers.forEachIndexed { index, spec ->
+            key(spec.id) {
+                val isDragging = index == dragIndex
+                val shift = when {
+                    dragIndex < 0 || isDragging || rowHeight <= 0f -> 0f
+                    targetIndex > dragIndex && index in (dragIndex + 1)..targetIndex -> -rowHeight
+                    targetIndex < dragIndex && index in targetIndex until dragIndex -> rowHeight
+                    else -> 0f
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragging) clampedOffset else shift
+                        }
+                        .onSizeChanged { size ->
+                            if (size.height > 0) rowHeight = size.height.toFloat()
+                        },
+                ) {
+                    val dragHandleModifier = Modifier.pointerInput(spec.id, index) {
+                        detectDragGestures(
+                            onDragStart = {
+                                draggingId = spec.id
+                                dragOffset = 0f
+                                Haptics.tick(ctx)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                val idx = currentStickers.indexOfFirst { it.id == spec.id }
+                                val height = rowHeight
+                                dragOffset = if (idx >= 0 && height > 0f) {
+                                    (dragOffset + dragAmount.y).coerceIn(
+                                        -idx * height,
+                                        (currentStickers.lastIndex - idx) * height,
+                                    )
+                                } else {
+                                    dragOffset + dragAmount.y
+                                }
+                            },
+                            onDragEnd = {
+                                val from = currentStickers.indexOfFirst { it.id == spec.id }
+                                val height = rowHeight
+                                val to = if (from >= 0 && height > 0f) {
+                                    (from + (dragOffset / height).roundToInt())
+                                        .coerceIn(0, currentStickers.lastIndex)
+                                } else {
+                                    from
+                                }
+                                draggingId = null
+                                dragOffset = 0f
+                                if (from >= 0 && to != from) currentOnMove(from, to)
+                            },
+                            onDragCancel = {
+                                draggingId = null
+                                dragOffset = 0f
+                            },
+                        )
+                    }
+                    row(index, spec, isDragging, dragHandleModifier)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DragSortDots(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val radius = 1.5.dp.toPx()
+        val columns = listOf(size.width * 0.28f, size.width * 0.72f)
+        val rows = listOf(size.height * 0.18f, size.height * 0.5f, size.height * 0.82f)
+        for (x in columns) {
+            for (y in rows) {
+                drawCircle(color = tint, radius = radius, center = Offset(x, y))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StickerRow(
     spec: StickerSpec,
     selected: Boolean,
-    isFirst: Boolean,
-    isLast: Boolean,
+    dragging: Boolean,
     editorColors: EditorColors,
+    dragHandleModifier: Modifier,
     onClick: () -> Unit,
     onLongPressName: () -> Unit,
     onToggleVisible: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (selected) editorColors.tertiaryContainer else Color.Transparent,
+                when {
+                    dragging -> editorColors.cardSurface
+                    selected -> editorColors.tertiaryContainer
+                    else -> Color.Transparent
+                },
             )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -263,41 +399,19 @@ internal fun StickerRow(
                         onLongClick = onLongPressName,
                     ),
             )
-            EditorText(
-                text = if (spec.visible) "显示中" else "已隐藏",
-                style = editorColors.footnote2Style,
-                color = editorColors.onSurfaceSummary,
+        }
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .semantics { contentDescription = "拖动排序" }
+                .then(dragHandleModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            DragSortDots(
+                tint = if (dragging) editorColors.primary else editorColors.onSurfaceSummary,
+                modifier = Modifier.size(width = 14.dp, height = 18.dp),
             )
         }
-        EditorIconButton(onClick = onMoveUp, enabled = !isFirst, modifier = Modifier.size(34.dp)) {
-            EditorSymbolIcon(
-                symbol = EditorIcons.Chevron,
-                contentDescription = "上移一层",
-                tint = if (!isFirst) {
-                    editorColors.onSurfaceActions
-                } else {
-                    editorColors.disabledOnSurface
-                },
-                modifier = Modifier
-                    .size(18.dp)
-                    .rotate(-90f),
-            )
-        }
-        EditorIconButton(onClick = onMoveDown, enabled = !isLast, modifier = Modifier.size(34.dp)) {
-            EditorSymbolIcon(
-                symbol = EditorIcons.Chevron,
-                contentDescription = "下移一层",
-                tint = if (!isLast) {
-                    editorColors.onSurfaceActions
-                } else {
-                    editorColors.disabledOnSurface
-                },
-                modifier = Modifier
-                    .size(18.dp)
-                    .rotate(90f),
-            )
-        }
-        Spacer(Modifier.width(4.dp))
         EditorSwitch(checked = spec.visible, onCheckedChange = { onToggleVisible() })
         EditorIconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
             EditorSymbolIcon(

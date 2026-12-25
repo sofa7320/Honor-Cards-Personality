@@ -496,7 +496,7 @@ internal class EditorActions(
                 state.cfg = state.cfg.copy(stickers = combined)
                 state.selectedSticker.value = null
                 presets.showStickerPresets = false
-                Toast.makeText(ctx, "已应用「$label」贴纸排版", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "已应用“$label”贴纸预设", Toast.LENGTH_SHORT).show()
             }
         }
     }

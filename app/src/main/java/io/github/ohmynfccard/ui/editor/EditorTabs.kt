@@ -269,7 +269,7 @@ internal fun BackgroundStudioTab(
     }
 
     EditorText(
-        text = "在上方卡面预览单指拖动、双指缩放，双击可快速复位。",
+        text = "TIP：在上方卡面预览框中可单指拖动，双指缩放，双击快速复位。",
         style = editorColors.footnote1Style,
         color = editorColors.onSurfaceSummary,
         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
@@ -419,7 +419,6 @@ internal fun StickersTab(
             onClick = { onOpenStickerPresets(0) },
         )
         if (hasStickers) {
-            EditorDivider(16.dp)
             EditorArrowRow(
                 title = "保存当前贴纸为预设",
                 isFirst = false,
@@ -461,28 +460,25 @@ internal fun StickersTab(
             }
         }
     } else {
-        EditorSectionTitle("图层列表（点击条目进入属性编辑，靠上为顶层）")
+        EditorSectionTitle("图层列表")
         EditorGroupCard {
-            cfg.stickers.forEachIndexed { index, spec ->
-                if (index > 0) {
-                    EditorDivider(16.dp)
-                }
+            ReorderableStickerList(
+                stickers = cfg.stickers,
+                modifier = Modifier.fillMaxWidth(),
+                onMove = { from, to ->
+                    onCfgChange(cfg.copy(stickers = cfg.stickers.move(from, to)))
+                },
+            ) { index, spec, dragging, dragHandleModifier ->
                 StickerRow(
                     spec = spec,
                     selected = spec.id == selectedStickerId,
-                    isFirst = index == 0,
-                    isLast = index == cfg.stickers.lastIndex,
+                    dragging = dragging,
                     editorColors = editorColors,
+                    dragHandleModifier = dragHandleModifier,
                     onClick = { onSelect(spec.id) },
                     onLongPressName = { onRequestRename(spec.id) },
                     onToggleVisible = {
                         onCfgChange(cfg.copy(stickers = cfg.stickers.update(spec.id) { it.copy(visible = !it.visible) }))
-                    },
-                    onMoveUp = {
-                        onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index - 1)))
-                    },
-                    onMoveDown = {
-                        onCfgChange(cfg.copy(stickers = cfg.stickers.move(index, index + 1)))
                     },
                     onDelete = {
                         onCfgChange(cfg.copy(stickers = cfg.stickers.filterNot { it.id == spec.id }))
@@ -492,6 +488,12 @@ internal fun StickersTab(
             }
         }
     }
+    EditorText(
+        text = "TIP：点击可设置图层属性，长按可设置图层名称",
+        style = editorColors.footnote1Style,
+        color = editorColors.onSurfaceSummary,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+    )
 }
 
 @Composable
@@ -616,19 +618,15 @@ internal fun OutputAndBackupTab(
             onClick = onImportZip,
             enabled = !importZipRunning,
         )
-    }
-
-    if (hasStoredCustomFace) {
-        EditorSectionTitle("恢复默认")
-        EditorGroupCard {
+        if (hasStoredCustomFace) {
             EditorArrowRow(
                 title = "重置为钱包原始卡面",
-                summary = "将删除本卡的自定义卡面与元素设置，钱包将恢复钱包原始卡面",
+                summary = "删除本卡自定义设置，恢复原始卡面",
                 startIcon = {
                     EditorSymbolIcon(
                         symbol = MiuixIcons.Symbol.Reset,
                         contentDescription = null,
-                        tint = editorColors.error,
+                        tint = editorColors.onSurfaceSummary,
                         modifier = Modifier.size(22.dp),
                     )
                 },
