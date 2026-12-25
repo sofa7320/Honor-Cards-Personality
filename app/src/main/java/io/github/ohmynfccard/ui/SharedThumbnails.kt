@@ -109,14 +109,26 @@ internal fun rememberLauncherIconBitmap(ctx: Context): ImageBitmap? {
  * every row restarts from `null` and flashes the default type icon until the IO load completes.
  * Keeping the last bitmap lets returning tabs render the real thumbnail on the first frame; keys
  * still include config version / refresh token so edits invalidate naturally.
+ *
+ * Because the transient keys (refresh token / config version) can change between frames while the
+ * same card is being reshown, an extra "latest by stable identity" layer backs the first frame:
+ * re-entering the home tab starts with a fresh controller whose refresh token differs from the
+ * one cached before the viewer left, which used to miss the exact key and flash the dark
+ * placeholder for a frame. The stable entry keeps the previous bitmap visible until the new load
+ * finishes (stale-while-revalidate).
  */
 private object ThumbnailBitmapCache {
     private val cache = LruCache<String, ImageBitmap>(64)
+    private val latestByStableKey = LruCache<String, ImageBitmap>(64)
 
     fun get(key: String): ImageBitmap? = cache.get(key)?.takeIf { it.width > 0 && it.height > 0 }
 
-    fun put(key: String, bitmap: ImageBitmap) {
+    fun getLatest(stableKey: String): ImageBitmap? =
+        latestByStableKey.get(stableKey)?.takeIf { it.width > 0 && it.height > 0 }
+
+    fun put(key: String, stableKey: String, bitmap: ImageBitmap) {
         cache.put(key, bitmap)
+        latestByStableKey.put(stableKey, bitmap)
     }
 }
 
@@ -130,10 +142,11 @@ internal fun CardFaceRowThumbnail(
 ) {
     val density = LocalDensity.current
     val thumbTargetPx = with(density) { 120.dp.toPx().toInt() }.coerceIn(96, 640)
-    val cacheKey = "card|${card.key.fileKey}|${cfg.version}|${cfg.hasCustomFace}|" +
-        "${card.lastSeen}|${card.faceUrl}|$thumbTargetPx|$refreshToken"
+    val stableKey = "card|${card.key.fileKey}|${cfg.hasCustomFace}|$thumbTargetPx"
+    val cacheKey = "$stableKey|${cfg.version}|${card.lastSeen}|${card.faceUrl}|$refreshToken"
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = ThumbnailBitmapCache.get(cacheKey),
+        initialValue = ThumbnailBitmapCache.get(cacheKey)
+            ?: ThumbnailBitmapCache.getLatest(stableKey),
         cacheKey,
     ) {
         val loaded = withContext(Dispatchers.IO) {
@@ -153,7 +166,7 @@ internal fun CardFaceRowThumbnail(
             }
         }
         if (loaded != null) {
-            ThumbnailBitmapCache.put(cacheKey, loaded)
+            ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
             value = loaded
         } else {
             value = null
@@ -206,9 +219,14 @@ internal fun TypeDefaultThumbnail(
     borderColor: Color? = null,
     iconTint: Color? = null,
 ) {
-    val cacheKey = "type|$type|${cfg.version}|${cfg.hasCustomFace}|$walletPackage|$refreshToken"
+    val stableKey = "type|$type|${cfg.hasCustomFace}|$walletPackage"
+    val cacheKey = "$stableKey|${cfg.version}|$refreshToken"
     val bitmap by produceState<ImageBitmap?>(
-        initialValue = if (cfg.hasCustomFace) ThumbnailBitmapCache.get(cacheKey) else null,
+        initialValue = if (cfg.hasCustomFace) {
+            ThumbnailBitmapCache.get(cacheKey) ?: ThumbnailBitmapCache.getLatest(stableKey)
+        } else {
+            null
+        },
         cacheKey,
     ) {
         val loaded = withContext(Dispatchers.IO) {
@@ -222,7 +240,7 @@ internal fun TypeDefaultThumbnail(
             }
         }
         if (loaded != null) {
-            ThumbnailBitmapCache.put(cacheKey, loaded)
+            ThumbnailBitmapCache.put(cacheKey, stableKey, loaded)
             value = loaded
         } else {
             value = null
