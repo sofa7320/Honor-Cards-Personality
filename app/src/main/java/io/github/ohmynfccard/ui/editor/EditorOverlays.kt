@@ -58,8 +58,7 @@ internal fun EditorOverlaysHost(
 
                     PanelDialog(
                         show = showExitDialog,
-                        title = "您的修改尚未保存，确定离开吗？",
-                        summary = "可以保存后离开，也可以放弃本次修改。",
+                        title = "修改尚未保存，确认离开？",
                         onDismissRequest = { showExitDialog = false },
                         actions = listOf(
                             listOf(
@@ -72,7 +71,7 @@ internal fun EditorOverlaysHost(
                             ),
                             listOf(
                                 PanelAction(
-                                    text = "不保存并离开",
+                                    text = "不保存",
                                     onClick = { discardAndExit() },
                                     enabled = !saving,
                                 ),
@@ -88,8 +87,7 @@ internal fun EditorOverlaysHost(
 
                     PanelDialog(
                         show = showRestoreDialog,
-                        title = "恢复原始卡面？",
-                        summary = "将删除本卡的自定义卡面与元素设置，钱包将恢复钱包原始卡面",
+                        title = "是否恢复原始卡面？",
                         onDismissRequest = { showRestoreDialog = false },
                         actions = listOf(
                             listOf(
@@ -112,7 +110,6 @@ internal fun EditorOverlaysHost(
                     PanelDialog(
                         show = showExportZipDialog,
                         title = "导出卡面配置",
-                        summary = "包含底图、贴纸与字体资源，可二次编辑",
                         onDismissRequest = { dismissExportZipDialog() },
                         actions = listOf(
                             listOf(

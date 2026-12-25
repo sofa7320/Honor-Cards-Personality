@@ -83,7 +83,7 @@ fun CardFacePreview(
     walletPackage: String? = null,
     cornerRadius: Dp? = null,
     /**
-     * Wallet's current (unmodified) face snapshot shown as a dimmed backdrop while the user has
+     * Wallet's current (unmodified) face snapshot shown as a backdrop while the user has
      * not picked a custom image yet. Purely visual; never part of the exported bitmap.
      */
     backgroundImagePath: String? = null,
@@ -704,9 +704,8 @@ private fun DrawScope.drawPreviewBackground(
             translate(placement.dx, placement.dy)
             scale(placement.scale, placement.scale, Offset.Zero)
         }) {
-            drawImage(backgroundImage, alpha = 0.65f)
+            drawImage(backgroundImage)
         }
-        drawRect(color = Color(0x33000000))
     }
 }
 

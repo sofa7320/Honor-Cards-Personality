@@ -96,6 +96,7 @@ internal fun CanvasQuickBar(
     snapEnabled: Boolean,
     editorColors: EditorColors,
     onToggleSnap: () -> Unit,
+    onOpenLayers: () -> Unit,
     onJumpToOutput: () -> Unit,
     onRenameSelected: (String) -> Unit,
     onClearSelection: () -> Unit,
@@ -147,6 +148,22 @@ internal fun CanvasQuickBar(
                     .padding(horizontal = 4.dp, vertical = 5.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .adaptiveShapeClip(10.dp)
+                .background(editorColors.secondaryContainer)
+                .clickable { onOpenLayers() }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            EditorText(
+                text = "图层 ${stickers.size}",
+                style = editorColors.footnote2Style.copy(fontWeight = FontWeight.Medium),
+                color = editorColors.onSurfaceSummary,
+                maxLines = 1,
+                softWrap = false,
             )
         }
         Spacer(Modifier.width(8.dp))
@@ -763,6 +780,7 @@ internal fun ColumnScope.EditorWorkbenchHost(
                                         snapEnabled = snapEnabled,
                                         editorColors = editorColors,
                                         onToggleSnap = { setSnapEnabled(!snapEnabled) },
+                                        onOpenLayers = { showLayersSheet = true },
                                         onJumpToOutput = {
                                             selectedSticker.value = null
                                             tab = 3
@@ -851,6 +869,7 @@ internal fun ColumnScope.EditorWorkbenchHost(
                                         snapEnabled = snapEnabled,
                                         editorColors = editorColors,
                                         onToggleSnap = { setSnapEnabled(!snapEnabled) },
+                                        onOpenLayers = { showLayersSheet = true },
                                         onJumpToOutput = {
                                             selectedSticker.value = null
                                             tab = 3

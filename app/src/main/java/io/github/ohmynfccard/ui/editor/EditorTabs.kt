@@ -45,6 +45,8 @@ import io.github.ohmynfccard.ui.components.EditorText
 import io.github.ohmynfccard.ui.AppElements
 import io.github.ohmynfccard.ui.WalletPackages
 import io.github.ohmynfccard.ui.components.adaptiveShapeClip
+import io.github.ohmynfccard.ui.theme.LocalResolvedUiStyle
+import io.github.ohmynfccard.ui.theme.ResolvedUiStyle
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Copy
@@ -55,6 +57,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Layers
 import top.yukonga.miuix.kmp.icon.symbol.Photos
 import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.Share
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -509,7 +512,6 @@ internal fun OutputAndBackupTab(
     val outW = faceSpec.designWidth.toInt() * exportScale
     val outH = faceSpec.designHeight.toInt() * exportScale
 
-    EditorSectionTitle("导出画质")
     AnimatedVisibility(
         visible = exportScale >= 6,
         enter = expandVertically() + fadeIn(),
@@ -539,7 +541,6 @@ internal fun OutputAndBackupTab(
             }
         }
     }
-
     EditorGroupCard {
         LabeledSlider(
             title = "导出倍率",
@@ -553,10 +554,7 @@ internal fun OutputAndBackupTab(
             editorColors = editorColors,
             onValueChange = { onExportScaleChange(it.roundToInt()) },
         )
-    }
-
-    EditorSectionTitle("卡面导出与恢复")
-    EditorGroupCard {
+        if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) EditorDivider(16.dp)
         EditorArrowRow(
             title = "导出卡面配置",
             summary = if (exportZipRunning) {
@@ -566,7 +564,7 @@ internal fun OutputAndBackupTab(
             },
             startIcon = {
                 EditorSymbolIcon(
-                    symbol = MiuixIcons.Symbol.Download,
+                    symbol = MiuixIcons.Symbol.Share,
                     contentDescription = null,
                     tint = editorColors.onSurfaceSummary,
                     modifier = Modifier.size(22.dp),
@@ -577,13 +575,13 @@ internal fun OutputAndBackupTab(
             onClick = onExportZip,
             enabled = !exportZipRunning,
         )
-        EditorDivider(16.dp)
+        if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) EditorDivider(16.dp)
         EditorArrowRow(
             title = "导出卡面图片",
             summary = if (exportPngRunning) {
                 "正在渲染图片..."
             } else {
-                "渲染合成 PNG 格式的卡面图片并保存到相册"
+                "渲染 PNG 格式卡面图片并保存到相册"
             },
             startIcon = {
                 EditorSymbolIcon(
@@ -597,13 +595,13 @@ internal fun OutputAndBackupTab(
             onClick = onExportPng,
             enabled = !exportPngRunning,
         )
-        EditorDivider(16.dp)
+        if (LocalResolvedUiStyle.current == ResolvedUiStyle.COUI) EditorDivider(16.dp)
         EditorArrowRow(
             title = "导入卡面配置",
             summary = if (importZipRunning) {
                 "正在读取卡面配置..."
             } else {
-                "从导出的卡面配置中恢复（注：将会覆盖当前卡片）"
+                "从导出的卡面配置中恢复\n（注：此操作将会覆盖当前卡片）"
             },
             startIcon = {
                 EditorSymbolIcon(
