@@ -129,24 +129,24 @@ fun CouiAboutTabContent(
                         bitmap = launcherIcon,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(88.dp)
-                            .clip(CouiShape(24.dp)),
+                            .size(80.dp)
+                            .clip(CouiShape(18.dp)),
                     )
                 } else {
                     Image(
                         painter = painterResource(R.drawable.ic_launcher_foreground),
                         contentDescription = null,
                         modifier = Modifier
-                            .size(88.dp)
-                            .clip(CouiShape(24.dp)),
+                            .size(80.dp)
+                            .clip(CouiShape(18.dp)),
                     )
                 }
                 Spacer(Modifier.height(16.dp))
                 androidx.compose.foundation.text.BasicText(
                     text = stringResource(R.string.app_name),
                     style = CouiTheme.typography.body.copy(
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
                         color = pageColors.title,
                     ),
                 )
@@ -265,7 +265,7 @@ fun CouiAboutTabContent(
             }
         }
 
-        item(key = "wallets_card") {
+        item(key = "supported_wallets") {
             CouiGroup(title = "已适配版本") {
                 CouiSettingsArrowRow(
                     title = "荣耀钱包",

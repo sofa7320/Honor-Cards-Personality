@@ -255,7 +255,7 @@ fun HomeScreen(
                     }
 
                     item(key = "type_default_header") {
-                        SmallTitle("按卡类型设置（未单独设置时生效）")
+                        SmallTitle("各类卡片默认卡面")
                     }
                     item(key = "type_default_group") {
                         Card(
@@ -449,7 +449,7 @@ private fun EmptyState(
             )
             if (copy.showInstallHint) {
                 Text(
-                    text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中。",
+                    text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -464,7 +464,7 @@ private fun EmptyState(
                     enabled = !exportingDiagnostics,
                     colors = ButtonDefaults.buttonColorsPrimary(),
                     modifier = Modifier.weight(1f),
-                ) { Text(if (exportingDiagnostics) "正在生成…" else "导出日志") }
+                ) { Text(if (exportingDiagnostics) "正在生成..." else "导出日志") }
                 TextButton(
                     text = "示例编辑器",
                     onClick = onOpenSample,

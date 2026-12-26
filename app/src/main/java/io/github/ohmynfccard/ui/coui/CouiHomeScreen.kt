@@ -198,8 +198,7 @@ fun CouiHomeScreen(
                 contentPadding = listPadding,
             ) {
             item(key = "status_card") {
-                // Reuse the Miuix status card style inside COUI; provide a light/dark Miuix
-                // color scheme locally because COUI mode does not mount MiuixTheme.
+                // 复用 Miuix 的状态卡片
                 MiuixTheme(
                     colors = if (CouiTheme.isDark) darkColorScheme() else lightColorScheme(),
                 ) {
@@ -236,7 +235,7 @@ fun CouiHomeScreen(
                         ) {
                             list.forEachIndexed { index, card ->
                                 if (index > 0) {
-                                    CouiDivider(startIndent = 134.dp)
+                                    CouiDivider(startIndent = 114.dp)
                                 }
                                 CouiDetectedCardRow(
                                     ctx = ctx,
@@ -258,10 +257,10 @@ fun CouiHomeScreen(
             item(key = "type_default_group") {
                 val allTypes = CardTypes.ALL
                 val isMulti = allTypes.size > 1
-                CouiGroup(title = "按卡类型设置（未单独设置时生效）") {
+                CouiGroup(title = "各类卡片默认卡面") {
                     allTypes.forEachIndexed { index, type ->
                         if (index > 0) {
-                            CouiDivider(startIndent = 134.dp)
+                            CouiDivider(startIndent = 114.dp)
                         }
                         CouiTypeDefaultRow(
                             ctx = ctx,
@@ -343,7 +342,6 @@ private fun CouiDetectedCardRow(
                     CouiCustomBadge(accent = scheme.accentOnSurface)
                 }
             }
-            Spacer(Modifier.height(3.dp))
             CouiText(
                 text = subText,
                 kind = CouiTextKind.ItemSummary,
@@ -490,7 +488,7 @@ private fun CouiEmptyState(
             )
             if (copy.showInstallHint) {
                 CouiText(
-                    text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中。",
+                    text = "请安装对应的钱包应用，若已安装仍显示未检测到，请确认其是否在已支持列表中",
                     kind = CouiTextKind.ItemSummary,
                     color = pageColors.summary,
                 )
@@ -507,7 +505,7 @@ private fun CouiEmptyState(
                     style = CouiButtonStyle.Primary,
                 ) {
                     CouiText(
-                        text = if (exportingDiagnostics) "正在生成…" else "导出日志",
+                        text = if (exportingDiagnostics) "正在生成..." else "导出日志",
                         kind = CouiTextKind.Button,
                     )
                 }

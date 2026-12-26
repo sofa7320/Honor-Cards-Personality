@@ -248,9 +248,9 @@ internal fun CardFaceRowThumbnail(
     val image = bitmap
     Box(
         modifier = Modifier
-            .width(104.dp)
-            .height(64.dp)
-            .squircleClip(11.dp)
+            .width(88.dp)
+            .height(54.dp)
+            .squircleClip(6.dp)
             .background(
                 Brush.linearGradient(
                     listOf(Color(0xFF343A46), Color(0xFF1C1F26)),
@@ -259,7 +259,7 @@ internal fun CardFaceRowThumbnail(
             .squircleBorder(
                 width = 0.5.dp,
                 color = borderColor ?: MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                cornerRadius = 11.dp,
+                cornerRadius = 6.dp,
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -276,7 +276,7 @@ internal fun CardFaceRowThumbnail(
                 contentDescription = null,
                 tint = Color(0x88FFFFFF),
                 modifier = Modifier.size(26.dp),
-            )
+            ) 
         }
     }
 }
@@ -315,15 +315,10 @@ internal fun TypeDefaultThumbnail(
     val image = bitmap
     Box(
         modifier = Modifier
-            .width(104.dp)
-            .height(64.dp)
-            .squircleClip(11.dp)
-            .background(placeholderBg ?: MiuixTheme.colorScheme.secondaryVariant)
-            .squircleBorder(
-                width = 0.5.dp,
-                color = borderColor ?: MiuixTheme.colorScheme.outline.copy(alpha = 0.45f),
-                cornerRadius = 11.dp,
-            ),
+            .width(88.dp)
+            .height(54.dp)
+            .squircleClip(6.dp)
+            .background(placeholderBg ?: MiuixTheme.colorScheme.secondaryVariant),
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {

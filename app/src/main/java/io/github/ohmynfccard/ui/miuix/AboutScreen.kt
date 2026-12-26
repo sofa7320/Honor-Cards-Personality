@@ -59,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
@@ -254,16 +255,16 @@ fun AboutTabContent(
                                         bitmap = launcherIcon,
                                         contentDescription = null,
                                         modifier = Modifier
-                                            .size(92.dp)
-                                            .squircleClip(24.dp),
+                                            .size(80.dp)
+                                            .squircleClip(18.dp),
                                     )
                                 } else {
                                     Image(
                                         painter = painterResource(R.drawable.ic_launcher_foreground),
                                         contentDescription = null,
                                         modifier = Modifier
-                                            .size(92.dp)
-                                            .squircleClip(24.dp),
+                                            .size(80.dp)
+                                            .squircleClip(18.dp),
                                     )
                                 }
                             }
@@ -271,9 +272,8 @@ fun AboutTabContent(
                             Text(
                                 text = stringResource(R.string.app_name),
                                 style = MiuixTheme.textStyles.title1.copy(
-                                    fontSize = 34.sp,
+                                    fontSize = 28.sp,
                                     fontWeight = FontWeight.Medium,
-                                    letterSpacing = 0.5.sp,
                                 ),
                                 color = MiuixTheme.colorScheme.onBackground,
                                 modifier = Modifier
@@ -379,7 +379,10 @@ fun AboutTabContent(
                         }
                     }
 
-                    item(key = "wallets_card") {
+                    item(key = "supported_wallets_header") {
+                        SmallTitle("已适配版本")
+                    }
+                    item(key = "supported_wallets") {
                         AboutSectionCard {
                             WalletSupportRow(
                                 label = "荣耀钱包",

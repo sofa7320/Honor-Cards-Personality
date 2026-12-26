@@ -2,7 +2,7 @@ package io.github.ohmynfccard.ui
 
 import io.github.ohmynfccard.data.CardTypes
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.BankCards
+import top.yukonga.miuix.kmp.icon.symbol.BankCard
 import top.yukonga.miuix.kmp.icon.symbol.Car
 import top.yukonga.miuix.kmp.icon.symbol.ContactsBook
 import top.yukonga.miuix.kmp.icon.symbol.Lock
@@ -11,10 +11,10 @@ import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.icon.symbol.Wallet
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 
-/** UI mapping for card families: symbol icon + label + friendly name for wallet-drawn element ids. */
+/** 卡片类型对应的图标 */
 object CardTypeUi {
     fun icon(type: String): VariableSymbol = when (type) {
-        CardTypes.BANK -> MiuixIcons.Symbol.BankCards
+        CardTypes.BANK -> MiuixIcons.Symbol.BankCard
         CardTypes.ACCESS -> MiuixIcons.Symbol.Lock
         CardTypes.CAMPUS -> MiuixIcons.Symbol.ContactsBook
         CardTypes.CARKEY -> MiuixIcons.Symbol.Car
@@ -25,7 +25,6 @@ object CardTypeUi {
 
     fun label(type: String): String = CardTypes.displayName(type)
 
-    /** Friendly Chinese name for wallet overlay element ids once RE provides them. */
     fun appElementLabel(id: String): String = when {
         id.contains("name", true) -> "卡名称"
         id.contains("number", true) || id.contains("no", true) -> "卡号"
