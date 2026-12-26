@@ -100,12 +100,9 @@ class OppoWallet553TargetsTest {
     }
 
     @Test
-    fun `room dao impls and widget classes exist at the 5_53 locations`() {
+    fun `widget classes exist at the 5_53 locations`() {
         val idx = requireIndex()
         for (name in listOf(
-            "com.nearme.wallet.room.dao.NfcCardRoomDao_Impl",
-            "com.nearme.wallet.room.dao.NfcCardDetailRoomDao_Impl",
-            "com.nearme.wallet.room.dao.EntranceCardRoomDao_Impl",
             "com.finshell.finui.widget.imageview.CircleNetworkImageView",
             "com.finshell.finui.utils.CardCoverSettingUtil",
             "com.finshell.finui.widget.atomic.FinBigCardFaceView",
@@ -115,10 +112,6 @@ class OppoWallet553TargetsTest {
         )) {
             assertNotNull("5.53.0 missing hook target $name", idx.byName(name))
         }
-        assertNull(
-            "legacy DAO location unexpectedly present",
-            idx.byName("com.nearme.wallet.db.NfcCardRoomDao_Impl"),
-        )
     }
 
     @Test

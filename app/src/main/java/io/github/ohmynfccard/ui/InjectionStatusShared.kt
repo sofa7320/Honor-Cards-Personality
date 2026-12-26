@@ -141,7 +141,7 @@ internal object InjectionStatusShared {
                 val missing = main?.classProbes.orEmpty()
                     .filterValues { !it }
                     .keys
-                    .filter { key -> key == "NfcCard" || key == "NfcCardRoomDao_Impl" }
+                    .filter { key -> key == "NfcCard" }
                 if (missing.isNotEmpty()) {
                     warning = "关键类 ${missing.joinToString(", ")} 未找到！" +
                         "模块可能与当前钱包版本不匹配"

@@ -113,8 +113,6 @@ object OppoEngineProbe {
     private val CLASS_PROBE_KEYS = listOf(
         "CircleNetworkImageView",
         "NfcCard",
-        "NfcCardRoomCard_Impl",
-        "NfcCardRoomDao_Impl",
     )
 
     /**
