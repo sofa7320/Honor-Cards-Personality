@@ -632,7 +632,7 @@ object FaceRepository {
     private fun parseReport(json: String): List<CardInfo> {
         val trimmed = json.trim()
         if (trimmed.isEmpty()) return emptyList()
-        return if (trimmed.startsWith("[")) {
+        val parsed = if (trimmed.startsWith("[")) {
             val arr = JSONArray(trimmed)
             (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { CardInfo.fromJson(it) } }
         } else {
@@ -640,6 +640,7 @@ object FaceRepository {
             val arr = obj.optJSONArray("cards") ?: JSONArray()
             (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { CardInfo.fromJson(it) } }
         }
+        return ReportCardFilter.excludeDisplayOnly(parsed)
     }
 
     // ------------------------------------------------------------------ delegating facades (media & archive)

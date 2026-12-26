@@ -214,7 +214,6 @@ object OppoFaceHookEngine {
         "com.nearme.pay.domain.rsp.PayCardInfoExtra" to setOf("getCardImg"),
         "com.finshell.wallet.supercard.net.rsp.CardInfo" to setOf("getCardImg"),
         "com.nearme.wallet.db.CarInfo" to setOf("getCardImg"),
-        "com.nearme.nfc.domain.door.rsp.CardTheme" to setOf("getCardImg"),
         "com.nearme.wallet.db.EntranceCard" to setOf("getCardImg", "getCardImgUrl", "getLocalImgPath"),
         "com.finshell.wallet.iccoa.net.VerifyIssuerCardRsp" to setOf("getCardImg"),
         "com.finshell.wallet.nfc.bus.net.BackupCard" to setOf("getCardImg"),
@@ -443,9 +442,11 @@ object OppoFaceHookEngine {
         val meta = metaOf(card, className)
         urlMeta[url] = meta
         observedModels.incrementAndGet()
-        val direct = identityOf(card, className)
-        if (direct == null) skippedNoIdentity.incrementAndGet()
-        var identity = direct ?: fallbackIdentity(url, className, getterName)
+        // 避免识别主题预览界面的无信息卡片
+        var identity = identityOf(card, className) ?: run {
+            skippedNoIdentity.incrementAndGet()
+            return
+        }
         // r18: the door authority row has no cardType; keep the family the NfcCard observation
         // established for this aid (e.g. ebike) instead of splitting one card into two entries.
         if (className.contains("EntranceCard")) {
@@ -734,7 +735,7 @@ object OppoFaceHookEngine {
     private fun deoptPriority(className: String): Int = when {
         className.contains("NfcCard") || className.contains("EntranceCard") ||
             className.contains("PayCardInfo") || className.contains("CardDetailRsp") ||
-            className.contains("CardTheme") || className.contains("CarInfo") ||
+            className.contains("CarInfo") ||
             className.contains("CardInfo") || className.contains("VerifyIssuer") ||
             className.contains("BackupCard") -> 0
         className.contains("CircleNetworkImageView") -> 1
@@ -872,7 +873,6 @@ object OppoFaceHookEngine {
         className.contains("NfcCardDetail") || className.contains("NfcCard") -> "transit"
         className.contains("EntranceCard") -> "access"
         className.contains("UidInfoDTO") -> "transit"
-        className.contains("CardTheme") -> "transit"
         else -> null
     }
 

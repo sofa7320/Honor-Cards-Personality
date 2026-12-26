@@ -164,6 +164,22 @@ object StickerKind {
 }
 
 /**
+ * 丢弃假卡片信息
+ *
+ * oppo 钱包的卡片主题预览会暴露一个卡面图片 URL，但不携带可用的卡片身份信息，需排除
+ */
+object ReportCardFilter {
+    const val SYNTHETIC_URL_ID_PREFIX = "url:"
+
+    fun isDisplayOnly(card: CardInfo): Boolean =
+        WalletScope.isOppo(card.walletPackage) &&
+            card.key.id.startsWith(SYNTHETIC_URL_ID_PREFIX)
+
+    fun excludeDisplayOnly(cards: List<CardInfo>): List<CardInfo> =
+        cards.filterNot(::isDisplayOnly)
+}
+
+/**
  * One user element component ("元素组件") composited above the card face.
  * Positions/sizes are normalized to the face canvas (0..1), center-anchored.
  */
