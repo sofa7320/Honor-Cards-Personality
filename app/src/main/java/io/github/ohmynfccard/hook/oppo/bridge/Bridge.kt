@@ -40,6 +40,11 @@ object OppoBridge {
         BridgeState.setCardSnapshotSupplier(supplier)
     }
 
+    /** 全量卡片快照是否已就绪 */
+    fun setCardSnapshotReadySupplier(supplier: () -> Boolean) {
+        BridgeState.setCardSnapshotReadySupplier(supplier)
+    }
+
     fun setOriginalInvalidatedListener(listener: (String, String) -> Unit) {
         BridgeState.setOriginalInvalidatedListener(listener)
     }
@@ -60,6 +65,11 @@ object OppoBridge {
 
     fun sendCards(jsonArray: String) {
         BridgeState.sendCards(jsonArray)
+    }
+
+    /** 发送带替换语义的全量卡片快照 */
+    fun sendCardsFull(jsonArray: String) {
+        BridgeState.sendCardsFull(jsonArray)
     }
 
     fun oplog(source: String, action: String, detail: String = "") {

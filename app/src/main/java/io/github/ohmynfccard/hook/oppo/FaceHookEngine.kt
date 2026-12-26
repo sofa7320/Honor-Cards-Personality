@@ -77,6 +77,7 @@ internal fun HookState.installEngine(classLoader: ClassLoader, processName: Stri
         OppoBridge.setConfigListener { refreshAll() }
         OppoBridge.setConnectedListener { pushAllNow() }
         OppoBridge.setCardSnapshotSupplier { buildCardsJson() }
+        OppoBridge.setCardSnapshotReadySupplier { cardsSnapshotReady }
         FaceServer.start { FaceServer.urlsFromCards(buildCardsJson()) }
         OppoBridge.setOriginalInvalidatedListener { type, id -> FaceCapture.invalidate(type, id) }
         FaceCapture.backend = object : FaceCapture.Backend {
@@ -102,6 +103,7 @@ internal fun HookState.installEngine(classLoader: ClassLoader, processName: Stri
     }
     try {
         hookModelGetters(classLoader)          // 模型观测
+        hookCardPackageRemoval(classLoader)    // 卡包移除动作
         hookLocalImgSetters(classLoader)       // 原生主题设置/重置观测
         hookEntranceMeta(classLoader)          // 门禁名称/封面的关联
         hookNetworkImageViews(classLoader)     // CNIV String 加载器

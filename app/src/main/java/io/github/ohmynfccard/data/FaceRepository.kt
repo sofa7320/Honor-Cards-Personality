@@ -449,24 +449,29 @@ object FaceRepository {
 
     // ------------------------------------------------------------------ reports
 
-    fun reportCards(ctx: Context, json: String?): Boolean {
+    fun reportCards(ctx: Context, json: String?, replaceWallet: String? = null): Boolean {
         if (json.isNullOrBlank()) return false
         val incoming = try {
             parseReport(json)
         } catch (_: Throwable) {
             return false
         }
-        if (incoming.isEmpty()) return false
+        // 普通上报为空直接忽略
+        // 带替换语义的全量快照为空表示该钱包卡片已全部移除
+        if (incoming.isEmpty() && replaceWallet.isNullOrBlank()) return false
 
         val reclassified = ArrayList<Pair<CardInfo, CardInfo>>()
+        val removedKeys: List<String>
         val totalCards: Int
         synchronized(reportLock) {
             val existing = reportSnapshotLocked(ctx).cards.associateBy { it.scopedFileKey() }
             val merged = LinkedHashMap<String, CardInfo>(existing.size + incoming.size)
             existing.forEach { (k, v) -> merged[k] = v }
             val now = System.currentTimeMillis()
+            val incomingKeys = HashSet<String>(incoming.size)
             for (card in incoming) {
                 val key = card.scopedFileKey()
+                incomingKeys.add(key)
                 val old = merged[key]
                 val stale = merged.values.filter { prev -> XiaomiReportReconciler.isReclassifiedXiaomi(prev, card) }
                 for (prev in stale) {
@@ -483,6 +488,14 @@ object FaceRepository {
                     faceUrl = card.faceUrl ?: old?.faceUrl,
                     balance = card.balance ?: old?.balance,
                 )
+            }
+            // 钱包端全量快照
+            removedKeys = if (replaceWallet.isNullOrBlank()) {
+                emptyList()
+            } else {
+                removedKeysForFullSnapshot(existing, incomingKeys, replaceWallet).also { keys ->
+                    for (key in keys) merged.remove(key)
+                }
             }
             val mergedList = ArrayList(merged.values)
             val obj = JSONObject().apply {
@@ -502,6 +515,14 @@ object FaceRepository {
         }
 
         OpLog.record(ctx, "wallet", "report", "cards=$totalCards")
+        if (!replaceWallet.isNullOrBlank()) {
+            OpLog.record(
+                ctx,
+                "wallet",
+                "report-replace",
+                "wallet=$replaceWallet removed=${removedKeys.size}",
+            )
+        }
         for ((prev, corrected) in reclassified) {
             try {
                 migrateReclassifiedXiaomiConfig(ctx, prev, corrected)
@@ -804,4 +825,21 @@ object FaceRepository {
     }
 
     internal const val EMPTY_REPORT = "{\"updatedAt\":0,\"cards\":[]}"
+}
+
+/**
+ * 计算全量快照需要移除的旧卡 key
+ *
+ * 限定同一钱包，且不在本次快照中，供 OPPO 等全量上报在钱包移除卡片后清理历史条目
+ */
+internal fun removedKeysForFullSnapshot(
+    existing: Map<String, CardInfo>,
+    incomingKeys: Set<String>,
+    replaceWallet: String,
+): List<String> {
+    val wallet = WalletScope.normalize(replaceWallet)
+    return existing.entries.mapNotNull { (key, card) ->
+        val sameWallet = WalletScope.normalize(card.walletPackage) == wallet
+        if (sameWallet && key !in incomingKeys) key else null
+    }
 }

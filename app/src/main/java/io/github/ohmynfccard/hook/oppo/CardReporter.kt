@@ -93,6 +93,7 @@ internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name
                 if (faceUrl != null) duplicate.put("faceUrl", faceUrl)
                 if (balance != null) duplicate.put("balance", balance.toJson())
                 detected[duplicateKey] = duplicate
+                cardsSnapshotReady = true
             } catch (_: Throwable) {
             }
             OppoBridge.oplog(
@@ -118,6 +119,7 @@ internal fun HookState.recordCard(identity: CardIdentity, faceUrl: String?, name
         if (balance != null) o.put("balance", balance.toJson())
         if (faceUrl != null) o.put("faceUrl", faceUrl) else o.put("faceUrl", JSONObject.NULL)
         detected[key] = o
+        cardsSnapshotReady = true
         reportIfDue()
     } catch (_: Throwable) {
     }
@@ -145,13 +147,50 @@ internal fun HookState.reportIfDue() {
 /** 发送完整的已识别卡片快照 */
 internal fun HookState.sendAllDetected() {
     if (!isMainProcess) return
+    if (!cardsSnapshotReady) return
     val arr = JSONArray()
     for (o in detected.values) arr.put(o)
-    OppoBridge.sendCards(arr.toString())
+    val json = arr.toString()
+    // 保留逐张 CARD 帧兼容旧版面板
+    OppoBridge.sendCards(json)
+    // 发送带替换语义的全量快照 CARDS_FULL
+    OppoBridge.sendCardsFull(json)
     sentCardKeys.addAll(detected.keys)
     reportedCards.set(sentCardKeys.size.toLong())
     lastHookReportAt = System.currentTimeMillis()
     sendHeartbeat("hook-report")
+}
+
+/**
+ * 钱包卡包执行移除操作后，从已识别集合中剔除对应卡片
+ *
+ * 钱包只在前端隐藏/删除服务端条目，不再调用的模型 getter 不会自动清理内存记录
+ */
+internal fun HookState.removeDetectedByIdentity(identityId: String, name: String? = null) {
+    val bizId = identityId.trim()
+    if (bizId.isEmpty()) return
+    var hit = 0
+    for ((key, value) in detected) {
+        if (value.optString("identity") != bizId) continue
+        if (detected.remove(key) != null) {
+            hit++
+            sentCardKeys.remove(key)
+            val type = value.optString("type")
+            if (type.isNotEmpty()) {
+                localCustomFace.remove("$type:$bizId")
+                aidType.remove(bizId)
+            }
+        }
+    }
+    OppoBridge.oplog(
+        "oppo",
+        if (hit > 0) "card-removed" else "card-remove-miss",
+        "biz=${HLog.maskKey("x:$bizId")} hit=$hit nameLen=${name?.length ?: 0}",
+    )
+    if (hit == 0) return
+    cardsSnapshotReady = true
+    lastReportAt.set(System.currentTimeMillis())
+    sendAllDetected()
 }
 
 /** 重置节流并立即推送全部卡片 */

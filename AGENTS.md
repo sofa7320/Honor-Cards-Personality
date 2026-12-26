@@ -35,7 +35,7 @@ app/src/main/java/io/github/ohmynfccard/
 ├─ hook/                     # 运行在钱包进程内的 hook（仅 api-102）
 │  ├─ api/HookApi.kt         # 基于 libxposed API 102 的内部 hook 封装（HookBridge/HookHelpers 等）
 │  ├─ honor/                 # 荣耀引擎：FaceHookEngine、HonorClassDiscovery、FaceEnforcer
-│  ├─ oppo/                  # 欧加系引擎：FaceHookEngine（OppoFaceHookEngine 门面）、HookState、ModelObserver、WidgetHook、FaceCaptureHook 等
+│  ├─ oppo/                  # 欧加系引擎：FaceHookEngine（OppoFaceHookEngine 门面）、HookState、ModelObserver、CardRemovalHook、WidgetHook、FaceCaptureHook 等
 │  │  └─ bridge/             # 欧加系回环 IPC：Bridge（OppoBridge 门面）、BridgeState、BridgeClient、BridgeCommands、FaceStore、FaceServer
 │  ├─ xiaomi/                # 小米引擎：XiaomiFaceHookEngine、XiaomiBridge、DexClassIndex 等
 │  ├─ balance/               # 钱包侧余额提取器：WalletBalanceExtractor + WalletBalanceExtractors 注册表
@@ -121,6 +121,8 @@ app/src/test/                             # JVM 单元测试
 - 每个引擎保持 `install(classLoader, processName, walletPackage)` 签名，内部自行判断进程适用范围；所有 hook 安装失败都不影响钱包启动。
 - `hook/oppo/` 已按职责拆分，新文件名不带 `Oppo` 前缀（对外对象名保留 `OppoFaceHookEngine` / `OppoBridge`）；拆分文件注释使用中文，共享状态集中在 `HookState` / `BridgeState`。
 - OPPO 回环 IPC 全部位于 `hook/oppo/bridge/`：`OppoBridge` 回连面板客户端（47131..47135），`FaceServer` 为钱包监听面板的本地服务端（47121..47123），`FaceStore` 负责 faces/originals/config 与 URL 映射，`BridgeClient` / `BridgeCommands` / `BridgeState` 负责传输、下行命令与共享状态。必须保持协议/端口、本地存储目录与文件名、`sendLine` 共享锁、待发队列顺序与日志事件字符串不变；根包 hook 只通过 `OppoBridge` 门面访问，`FaceServer` 直接使用 `BridgeState` 扩展，不反向依赖门面。
+- OPPO 卡片全量快照协议：hook 侧 `sendAllDetected()` 在保留逐张 `CARD` 帧兼容旧面板的同时发送 `CARDS_FULL\t<wallet>\t<json>`；面板端 `CARDS_FULL` 走 `FaceRepository.reportCards(..., replaceWallet=)` 按该钱包替换卡片集合，删除本次未出现的旧卡（仅同钱包，`CARDS` / `CARD` 仍为增量合并）。`HookState.cardsSnapshotReady` 未就绪时禁止发送 `CARDS_FULL`，避免新进程空快照误清空面板。
+- OPPO 卡包移除：钱包“卡包”移除条目只改服务端/前端列表，不删除本地 `NFC_CARD` 缓存行且不再调用模型 getter；`CardRemovalHook.kt` 按参数签名 Hook `QcpBaseRepo` 的 `C(opt, bizId, name)`，仅当 `opt=="DEL"` 时调用 `removeDetectedByIdentity(bizId)` 从 `detected` 剔除并立即重发全量快照；不要用名称猜测卡片身份。
 - 不要恢复 OPPO Room DAO 回退 Hook（`DAO_FALLBACK` 已删除；5.53.0 上会触发钱包数据库初始化原生崩溃，卡片上报已由模型 getter 链路覆盖）。
 - 替换卡面优先沿用钱包自己的 Glide 加载链路（本地 `file://` 或本地路径 + 现有映射表），避免破坏圆角 / 缩放 / 缓存；直接 `setImageBitmap` 仅作为兜底且按各钱包几何规范烘焙圆角。
 - 元素隐藏仅限白名单内的信息类 view id，默认 KEEP；功能性按钮 / 支付码 / 乘车码 / 定位等**永不隐藏**；模块隐藏过的 view 必须可恢复。
@@ -181,6 +183,6 @@ app/src/test/                             # JVM 单元测试
 - `README.md`、`CONTRIBUTING.md` 部分环境 / 版本信息可能滞后，**以构建文件、CI 和本文件为准**；修改它们时顺手保持与现状一致。
 - 已知行为提示（不是 bug，改动前先理解）：
   - 荣耀路径的 `FaceProvider` 是 `exported` 只读 Provider，工具类 / 配置版本变更依赖 `?v=<version>` 做缓存失效（`?v=` 参数不要随意去掉）。
-  - OPPO / 小米使用 `PanelBridgeServer` 回环桥推送 `CONFIG` / `PUT` / `DEL`，重连时依赖 `bridge_snapshot.json` 重发全量快照；改协议时面板端与钱包端（`hook/oppo/bridge/` 的 `OppoBridge` / `FaceServer` 与 `XiaomiBridge`）必须同步修改并兼容旧端。钱包侧 `FaceServer` 另走 `URLS` / `PUT` / `DEL` / `CLEAR` / `PING` 请求响应协议（47121..47123），命令字与 `END` / `OK` / `PONG` / `ERR` 响应保持兼容。
+  - OPPO / 小米使用 `PanelBridgeServer` 回环桥推送 `CONFIG` / `PUT` / `DEL`，重连时依赖 `bridge_snapshot.json` 重发全量快照；改协议时面板端与钱包端（`hook/oppo/bridge/` 的 `OppoBridge` / `FaceServer` 与 `XiaomiBridge`）必须同步修改并兼容旧端。OPPO 上行全量卡片快照为 `CARDS_FULL\t<wallet>\t<json>`（替换语义，旧面板会忽略该帧；`CARDS` / `CARD` 仍为增量合并）。钱包侧 `FaceServer` 另走 `URLS` / `PUT` / `DEL` / `CLEAR` / `PING` 请求响应协议（47121..47123），命令字与 `END` / `OK` / `PONG` / `ERR` 响应保持兼容。
   - 钱包原生元素只支持「保持原样 / 隐藏」，不支持移动重排；OPPO EID、桌面小组件等明确排除的界面保持钱包原样。
   - 模块版本上报统一读取 `BuildConfig.VERSION_NAME`（OPPO / 小米 / 荣耀 hook 均无独立硬编码常量），发布时只需更新 `app/build.gradle.kts` 的 `versionName`。

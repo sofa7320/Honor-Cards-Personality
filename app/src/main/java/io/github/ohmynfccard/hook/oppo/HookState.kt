@@ -60,6 +60,13 @@ internal object HookState {
     val bitmapCache = ConcurrentHashMap<String, Bitmap>()
 
     val detected = ConcurrentHashMap<String, JSONObject>()
+
+    /** 
+     * 是否已观测到过至少一张卡
+     * 未就绪时的空快照表示未知，不能用来清空面板卡片
+     */
+    @Volatile var cardsSnapshotReady: Boolean = false
+
     val lastReportAt = AtomicLong(0L)
     val pairCount = AtomicLong(0L)
     val captureCount = AtomicLong(0L)

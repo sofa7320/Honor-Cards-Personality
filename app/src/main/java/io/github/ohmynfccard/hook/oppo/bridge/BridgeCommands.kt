@@ -39,7 +39,14 @@ internal fun BridgeState.handleDownstream(line: String) {
                 }
             }
         }
-        "REQ_CARDS" -> sendLine("CARDS\t" + (cardSnapshotSupplier?.invoke() ?: "[]"))
+        "REQ_CARDS" -> {
+            val snapshot = cardSnapshotSupplier?.invoke() ?: "[]"
+            sendLine("CARDS\t$snapshot")
+            // 就绪的全量快照额外发送替换帧
+            if (cardSnapshotReadySupplier?.invoke() == true) {
+                sendLine("CARDS_FULL\t$walletPackage\t$snapshot")
+            }
+        }
         "PING" -> sendLine("PONG")
     }
 }

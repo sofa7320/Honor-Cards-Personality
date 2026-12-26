@@ -30,8 +30,13 @@ import java.util.concurrent.atomic.AtomicLong
  * ContentProvider (OPPO/欧加 & Xiaomi smart card).
  *
  * Protocol:
- *   wallet -> panel: HELLO / CARDS / CARD / OPLOG / ORIGINAL / ORIGINAL_INVALID / PONG
+ *   wallet -> panel: HELLO / CARDS / CARD / CARDS_FULL / OPLOG / ORIGINAL / ORIGINAL_INVALID / PONG
  *   panel -> wallet: CONFIG / PUT / DEL / REQ_CARDS / REQ_ORIGINAL / DEL_ORIGINAL / PING
+ *
+ * CARDS_FULL\t<wallet>\t<json> 为带替换语义的全量卡片快照
+ * 按该钱包替换旧卡片集合，用于钱包端移除卡片后同步删除面板里的历史记录
+ *
+ * CARDS / CARD 保持增量合并语义
  *
  * v0.2.32 architecture & efficiency upgrades:
  *  - Multi-client concurrent RX thread pool (fixes single-thread executor starvation when multiple
@@ -220,6 +225,24 @@ object PanelBridgeServer {
                             FaceRepository.reportCards(ctx, arr.toString())
                             reportVersion.incrementAndGet()
                             OpLog.record(ctx, "bridge", "cards-merge", "n=${arr.length()}")
+                        }
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+            "CARDS_FULL" -> {
+                if (parts.size >= 3) {
+                    try {
+                        val wallet = parts[1]
+                        val arr = JSONArray(parts[2])
+                        if (FaceRepository.reportCards(ctx, arr.toString(), replaceWallet = wallet)) {
+                            reportVersion.incrementAndGet()
+                            OpLog.record(
+                                ctx,
+                                "bridge",
+                                "cards-replace",
+                                "wallet=$wallet n=${arr.length()}",
+                            )
                         }
                     } catch (_: Throwable) {
                     }

@@ -37,6 +37,11 @@ internal fun BridgeState.setCardSnapshotSupplier(supplier: () -> String) {
     cardSnapshotSupplier = supplier
 }
 
+/** 全量卡片快照是否已就绪 */
+internal fun BridgeState.setCardSnapshotReadySupplier(supplier: () -> Boolean) {
+    cardSnapshotReadySupplier = supplier
+}
+
 internal fun BridgeState.setOriginalInvalidatedListener(listener: (String, String) -> Unit) {
     originalInvalidatedListener = listener
 }
@@ -146,6 +151,18 @@ internal fun BridgeState.sendCard(cardJson: String) {
             val eldest = pendingCards.keys.firstOrNull() ?: break
             pendingCards.remove(eldest)
         }
+    }
+}
+
+/**
+ * 发送带替换语义的全量卡片快照
+ * 面板收到后按本次集合替换该钱包的全部卡片；未连接时丢弃，重连回调会重新发送最新快照
+ */
+internal fun BridgeState.sendCardsFull(jsonArray: String) {
+    if (!connected) return
+    try {
+        sendLine("CARDS_FULL\t$walletPackage\t$jsonArray")
+    } catch (_: Throwable) {
     }
 }
 

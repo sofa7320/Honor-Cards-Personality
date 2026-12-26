@@ -42,6 +42,7 @@ internal object BridgeState {
     @Volatile var configListener: (() -> Unit)? = null
     @Volatile var connectedListener: (() -> Unit)? = null
     @Volatile var cardSnapshotSupplier: (() -> String)? = null
+    @Volatile var cardSnapshotReadySupplier: (() -> Boolean)? = null
     @Volatile var originalInvalidatedListener: ((String, String) -> Unit)? = null
 
     // 面板未运行时产生的 CARD/OPLOG 帧先入队，重连后统一 flush
