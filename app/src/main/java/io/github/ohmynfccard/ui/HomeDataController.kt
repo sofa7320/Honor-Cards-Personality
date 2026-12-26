@@ -1,7 +1,11 @@
 package io.github.ohmynfccard.ui
 import io.github.ohmynfccard.ui.miuix.HomeScreen
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -146,6 +150,11 @@ internal class HomeDataController(
 
     fun onResume() {
         refreshOriginalsOnResume = true
+        reloadKey++
+    }
+
+    /** 钱包端状态已恢复到模块本地，重新加载首页数据 */
+    fun onWalletRestored() {
         reloadKey++
     }
 
@@ -303,6 +312,28 @@ internal fun rememberHomeDataController(
             onSnapshot = onSnapshot,
             minPullRefreshDelayMs = minPullRefreshDelayMs,
         )
+    }
+    DisposableEffect(ctx, controller) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                controller.onWalletRestored()
+            }
+        }
+        val filter = IntentFilter(PanelBridgeServer.ACTION_WALLET_RESTORED)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                ctx.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                ctx.registerReceiver(receiver, filter)
+            }
+        } catch (_: Throwable) {
+        }
+        onDispose {
+            try {
+                ctx.unregisterReceiver(receiver)
+            } catch (_: Throwable) {
+            }
+        }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, controller) {

@@ -370,6 +370,128 @@ object FaceRepository {
         }
     }
 
+    // ------------------------------------------------------------------ wallet-first recovery
+
+    /** 钱包端回传的一张已渲染卡面 */
+    data class RestoredFace(
+        val fileKey: String,
+        val version: Int,
+        val bytes: ByteArray,
+    )
+
+    private fun storeNeedsWalletRestore(current: ConfigStore, wallet: String): Boolean {
+        val prefix = "$wallet${WalletScope.SEPARATOR}"
+        return current.cards.none { (k, v) -> k.startsWith(prefix) && v.hasCustomFace } &&
+            current.types.none { (k, v) -> k.startsWith(prefix) && v.hasCustomFace }
+    }
+
+    /** 模块中还没有该钱包的自定义卡面时，需要向钱包请求本地缓存状态 */
+    fun needsWalletRestore(ctx: Context, walletPackage: String): Boolean {
+        val wallet = WalletScope.normalize(walletPackage)
+        return storeNeedsWalletRestore(store(ctx), wallet)
+    }
+
+    private fun restoredAssetsAvailable(ctx: Context, cfg: CardFaceConfig): Boolean {
+        val image = toAbsolute(ctx, cfg.imagePath) ?: return false
+        if (!File(image).isFile) return false
+        for (st in cfg.stickers) {
+            st.imagePath?.let { p ->
+                val a = toAbsolute(ctx, p)
+                if (a == null || !File(a).isFile) return false
+            }
+            st.customFontPath?.let { p ->
+                val a = toAbsolute(ctx, p)
+                if (a == null || !File(a).isFile) return false
+            }
+        }
+        return true
+    }
+
+    /**
+     * 以钱包端缓存为准恢复模块配置与导出卡面
+     *
+     * 钱包尚无自定义配置时，若原始素材路径已随卸载丢失，则把钱包里已渲染的卡面作为平铺底图恢复
+     */
+    fun restoreFromWalletState(
+        ctx: Context,
+        walletPackage: String,
+        configJson: String,
+        faces: List<RestoredFace>,
+    ): Boolean {
+        val wallet = WalletScope.normalize(walletPackage)
+        if (configJson.isBlank()) return false
+        if (!needsWalletRestore(ctx, wallet)) return false
+        val parsed = try {
+            ConfigStore.fromJson(JSONObject(configJson))
+        } catch (_: Throwable) {
+            return false
+        }
+        val prefix = "$wallet${WalletScope.SEPARATOR}"
+        val faceByKey = faces.associateBy { it.fileKey }
+        val now = System.currentTimeMillis()
+
+        fun prepare(key: String, remote: CardFaceConfig): CardFaceConfig? {
+            val abs = absolutize(ctx, remote)
+            if (!abs.hasCustomFace) return abs
+            val bytes = faceByKey[key]?.bytes
+            if (bytes == null || bytes.isEmpty()) return null
+            return try {
+                val export = exportFile(ctx, key)
+                if (!AtomicFiles.writeBytes(export, bytes)) return null
+                FaceImageLoader.evict(export.absolutePath)
+                if (restoredAssetsAvailable(ctx, abs)) return abs
+                val img = File(
+                    File(ctx.filesDir, IMAGE_DIR),
+                    "restored_${Hashing.sha256Hex(key).take(24)}.jpg",
+                )
+                if (!AtomicFiles.writeBytes(img, bytes)) return null
+                abs.copy(
+                    imagePath = img.absolutePath,
+                    scale = 1f,
+                    offsetX = 0f,
+                    offsetY = 0f,
+                    rotate = 0f,
+                    flipX = false,
+                    flipY = false,
+                    bgBlurEnabled = false,
+                    bgBlurRadius = 10f,
+                    stickers = emptyList(),
+                    updatedAt = now,
+                    hasCustomFace = true,
+                )
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        val restoredCards = LinkedHashMap<String, CardFaceConfig>()
+        val restoredTypes = LinkedHashMap<String, CardFaceConfig>()
+        for ((key, cfg) in parsed.cards) {
+            if (!key.startsWith(prefix)) continue
+            prepare(key, cfg)?.let { restoredCards[key] = it }
+        }
+        for ((key, cfg) in parsed.types) {
+            if (!key.startsWith(prefix)) continue
+            prepare(key, cfg)?.let { restoredTypes[key] = it }
+        }
+        if (restoredCards.isEmpty() && restoredTypes.isEmpty()) return false
+
+        synchronized(storeLock) {
+            val current = store(ctx)
+            if (!storeNeedsWalletRestore(current, wallet)) return false
+            val cards = HashMap(current.cards).apply { putAll(restoredCards) }
+            val types = HashMap(current.types).apply { putAll(restoredTypes) }
+            val updated = ConfigStore(
+                version = maxOf(current.version, parsed.version) + 1,
+                updatedAt = now,
+                cards = cards,
+                types = types,
+            )
+            writeStoreLocked(ctx, updated)
+        }
+        return true
+    }
+
     // ------------------------------------------------------------------ exports
 
     fun exportFile(ctx: Context, fileKey: String): File =

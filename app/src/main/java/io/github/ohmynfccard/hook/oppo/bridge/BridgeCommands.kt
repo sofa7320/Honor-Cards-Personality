@@ -48,6 +48,62 @@ internal fun BridgeState.handleDownstream(line: String) {
             }
         }
         "PING" -> sendLine("PONG")
+        "REQ_WALLET_STATE" -> sendWalletState()
+    }
+}
+
+// ===== 钱包本地状态回传 =====
+
+/**
+ * 应答面板的本地状态恢复请求
+ *
+ * 回传本钱包缓存的配置和已渲染卡面，供模块卸载重装后以钱包端状态恢复
+ */
+internal fun BridgeState.sendWalletState() {
+    val wallet = walletPackage
+    var sentFaces = 0
+    try {
+        val json = localConfigJson()
+        val root = try {
+            JSONObject(json)
+        } catch (_: Throwable) {
+            JSONObject()
+        }
+        val entries = ArrayList<Pair<String, Int>>()
+        fun collect(obj: JSONObject?) {
+            obj ?: return
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (!key.startsWith("$wallet|")) continue
+                entries.add(key to (obj.optJSONObject(key)?.optInt("version", 0) ?: 0))
+            }
+        }
+        collect(root.optJSONObject("cards"))
+        collect(root.optJSONObject("types"))
+        if (json.isBlank() || json == "{}" || entries.isEmpty()) {
+            sendLine("WALLET_STATE_END\t$wallet")
+            return
+        }
+        sendLine("WALLET_CONFIG\t$wallet\t$json")
+        for ((key, version) in entries) {
+            val file = walletFaceFileForKey(key, version) ?: continue
+            val bytes = try {
+                file.readBytes()
+            } catch (_: Throwable) {
+                continue
+            }
+            if (bytes.isEmpty()) continue
+            sendLine("WALLET_FACE\t$wallet\t$key\t$version\t${BridgeCodec.encode(bytes)}")
+            sentFaces++
+        }
+        sendLine("WALLET_STATE_END\t$wallet")
+        HLog.i("OPPO bridge: wallet state sent keys=${entries.size} faces=$sentFaces")
+    } catch (_: Throwable) {
+        try {
+            sendLine("WALLET_STATE_END\t$wallet")
+        } catch (_: Throwable) {
+        }
     }
 }
 

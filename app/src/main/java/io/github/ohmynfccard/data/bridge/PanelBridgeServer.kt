@@ -1,6 +1,7 @@
 package io.github.ohmynfccard.data.bridge
 
 import android.content.Context
+import android.content.Intent
 import io.github.ohmynfccard.FaceImageLoader
 import io.github.ohmynfccard.data.AtomicFiles
 import io.github.ohmynfccard.data.EngineProcessStore
@@ -30,8 +31,9 @@ import java.util.concurrent.atomic.AtomicLong
  * ContentProvider (OPPO/欧加 & Xiaomi smart card).
  *
  * Protocol:
- *   wallet -> panel: HELLO / CARDS / CARD / CARDS_FULL / OPLOG / ORIGINAL / ORIGINAL_INVALID / PONG
- *   panel -> wallet: CONFIG / PUT / DEL / REQ_CARDS / REQ_ORIGINAL / DEL_ORIGINAL / PING
+ *   wallet -> panel: HELLO / CARDS / CARD / CARDS_FULL / OPLOG / ORIGINAL / ORIGINAL_INVALID / PONG /
+ *                     WALLET_CONFIG / WALLET_FACE / WALLET_STATE_END
+ *   panel -> wallet: CONFIG / PUT / DEL / REQ_CARDS / REQ_ORIGINAL / DEL_ORIGINAL / PING / REQ_WALLET_STATE
  *
  * CARDS_FULL\t<wallet>\t<json> 为带替换语义的全量卡片快照
  * 按该钱包替换旧卡片集合，用于钱包端移除卡片后同步删除面板里的历史记录
@@ -50,6 +52,9 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object PanelBridgeServer {
     const val BASE_PORT = 47131
+
+    /** 钱包端状态恢复完成后通知界面刷新的本地广播 */
+    const val ACTION_WALLET_RESTORED = "io.github.ohmynfccard.WALLET_RESTORED"
 
     /** Unified explicit loopback ports (panel + wallet use the same literal list). */
     private val PORTS = intArrayOf(47131, 47132, 47133, 47134, 47135)
@@ -90,6 +95,21 @@ object PanelBridgeServer {
     @Volatile private var lastHelloAt: Long = 0L
     @Volatile private var lastHelloProcess: String = ""
     private val reportVersion = AtomicLong(0L)
+
+    /** 钱包回传的本地状态缓冲 */
+    private data class WalletRestoreFace(
+        val fileKey: String,
+        val version: Int,
+        val bytes: ByteArray,
+    )
+
+    private class WalletRestoreBuffer {
+        var configJson: String? = null
+        val faces = ArrayList<WalletRestoreFace>()
+    }
+
+    private val walletRestoreLock = Any()
+    private val walletRestoreBuffers = HashMap<String, WalletRestoreBuffer>()
     private val boundPorts = CopyOnWriteArrayList<Int>()
 
     private class Client(
@@ -215,6 +235,15 @@ object PanelBridgeServer {
                     }
                     pushSnapshotTo(client)
                     sendTo(client, "REQ_CARDS")
+                    val helloWallet = try {
+                        JSONObject(json).optString("walletPackage")
+                    } catch (_: Throwable) {
+                        ""
+                    }
+                    if (helloWallet.isNotEmpty() && FaceRepository.needsWalletRestore(ctx, helloWallet)) {
+                        sendTo(client, "REQ_WALLET_STATE")
+                        OpLog.record(ctx, "bridge", "wallet-restore-request", "wallet=$helloWallet")
+                    }
                 }
             }
             "CARDS" -> {
@@ -255,6 +284,35 @@ object PanelBridgeServer {
                         reportVersion.incrementAndGet()
                     } catch (_: Throwable) {
                     }
+                }
+            }
+            "WALLET_CONFIG" -> {
+                val first = line.indexOf('\t')
+                val second = if (first >= 0) line.indexOf('\t', first + 1) else -1
+                if (first > 0 && second > first) {
+                    val wallet = line.substring(first + 1, second)
+                    val json = line.substring(second + 1)
+                    if (wallet.isNotEmpty() && json.isNotBlank()) {
+                        synchronized(walletRestoreLock) {
+                            walletRestoreBuffers.getOrPut(wallet) { WalletRestoreBuffer() }.configJson = json
+                        }
+                    }
+                }
+            }
+            "WALLET_FACE" -> {
+                if (parts.size >= 5) {
+                    val bytes = BridgeCodec.decode(parts[4])
+                    if (bytes != null && bytes.isNotEmpty() && parts[1].isNotEmpty()) {
+                        val face = WalletRestoreFace(parts[2], parts[3].toIntOrNull() ?: 0, bytes)
+                        synchronized(walletRestoreLock) {
+                            walletRestoreBuffers.getOrPut(parts[1]) { WalletRestoreBuffer() }.faces.add(face)
+                        }
+                    }
+                }
+            }
+            "WALLET_STATE_END" -> {
+                if (parts.size >= 2 && parts[1].isNotEmpty()) {
+                    finishWalletRestore(ctx, parts[1])
                 }
             }
             "OPLOG" -> {
@@ -307,6 +365,37 @@ object PanelBridgeServer {
             AtomicFiles.writeBytes(file, bytes)
             FaceImageLoader.evict(file.absolutePath)
             OpLog.record(ctx, "oppo", "original-saved", "${OpLog.maskKey("$type:$id")} ${bytes.size}B")
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 钱包端本地状态回传结束 */
+    private fun finishWalletRestore(ctx: Context, wallet: String) {
+        val buffer = synchronized(walletRestoreLock) { walletRestoreBuffers.remove(wallet) } ?: return
+        val config = buffer.configJson ?: return
+        val faces = buffer.faces.toList()
+        if (!FaceRepository.needsWalletRestore(ctx, wallet)) {
+            OpLog.record(ctx, "bridge", "wallet-restore-skip", "wallet=$wallet")
+            return
+        }
+        val restored = try {
+            FaceRepository.restoreFromWalletState(
+                ctx,
+                wallet,
+                config,
+                faces.map { FaceRepository.RestoredFace(it.fileKey, it.version, it.bytes) },
+            )
+        } catch (_: Throwable) {
+            false
+        }
+        if (!restored) {
+            OpLog.record(ctx, "bridge", "wallet-restore-skip", "wallet=$wallet faces=${faces.size}")
+            return
+        }
+        reportVersion.incrementAndGet()
+        OpLog.record(ctx, "bridge", "wallet-restore", "wallet=$wallet faces=${faces.size}")
+        try {
+            ctx.sendBroadcast(Intent(ACTION_WALLET_RESTORED).setPackage(ctx.packageName))
         } catch (_: Throwable) {
         }
     }

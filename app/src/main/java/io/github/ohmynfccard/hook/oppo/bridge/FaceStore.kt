@@ -295,6 +295,29 @@ private fun BridgeState.configFile(): File = File(rootDir(), "config.json")
 internal fun BridgeState.faceFileForWrite(fileKey: String, version: Int): File =
     File(dirFaces(), sha256Hex(fileKey).take(24) + "_v" + version + ".jpg")
 
+/** 读取钱包侧缓存的最后一份配置 JSON */
+internal fun BridgeState.localConfigJson(): String {
+    val cached = configJson
+    if (cached.isNotBlank() && cached != "{}") return cached
+    return try {
+        val f = configFile()
+        if (f.isFile) f.readText(Charsets.UTF_8) else cached
+    } catch (_: Throwable) {
+        cached
+    }
+}
+
+/** 查找某个配置键对应的已渲染卡面文件 */
+internal fun BridgeState.walletFaceFileForKey(fileKey: String, version: Int): File? {
+    faceFiles[fileKey]?.takeIf { it.isFile && it.length() > 0L }?.let { return it }
+    val direct = faceFileForWrite(fileKey, version)
+    if (direct.isFile && direct.length() > 0L) return direct
+    val prefix = sha256Hex(fileKey).take(24) + "_v"
+    return dirFaces().listFiles()?.firstOrNull {
+        it.name.startsWith(prefix) && it.isFile && it.length() > 0L
+    }
+}
+
 internal fun BridgeState.loadLocalConfig() {
     try {
         val f = configFile()
