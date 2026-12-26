@@ -9,6 +9,8 @@ import android.view.View
 import io.github.ohmynfccard.hook.FaceCapture
 import io.github.ohmynfccard.hook.HLog
 import io.github.ohmynfccard.hook.ProviderClient
+import io.github.ohmynfccard.hook.oppo.bridge.FaceServer
+import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 
 /**
  * 欧加系钱包卡面引擎 v1
@@ -75,7 +77,7 @@ internal fun HookState.installEngine(classLoader: ClassLoader, processName: Stri
         OppoBridge.setConfigListener { refreshAll() }
         OppoBridge.setConnectedListener { pushAllNow() }
         OppoBridge.setCardSnapshotSupplier { buildCardsJson() }
-        OppoFaceServer.start { OppoFaceServer.urlsFromCards(buildCardsJson()) }
+        FaceServer.start { FaceServer.urlsFromCards(buildCardsJson()) }
         OppoBridge.setOriginalInvalidatedListener { type, id -> FaceCapture.invalidate(type, id) }
         FaceCapture.backend = object : FaceCapture.Backend {
             override fun snapshotNeeded(type: String, id: String): Boolean =

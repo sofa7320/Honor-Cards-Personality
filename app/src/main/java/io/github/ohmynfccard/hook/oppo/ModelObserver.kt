@@ -6,6 +6,7 @@ import io.github.ohmynfccard.hook.HLog
 import io.github.ohmynfccard.hook.api.HookBridge
 import io.github.ohmynfccard.hook.api.MethodHook
 import io.github.ohmynfccard.hook.balance.WalletBalanceExtractors
+import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 import io.github.ohmynfccard.hook.safeAfter
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean

@@ -6,6 +6,7 @@ import android.widget.ImageView
 import io.github.ohmynfccard.hook.CardIdentity
 import io.github.ohmynfccard.hook.api.HookBridge
 import io.github.ohmynfccard.hook.api.MethodHook
+import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 
 // ===== 控件 Hook =====
 

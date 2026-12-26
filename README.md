@@ -6,8 +6,8 @@
 
 | 厂商 | 包名 | 版本 | 状态 |
 |---|---|---|---|
-| 荣耀钱包 | `com.hihonor.wallet` | 1.0.4.300 | ✅ 卡面读取、替换、原图同步 |
-| 欧加系钱包 | `com.finshell.wallet` | 5.53.0 | ✅ 卡面读取、替换 |
+| 荣耀钱包 | `com.hihonor.wallet` | 11.0.4.300 | ✅ 卡面读取、替换、原图同步 |
+| 欧加系钱包 | `com.finshell.wallet` | 5.52.0 ~ 5.53.0 | ✅ 卡面读取、替换 |
 | 小米智能卡 | `com.miui.tsmclient` | 26.10.09.4.f | 🚧 适配中 |
 
 本模块需设备 Android 版本为 13 及以上，LSPosed 的 libxposed API 版本为 101 及以上。

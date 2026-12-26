@@ -6,6 +6,7 @@ import io.github.ohmynfccard.hook.LspLogCollector
 import io.github.ohmynfccard.hook.api.HookBridge
 import io.github.ohmynfccard.hook.api.MethodHook
 import io.github.ohmynfccard.hook.hookLogged
+import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 import org.json.JSONArray
 import org.json.JSONObject
 import org.luckypray.dexkit.DexKitBridge

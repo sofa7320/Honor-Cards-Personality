@@ -5,6 +5,7 @@ import io.github.ohmynfccard.data.CardBalance
 import io.github.ohmynfccard.hook.CardIdentity
 import io.github.ohmynfccard.hook.HLog
 import io.github.ohmynfccard.hook.Wallets
+import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 import org.json.JSONArray
 import org.json.JSONObject
 

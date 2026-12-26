@@ -7,6 +7,7 @@ import io.github.ohmynfccard.data.CardTypes
 import io.github.ohmynfccard.data.Hashing
 import io.github.ohmynfccard.hook.CardIdentity
 import io.github.ohmynfccard.hook.HLog
+import io.github.ohmynfccard.BuildConfig
 import io.github.ohmynfccard.hook.LspLogCollector
 import io.github.ohmynfccard.hook.ProviderClient
 import io.github.ohmynfccard.hook.Wallets
@@ -80,7 +81,6 @@ import java.util.concurrent.atomic.AtomicLong
 object XiaomiFaceHookEngine {
     const val WALLET_PACKAGE = "com.miui.tsmclient"
 
-    private const val MODULE_VERSION = "0.2.35"
     private const val MAX_LOG_LINES = 24
     private const val MAX_HOOK_LABELS = 30
     private const val MAX_URL_SAMPLES = 20
@@ -1630,7 +1630,7 @@ object XiaomiFaceHookEngine {
                 .put("heartbeatSent", heartbeatSent)
                 .put("missedCount", missedTargets.size)
                 .put("engineVersion", "xiaomi-r3")
-                .put("moduleVersion", MODULE_VERSION)
+                .put("moduleVersion", BuildConfig.VERSION_NAME)
                 .put("discovery", discoveryJson())
                 .put("customGlideUrlClass", customGlideUrlClass)
                 .put("customGlideUrlSuperSource", customGlideUrlSuperSource)

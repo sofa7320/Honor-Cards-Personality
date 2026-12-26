@@ -7,6 +7,7 @@ import android.widget.ImageView
 import io.github.ohmynfccard.hook.CardIdentity
 import io.github.ohmynfccard.hook.FaceCapture
 import io.github.ohmynfccard.hook.HLog
+import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 import java.io.File
 
 // ===== 卡面来源 =====

@@ -4,8 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import io.github.ohmynfccard.hook.api.HookBridge
 import io.github.ohmynfccard.hook.api.MethodHook
+import io.github.ohmynfccard.hook.oppo.bridge.OppoBridge
 
-// ================================================================ H-E 亮度
+// ===== H-E 亮度 =====
 
 internal fun HookState.hookBrightnessLoader(cl: ClassLoader) {
     if (!BRIGHTNESS_SYNC_HOOK_ENABLED) return

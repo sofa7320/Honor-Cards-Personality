@@ -1,4 +1,4 @@
-package io.github.ohmynfccard.hook.oppo
+package io.github.ohmynfccard.hook.oppo.bridge
 
 import io.github.ohmynfccard.data.CardBalance
 import io.github.ohmynfccard.hook.BridgeCodec
@@ -14,23 +14,17 @@ import java.net.Socket
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Round-24: wallet-process loopback SERVER (reference-repo architecture, proven on device).
+ * 钱包进程内的回环服务端
  *
- * The reference module (`opcardcustomizer`) does not push from the panel into the wallet; instead
- * the wallet runs a tiny request/response server and the panel app connects as a client:
+ * 欧加系由钱包运行一个极简的请求/响应服务端，面板应用作为客户端连接
  *
- *   panel  -> wallet:  URLS  /  PUT <url>\n<b64 JPEG>  /  DEL <url>  /  CLEAR  /  PING
- *   wallet -> panel:   card lines + END  /  OK  /  ERR ...  /  PONG
- *
- * This avoids the one-way "fire and forget" push path whose PUT frames silently never landed.
- * Server is started fail-open in every wallet process; the first one to bind a port serves all
- * commands, and all processes share the same APP-private files directory, so a face written by the
- * serving process is visible to the process that actually renders the cards.
+ *   面板 -> 钱包： URLS / PUT <url>\n<b64 JPEG> / DEL <url> / CLEAR / PING
+ *   钱包 -> 面板： 卡片行 + END / OK / ERR ... / PONG
  */
-internal object OppoFaceServer {
+internal object FaceServer {
     val PORTS = intArrayOf(47121, 47122, 47123)
 
-    /** Diagnostics literal (visible in logs/dex checks). */
+    /** 诊断用字面量 */
     const val PORTS_LABEL = "47121,47122,47123"
     private const val HOST = "127.0.0.1"
     private const val CMD_URLS = "URLS"
@@ -46,7 +40,7 @@ internal object OppoFaceServer {
     @Volatile var port: Int = -1
         private set
 
-    /** Wallet-side card list supplier (url \t name \t type \t balance lines). */
+    /** 钱包侧卡片列表提供者 */
     @Volatile private var urlsSupplier: (() -> String)? = null
 
     fun start(urlsSupplier: () -> String) {
@@ -68,7 +62,7 @@ internal object OppoFaceServer {
         server = socket
         port = socket.localPort
         HLog.i("OPPO face server listening 127.0.0.1:$port")
-        OppoBridge.oplog("oppo", "server-up", "port=$port ports=$PORTS_LABEL")
+        BridgeState.oplog("oppo", "server-up", "port=$port ports=$PORTS_LABEL")
         while (!socket.isClosed) {
             val client = try {
                 socket.accept()
@@ -114,7 +108,7 @@ internal object OppoFaceServer {
                     }
 
                     line == CMD_CLEAR -> {
-                        OppoBridge.clearAllFaces()
+                        BridgeState.clearAllFaces()
                         writer.println(OK)
                     }
 
@@ -128,7 +122,7 @@ internal object OppoFaceServer {
                             if (bytes == null || bytes.isEmpty()) {
                                 writer.println("ERR bad base64")
                             } else {
-                                val ok = OppoBridge.storeFaceForUrl(url, bytes)
+                                val ok = BridgeState.storeFaceForUrl(url, bytes)
                                 writer.println(if (ok) OK else "ERR write failed")
                             }
                         }
@@ -136,7 +130,7 @@ internal object OppoFaceServer {
 
                     line.startsWith("$CMD_DEL ") -> {
                         val url = line.substring(CMD_DEL.length + 1).trim()
-                        OppoBridge.removeFaceForUrl(url)
+                        BridgeState.removeFaceForUrl(url)
                         writer.println(OK)
                     }
 
@@ -162,7 +156,7 @@ internal object OppoFaceServer {
         }
     }
 
-    /** Engine supplies the URLS list from its detected cards. */
+    /** 引擎根据已检测卡片生成 URLS 列表 */
     fun urlsFromCards(cardsJson: String): String {
         return try {
             val arr = JSONArray(cardsJson)

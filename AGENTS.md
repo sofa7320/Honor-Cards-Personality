@@ -35,7 +35,8 @@ app/src/main/java/io/github/ohmynfccard/
 ├─ hook/                     # 运行在钱包进程内的 hook（仅 api-102）
 │  ├─ api/HookApi.kt         # 基于 libxposed API 102 的内部 hook 封装（HookBridge/HookHelpers 等）
 │  ├─ honor/                 # 荣耀引擎：FaceHookEngine、HonorClassDiscovery、FaceEnforcer
-│  ├─ oppo/                  # 欧加引擎：OppoFaceHookEngine、OppoBridge、OppoFaceServer
+│  ├─ oppo/                  # 欧加系引擎：FaceHookEngine（OppoFaceHookEngine 门面）、HookState、ModelObserver、WidgetHook、FaceCaptureHook 等
+│  │  └─ bridge/             # 欧加系回环 IPC：Bridge（OppoBridge 门面）、BridgeState、BridgeClient、BridgeCommands、FaceStore、FaceServer
 │  ├─ xiaomi/                # 小米引擎：XiaomiFaceHookEngine、XiaomiBridge、DexClassIndex 等
 │  ├─ balance/               # 钱包侧余额提取器：WalletBalanceExtractor + WalletBalanceExtractors 注册表
 │  ├─ WalletFaceEngine.kt    # 各钱包引擎统一契约
@@ -101,7 +102,7 @@ app/src/test/                             # JVM 单元测试
 ## 4. 硬性约束（违反即不可接受）
 
 1. **版本策略**：`versionCode` 由 `app/build.gradle.kts` 自动取 Git 提交数（`git rev-list --count HEAD`）生成；`versionName` 语义化递增，由维护者在发布时更新。
-2. **只做显示层替换**：禁止修改钱包 APK、数据目录中的业务数据、数据库、NFC/SE/支付数据或系统分区；OPPO / 小米路径仅允许在钱包自身私有目录下写入模块自己的缓存文件（见现有 `OppoBridge` / `XiaomiBridge` 约定）。不得改变支付、刷卡、乘车行为。
+2. **只做显示层替换**：禁止修改钱包 APK、数据目录中的业务数据、数据库、NFC/SE/支付数据或系统分区；OPPO / 小米路径仅允许在钱包自身私有目录下写入模块自己的缓存文件（见现有 `hook/oppo/bridge/` 的 `OppoBridge` / `FaceStore` 与 `XiaomiBridge` 约定）。不得改变支付、刷卡、乘车行为。
 3. **Fail-open**：所有 hook、桥接、捕获、上报路径都必须 `try/catch` 兜底；任何异常只允许导致「不换卡面」，绝不能让钱包崩溃、卡死或 ANR。无配置 / 模块停用时必须严格 no-op，保留钱包原生卡面。
 4. **线程与 ANR 安全**：禁止在钱包主线程做跨进程 IPC、Socket、磁盘 / 网络 IO 或图片编解码；`ProviderClient` 的缓存读取可在调用线程，强制刷新和 IPC 必须走内部工作线程；after-hook 中不得反射重入被 hook 的 getter（使用 `param.getResult()`、`CardIdentityExtractor(..., includeFaceUrl = false)`、ThreadLocal 重入保护）。渲染、压缩、桥接推送同样不得阻塞主线程。
 5. **隐私与安全**：坚持本地处理，不上传任何用户数据；不引入带遥测 / 统计 / 广告的依赖；日志与 `OpLog` 中的卡号 identity、URL、token 必须掩码 / 脱敏；禁止提交真实用户数据、卡号、设备序列号、keystore、`local.properties`、`work/`、构建产物或未脱敏日志。
@@ -118,6 +119,9 @@ app/src/test/                             # JVM 单元测试
 ### Hook 层
 - 混淆适配必须稳健：优先「类名别名 + 运行期参数 / 返回类型签名校验」，小米侧用纯 JVM `DexClassIndex` 发现类；类或方法缺失时**只记录一次**并跳过，不得让其余 hook 失败。
 - 每个引擎保持 `install(classLoader, processName, walletPackage)` 签名，内部自行判断进程适用范围；所有 hook 安装失败都不影响钱包启动。
+- `hook/oppo/` 已按职责拆分，新文件名不带 `Oppo` 前缀（对外对象名保留 `OppoFaceHookEngine` / `OppoBridge`）；拆分文件注释使用中文，共享状态集中在 `HookState` / `BridgeState`。
+- OPPO 回环 IPC 全部位于 `hook/oppo/bridge/`：`OppoBridge` 回连面板客户端（47131..47135），`FaceServer` 为钱包监听面板的本地服务端（47121..47123），`FaceStore` 负责 faces/originals/config 与 URL 映射，`BridgeClient` / `BridgeCommands` / `BridgeState` 负责传输、下行命令与共享状态。必须保持协议/端口、本地存储目录与文件名、`sendLine` 共享锁、待发队列顺序与日志事件字符串不变；根包 hook 只通过 `OppoBridge` 门面访问，`FaceServer` 直接使用 `BridgeState` 扩展，不反向依赖门面。
+- 不要恢复 OPPO Room DAO 回退 Hook（`DAO_FALLBACK` 已删除；5.53.0 上会触发钱包数据库初始化原生崩溃，卡片上报已由模型 getter 链路覆盖）。
 - 替换卡面优先沿用钱包自己的 Glide 加载链路（本地 `file://` 或本地路径 + 现有映射表），避免破坏圆角 / 缩放 / 缓存；直接 `setImageBitmap` 仅作为兜底且按各钱包几何规范烘焙圆角。
 - 元素隐藏仅限白名单内的信息类 view id，默认 KEEP；功能性按钮 / 支付码 / 乘车码 / 定位等**永不隐藏**；模块隐藏过的 view 必须可恢复。
 
@@ -177,6 +181,6 @@ app/src/test/                             # JVM 单元测试
 - `README.md`、`CONTRIBUTING.md` 部分环境 / 版本信息可能滞后，**以构建文件、CI 和本文件为准**；修改它们时顺手保持与现状一致。
 - 已知行为提示（不是 bug，改动前先理解）：
   - 荣耀路径的 `FaceProvider` 是 `exported` 只读 Provider，工具类 / 配置版本变更依赖 `?v=<version>` 做缓存失效（`?v=` 参数不要随意去掉）。
-  - OPPO / 小米使用 `PanelBridgeServer` 回环桥推送 `CONFIG` / `PUT` / `DEL`，重连时依赖 `bridge_snapshot.json` 重发全量快照；改协议时面板端与钱包端（`OppoBridge` / `XiaomiBridge`）必须同步修改并兼容旧端。
+  - OPPO / 小米使用 `PanelBridgeServer` 回环桥推送 `CONFIG` / `PUT` / `DEL`，重连时依赖 `bridge_snapshot.json` 重发全量快照；改协议时面板端与钱包端（`hook/oppo/bridge/` 的 `OppoBridge` / `FaceServer` 与 `XiaomiBridge`）必须同步修改并兼容旧端。钱包侧 `FaceServer` 另走 `URLS` / `PUT` / `DEL` / `CLEAR` / `PING` 请求响应协议（47121..47123），命令字与 `END` / `OK` / `PONG` / `ERR` 响应保持兼容。
   - 钱包原生元素只支持「保持原样 / 隐藏」，不支持移动重排；OPPO EID、桌面小组件等明确排除的界面保持钱包原样。
-  - 修改 `versionName` 时注意 OPPO / 小米 hook 中上报的模块版本常量与 `BuildConfig` 同步。
+  - 模块版本上报统一读取 `BuildConfig.VERSION_NAME`（OPPO / 小米 / 荣耀 hook 均无独立硬编码常量），发布时只需更新 `app/build.gradle.kts` 的 `versionName`。
